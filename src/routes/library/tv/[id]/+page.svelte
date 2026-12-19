@@ -1318,7 +1318,7 @@
 	function handleSubtitleTranslateSeason(season: { seasonNumber: number }) {
 		translateContext = {
 			scope: { seriesId: series.id, seasonNumber: season.seasonNumber },
-			title: `${series.title} · ${m.common_season({ number: season.seasonNumber })}`
+			title: `${series.title} · ${m.library_tvDetail_seasonFallback({ number: String(season.seasonNumber) })}`
 		};
 	}
 
