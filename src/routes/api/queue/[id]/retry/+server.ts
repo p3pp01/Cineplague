@@ -1,4 +1,4 @@
-import { error } from '@sveltejs/kit';
+import { error, isHttpError } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { db } from '#lib/server/db/index.js';
 import { downloadQueue, downloadClients } from '#lib/server/db/schema.js';
@@ -21,7 +21,6 @@ import { requireAdminLocals } from '#lib/server/auth/authorization.js';
 
 const logger = createChildLogger({ module: 'QueueRetryApi', logDomain: 'downloads' });
 
-const MAX_IMPORT_ATTEMPTS = 10;
 const AMBIGUOUS_SUBMISSION_MARKER = '[ambiguous_submission]';
 const DEBRID_CONFIGURATION_ERROR =
 	'Stored API token is unavailable. Re-enter the token and try again.';
@@ -208,15 +207,11 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 			});
 		}
 
-		// Check if max import attempts exceeded
-		const currentAttempts = queueItem.importAttempts || 0;
-		if (currentAttempts >= MAX_IMPORT_ATTEMPTS) {
-			throw error(
-				400,
-				`Max retry attempts (${MAX_IMPORT_ATTEMPTS}) exceeded. Consider re-searching for a different release.`
-			);
-		}
-
+		// A manual retry is a person's explicit decision, so it is never refused
+		// for an exhausted automatic budget and it starts a fresh one: the row
+		// usually reached 'failed' precisely because the automatic attempts ran
+		// out (e.g. a local error fixed since), and keeping the old count would
+		// either block the retry or fail it again after a single attempt.
 		// Get download client
 		if (!queueItem.downloadClientId) {
 			throw error(400, 'No download client associated with this queue item');
@@ -321,6 +316,7 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 						outputPath: mappedOutputPath || safeStoredOutputPath,
 						errorMessage: null,
 						completedAt: queueItem.completedAt || now,
+						importAttempts: 0,
 						lastAttemptAt: now
 					})
 					.where(eq(downloadQueue.id, id));
@@ -485,7 +481,7 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 				errorMessage: null,
 				startedAt: null,
 				completedAt: null,
-				importAttempts: (queueItem.importAttempts || 0) + 1,
+				importAttempts: 0,
 				lastAttemptAt: new Date().toISOString()
 			})
 			.where(eq(downloadQueue.id, id));
@@ -502,8 +498,10 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 			queueItem: safeItem
 		});
 	} catch (err) {
-		if (err instanceof Error && 'status' in err) throw err;
-		logger.error('Error retrying download', err instanceof Error ? err : undefined);
+		// SvelteKit's error() throws an HttpError, which is not an Error
+		// instance: rethrow it so the client sees its status and reason.
+		if (isHttpError(err) || (err instanceof Error && 'status' in err)) throw err;
+		logger.error({ err }, 'Error retrying download');
 		const message = err instanceof Error ? err.message : 'Failed to retry download';
 		return Response.json({ success: false, error: message }, { status: 500 });
 	}
