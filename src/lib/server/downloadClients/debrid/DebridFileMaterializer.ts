@@ -67,7 +67,10 @@ export class DebridFileMaterializer {
 				input.providerFileId
 			);
 			this.validateSize(input.providerSizeBytes, linkInfo.sizeBytes);
-			tempPath = resolve(directory, `.${input.plan.fileName}.${randomUUID()}.tmp`);
+			// Not ".<file name>.<uuid>.tmp": that adds 42 bytes to a name that may
+			// already be close to the 255-byte limit, and the write fails with
+			// ENAMETOOLONG for a file whose final name is perfectly valid.
+			tempPath = resolve(directory, `.cinephage-${randomUUID()}.tmp`);
 			const result = await this.download(linkInfo.url, tempPath, input.signal);
 			this.validateSize(input.providerSizeBytes, result.sizeBytes, linkInfo.sizeBytes);
 			if (result.contentLength !== undefined && result.contentLength !== result.sizeBytes) {

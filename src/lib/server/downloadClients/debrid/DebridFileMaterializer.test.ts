@@ -110,6 +110,28 @@ describe('DebridFileMaterializer', () => {
 		}
 	});
 
+	it('materializes a file whose name is close to the 255-byte limit', async () => {
+		const root = await tempRoot();
+		// 240 bytes: a valid file name, but too long once the old temporary
+		// pattern (".<name>.<uuid>.tmp", +42 bytes) was put around it.
+		const name = `${'Show - S01E08 - A Very Long Episode Title '.repeat(6).slice(0, 236)}.mkv`;
+		expect(Buffer.byteLength(name)).toBe(240);
+		const filePlan = plan(root, name);
+		const local = await server((_request, response) => {
+			response.writeHead(200, { 'content-length': '11' });
+			response.end('hello world');
+		});
+		try {
+			await expect(
+				materializer(`${local.url}/file`).materialize(input(root, filePlan))
+			).resolves.toMatchObject({ finalPath: filePlan.finalPath, sizeBytes: 11 });
+			expect(await readFile(filePlan.finalPath, 'utf8')).toBe('hello world');
+			expect(await hiddenFiles(filePlan.finalPath)).toEqual([]);
+		} finally {
+			await local.close();
+		}
+	});
+
 	it('promotes successfully when the filesystem does not support hard links', async () => {
 		const root = await tempRoot();
 		const filePlan = plan(root);
