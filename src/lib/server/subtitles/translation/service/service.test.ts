@@ -33,7 +33,7 @@ const { SubtitleTranslationJobService, TRANSLATION_RETRY_DELAYS_MS } = await imp
 const { withCallCache } = await import('./cached-backend.js');
 const { rankSource, sourceLanguageOrder, accessibilityAllows, baseLanguage } =
 	await import('./source.js');
-const { addTranslationMarker, parseRequirementKey, runTranslationJob } =
+const { addTranslationMarker, parseRequirementKey, runTranslationJob, TranslationShutdownError } =
 	await import('./run-job.js');
 const { castCharacters } = await import('./title-context.js');
 const { isPartialTrack, sourceTracks } = await import('./embedded-source.js');
@@ -546,6 +546,48 @@ describe('runTranslationJob', () => {
 		expect(phases).toEqual(['preparing', 'characters', 'dialogue', 'saving', 'finished']);
 	});
 
+	it('puts a job stopped by a shutdown back in the queue without using up its attempt', async () => {
+		const job = claimed();
+		expect(job.attempt).toBe(1);
+		const controller = new AbortController();
+		// The client rejects with its own error once the signal aborts.
+		const translate = (input: { signal: AbortSignal }) =>
+			new Promise<TranslateDocumentResult>((_, reject) => {
+				input.signal.addEventListener('abort', () => reject(new Error('Request was aborted.')));
+				queueMicrotask(() => controller.abort(new TranslationShutdownError()));
+			});
+		const { deps: d } = deps({ translate });
+		expect(await runTranslationJob(job, { signal: controller.signal, deps: d as never })).toBe(
+			'interrupted'
+		);
+		const queued = service.getJob(job.id)!;
+		expect(queued).toMatchObject({
+			status: 'queued',
+			attempt: 0,
+			nextAttemptAt: null,
+			lastError: 'Interrupted by a restart'
+		});
+		expect(service.claimNext()?.id).toBe(job.id);
+	});
+
+	it('still counts a timeout as a failed attempt', async () => {
+		const job = claimed();
+		const controller = new AbortController();
+		const translate = (input: { signal: AbortSignal }) =>
+			new Promise<TranslateDocumentResult>((_, reject) => {
+				input.signal.addEventListener('abort', () => reject(new Error('Request was aborted.')));
+				queueMicrotask(() => controller.abort(new Error('The translation took too long')));
+			});
+		const { deps: d } = deps({ translate });
+		expect(await runTranslationJob(job, { signal: controller.signal, deps: d as never })).toBe(
+			'retry_scheduled'
+		);
+		const waiting = service.getJob(job.id)!;
+		expect(waiting.attempt).toBe(1);
+		expect(waiting.nextAttemptAt).not.toBeNull();
+		expect(service.claimNext()).toBeNull();
+	});
+
 	it('saves the kept translation on the next attempt without calling the model again', async () => {
 		const job = claimed();
 		let calls = 0;
@@ -995,6 +1037,24 @@ describe('SubtitleTranslationWorker', () => {
 		await worker.runNext();
 		expect(aborted).toBe(true);
 		expect(service.getJob(jobId)?.status).toBe('cancelled');
+	});
+
+	it('queues the running job again on stop, with its attempt given back', async () => {
+		const { jobId } = enqueue(addMovie());
+		const worker = new SubtitleTranslationWorker({
+			service,
+			run: (_job, signal) =>
+				new Promise((_, reject) => {
+					signal.addEventListener('abort', () => reject(new Error('Request was aborted.')));
+					queueMicrotask(() => void worker.stop());
+				})
+		});
+		await worker.runNext();
+		expect(service.getJob(jobId)).toMatchObject({
+			status: 'queued',
+			attempt: 0,
+			nextAttemptAt: null
+		});
 	});
 });
 

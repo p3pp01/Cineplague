@@ -394,6 +394,22 @@ export class SubtitleTranslationJobService {
 		return 'retry_scheduled';
 	}
 
+	/**
+	 * A run stopped by a shutdown: back to the queue at once with its attempt
+	 * given back, since the restart is not the job's fault.
+	 */
+	markInterrupted(id: string, costUsd?: number | null): void {
+		const job = this.getJob(id);
+		if (!job || job.status !== 'running') return;
+		this.update(id, {
+			status: 'queued',
+			attempt: Math.max(job.attempt - 1, 0),
+			lastError: 'Interrupted by a restart',
+			nextAttemptAt: null,
+			...(costUsd !== undefined ? { costUsd } : {})
+		});
+	}
+
 	markCancelled(id: string): void {
 		this.update(id, {
 			status: 'cancelled',

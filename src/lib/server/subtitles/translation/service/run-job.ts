@@ -110,7 +110,19 @@ function defaultDeps(): RunTranslationJobDeps {
 }
 
 export type TranslationJobOutcome =
-	'completed' | 'superseded' | 'needs_attention' | 'retry_scheduled' | 'cancelled';
+	'completed' | 'superseded' | 'needs_attention' | 'retry_scheduled' | 'interrupted' | 'cancelled';
+
+/** Abort reason of a shutdown: the job goes back to the queue without losing an attempt. */
+export class TranslationShutdownError extends Error {
+	constructor() {
+		super('Stopped by a shutdown');
+		this.name = 'TranslationShutdownError';
+	}
+}
+
+function stoppedByShutdown(signal: AbortSignal | undefined): boolean {
+	return Boolean(signal?.aborted && signal.reason instanceof TranslationShutdownError);
+}
 
 /** `tag|variant|accessibility` back into a requirement. */
 export function parseRequirementKey(key: string): SubtitleRequirement | null {
@@ -466,8 +478,13 @@ export async function runTranslationJob(
 				jobs.markCancelled(job.id);
 				return 'cancelled';
 			}
+			if (stoppedByShutdown(options.signal)) {
+				// Finished calls are cached: the next start resumes them.
+				jobs.markInterrupted(job.id, spent());
+				return 'interrupted';
+			}
 			if (controller.signal.aborted) {
-				// Shutdown or timeout: back to the queue; finished calls are cached.
+				// Timeout: back to the queue later; finished calls are cached.
 				const reason = controller.signal.reason;
 				return jobs.markFailedAttempt(
 					job.id,
@@ -592,6 +609,11 @@ export async function runTranslationJob(
 		if (jobs.isCancelRequested(job.id)) {
 			jobs.markCancelled(job.id);
 			return 'cancelled';
+		}
+		// A shutdown can surface as the client's own abort error.
+		if (stoppedByShutdown(options.signal)) {
+			jobs.markInterrupted(job.id, spent());
+			return 'interrupted';
 		}
 		logger.warn({ jobId: job.id, error: message }, '[SubtitleTranslation] Job failed');
 		return jobs.markFailedAttempt(job.id, message, spent());
