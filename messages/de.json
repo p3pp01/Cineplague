@@ -7630,5 +7630,7 @@
 	"settings_subtitleTranslation_reviewerSameAsMain": "Das ist das Backend, das übersetzt: Eine Überprüfung durch dasselbe Modell kostet mehr, bringt aber wenig. Wähle ein stärkeres Modell, auch eines, das fürs Übersetzen aus ist.",
 	"settings_subtitleTranslation_reviewerAlsoFallback": "Dieses Backend ist aktiv und dient daher auch als Ersatz für abgelehnte Zeilen. Schalte es in der Liste oben aus, wenn es nur prüfen soll.",
 	"notifications_event_subtitle_translation_completed": "KI-Untertitelübersetzungen abgeschlossen",
-	"notifications_event_subtitle_translation_attention": "KI-Untertitelübersetzung braucht deine Aufmerksamkeit"
+	"notifications_event_subtitle_translation_attention": "KI-Untertitelübersetzung braucht deine Aufmerksamkeit",
+	"activity_translations_logHearingImpaired": "Hinweise für Hörgeschädigte aus der Quelle entfernt: {changed} Zeilen gekürzt, {removed} Zeilen gelöscht",
+	"activity_translations_hearingImpairedRemoved": "Ohne Hinweise für Hörgeschädigte: {changed} Zeilen gekürzt, {removed} gelöscht"
 }

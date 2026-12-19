@@ -7630,5 +7630,7 @@
 	"settings_subtitleTranslation_reviewerSameAsMain": "Es el backend que traduce: una revisión con el mismo modelo cuesta más y aporta poco. Elige un modelo más potente, aunque esté desactivado para traducir.",
 	"settings_subtitleTranslation_reviewerAlsoFallback": "Este backend está activo, así que también hace de reserva para las líneas rechazadas. Desactívalo en la lista de arriba si solo debe revisar.",
 	"notifications_event_subtitle_translation_completed": "Traducciones de subtítulos con IA terminadas",
-	"notifications_event_subtitle_translation_attention": "Traducción de subtítulos con IA requiere tu atención"
+	"notifications_event_subtitle_translation_attention": "Traducción de subtítulos con IA requiere tu atención",
+	"activity_translations_logHearingImpaired": "Notas para personas sordas quitadas de la fuente: {changed} líneas acortadas, {removed} líneas eliminadas",
+	"activity_translations_hearingImpairedRemoved": "Sin notas para personas sordas: {changed} líneas acortadas, {removed} eliminadas"
 }

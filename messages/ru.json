@@ -7630,5 +7630,7 @@
 	"settings_subtitleTranslation_reviewerSameAsMain": "Это бэкенд, который переводит: проверка той же моделью стоит дороже и почти ничего не даёт. Выберите более сильную модель, даже выключенную для перевода.",
 	"settings_subtitleTranslation_reviewerAlsoFallback": "Этот бэкенд включён, поэтому он также служит резервным для отклонённых строк. Выключите его в списке выше, если он должен только проверять.",
 	"notifications_event_subtitle_translation_completed": "ИИ-переводы субтитров завершены",
-	"notifications_event_subtitle_translation_attention": "ИИ-перевод субтитров требует вашего внимания"
+	"notifications_event_subtitle_translation_attention": "ИИ-перевод субтитров требует вашего внимания",
+	"activity_translations_logHearingImpaired": "Пометки для слабослышащих удалены из источника: сокращено строк: {changed}, удалено строк: {removed}",
+	"activity_translations_hearingImpairedRemoved": "Без пометок для слабослышащих: сокращено строк: {changed}, удалено: {removed}"
 }
