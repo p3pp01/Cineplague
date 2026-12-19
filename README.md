@@ -33,7 +33,7 @@ These changes are on top of Cinephage's `dev` branch, which Cineplague follows.
 
 ### Subtitles
 
-- **AI subtitle translation**: subtitles in a language you have, translated into the one you want, with OpenAI (or any OpenAI-compatible server), Anthropic or Google models. Translations run in a queue with a character sheet to keep names consistent. A scheduled task can translate missing subtitles, and **Activity → Translations** follows jobs live.
+- **AI subtitle translation**: subtitles in a language you have, translated into the one you want, with OpenAI (or any OpenAI-compatible server), Anthropic or Google models. Translations run in a queue with a character sheet to keep names consistent. A scheduled task can translate missing subtitles, and **Activity → Translations** follows jobs live. A translation can start from a subtitle track inside the video. **Compare models** translates a few library titles with several models, has a judge model score them blind (against a human subtitle when there is one), and shows quality, cost and time per title side by side.
 - **New providers**: SubSource (it also reads RAR archives) and AnimeTosho for anime, which uses the release's own subtitle tracks.
 - OpenSubtitles results leave out AI and machine translations, and the provider pauses until its download quota resets.
 - Gestdown now points at its new name, Subvault. Podnapisi falls back to its other mirror when one fails. The retired OpenSubtitles.org provider is removed.
@@ -70,7 +70,7 @@ These changes are on top of Cinephage's `dev` branch, which Cineplague follows.
 
 ### Interface and deployment
 
-- **An Italian interface**, and many hard-coded strings now translated in German, Spanish and Russian too.
+- **A complete Italian interface.** Text that was hard-coded in English across the app now goes through the translation files, so German, Spanish and Russian cover it too.
 - Graceful shutdown honours `SHUTDOWN_TIMEOUT`, and the compose file gives it time to finish.
 - Tailscale addresses count as local, and the External URL set in Settings is trusted by the CSRF check.
 
