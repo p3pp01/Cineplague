@@ -5,7 +5,15 @@
  */
 
 export type TranslationPhase =
-	'preparing' | 'characters' | 'dialogue' | 'shorten' | 'signs' | 'summary' | 'saving' | 'finished';
+	| 'preparing'
+	| 'sync'
+	| 'characters'
+	| 'dialogue'
+	| 'shorten'
+	| 'signs'
+	| 'summary'
+	| 'saving'
+	| 'finished';
 
 export type TranslationLogEntry =
 	| { at: string; type: 'phase'; phase: TranslationPhase }
@@ -14,7 +22,18 @@ export type TranslationLogEntry =
 	| { at: string; type: 'split'; items: number }
 	| { at: string; type: 'refusal'; reason: string; items: number; backend: string }
 	| { at: string; type: 'failed'; lines: number; reason: string }
-	| { at: string; type: 'shortened'; lines: number; shortened: number };
+	| { at: string; type: 'shortened'; lines: number; shortened: number }
+	| {
+			at: string;
+			type: 'sync';
+			/** synced: re-timed; unchanged: no clearly better timing found; failed: error. */
+			outcome: SourceSyncOutcome;
+			offsetMs: number;
+			reference?: 'audio' | 'embedded' | 'subtitle';
+			error?: string;
+	  };
+
+export type SourceSyncOutcome = 'synced' | 'unchanged' | 'failed';
 
 export interface TranslationJobProgress {
 	phase: TranslationPhase;

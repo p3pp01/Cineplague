@@ -102,6 +102,12 @@ export class TranslationProgressRecorder {
 		this.save();
 	}
 
+	/** Outcome of syncing a sidecar source to its video before translating. */
+	sourceSync(entry: Omit<Extract<TranslationLogEntry, { type: 'sync' }>, 'at' | 'type'>): void {
+		this.log({ at: this.now().toISOString(), type: 'sync', ...entry });
+		this.save(true);
+	}
+
 	/** Write what is pending now (end of the job). */
 	flush(): void {
 		this.save(true);

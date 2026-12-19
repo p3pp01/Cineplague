@@ -436,7 +436,8 @@ export class SubtitleSyncService {
 				success: true,
 				offsetMs: result.offsetMs,
 				unchanged: result.unchanged,
-				framerateRatio: result.framerateRatio
+				framerateRatio: result.framerateRatio,
+				referenceSource: result.referenceSource
 			};
 		} catch (error) {
 			const errorMsg = error instanceof Error ? error.message : String(error);

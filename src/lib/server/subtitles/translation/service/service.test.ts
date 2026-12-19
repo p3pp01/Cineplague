@@ -540,6 +540,123 @@ describe('runTranslationJob', () => {
 		expect(phases).toEqual(['preparing', 'characters', 'dialogue', 'saving', 'finished']);
 	});
 
+	describe('source timing', () => {
+		const synced = ass.replace('0:00:01.00,0:00:02.00', '0:00:00.50,0:00:01.50');
+
+		function unsyncedSource(text: string, hash: string, wasSynced: boolean) {
+			return {
+				candidate: {
+					kind: 'sidecar' as const,
+					subtitleId: 'sub-en',
+					streamIndex: null,
+					trackTitle: null,
+					isDefault: false,
+					language: 'en',
+					format: 'ass' as const,
+					isForced: false,
+					isHearingImpaired: false,
+					wasSynced,
+					syncOffset: wasSynced ? -500 : 0,
+					matchScore: null,
+					isHashMatch: false,
+					movieFileId: null,
+					path: '/x.en.ass'
+				},
+				text,
+				hash
+			};
+		}
+
+		it('syncs a never-synced sidecar in place before translating it', async () => {
+			const job = claimed();
+			const other = enqueue(addMovie());
+			let syncedOnDisk = false;
+			const syncCalls: string[] = [];
+			let translated = '';
+			const { saved, deps: d } = deps({
+				loadSource: async () =>
+					syncedOnDisk ? unsyncedSource(synced, 'h2', true) : unsyncedSource(ass, 'h1', false),
+				syncSource: async (id: string) => {
+					syncCalls.push(id);
+					syncedOnDisk = true;
+					return { success: true, offsetMs: -500, referenceSource: 'embedded' };
+				},
+				translate: async (input: { text: string }) => {
+					translated = input.text;
+					return result();
+				}
+			});
+			expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+			expect(syncCalls).toEqual(['sub-en']);
+			expect(translated).toBe(synced);
+			expect(saved[0].input).toMatchObject({ sourceWasSynced: true, sourceSyncOffset: -500 });
+			const done = service.getJob(job.id)!;
+			expect(done.result).toMatchObject({
+				sourceSync: { outcome: 'synced', offsetMs: -500, reference: 'embedded' }
+			});
+			const log = done.progressDetail!.log;
+			expect(log).toContainEqual(
+				expect.objectContaining({ type: 'sync', outcome: 'synced', offsetMs: -500 })
+			);
+			expect(log.flatMap((e) => (e.type === 'phase' ? [e.phase] : []))).toContain('sync');
+			// The other job reading the same file follows its new text instead of being superseded.
+			expect(service.getJob(other.jobId)!.sourceHash).toBe('h2');
+		});
+
+		it('translates the file as it is when the sync is not sure', async () => {
+			const job = claimed();
+			let loads = 0;
+			let translated = '';
+			const { deps: d } = deps({
+				loadSource: async () => {
+					loads++;
+					return unsyncedSource(ass, 'h1', false);
+				},
+				syncSource: async () => ({ success: true, offsetMs: 0, unchanged: true }),
+				translate: async (input: { text: string }) => {
+					translated = input.text;
+					return result();
+				}
+			});
+			expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+			expect(loads).toBe(1);
+			expect(translated).toBe(ass);
+			expect(service.getJob(job.id)!.result).toMatchObject({
+				sourceSync: { outcome: 'unchanged', offsetMs: 0 }
+			});
+		});
+
+		it('goes on when the sync fails', async () => {
+			const job = claimed();
+			const { deps: d } = deps({
+				loadSource: async () => unsyncedSource(ass, 'h1', false),
+				syncSource: async () => {
+					throw new Error('ffmpeg missing');
+				}
+			});
+			expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+			const done = service.getJob(job.id)!;
+			expect(done.result).toMatchObject({ sourceSync: { outcome: 'failed' } });
+			expect(done.progressDetail!.log).toContainEqual(
+				expect.objectContaining({ type: 'sync', outcome: 'failed', error: 'ffmpeg missing' })
+			);
+		});
+
+		it('leaves alone a sidecar that was already synced', async () => {
+			const job = claimed();
+			let calls = 0;
+			const { deps: d } = deps({
+				syncSource: async () => {
+					calls++;
+					return { success: true, offsetMs: 0 };
+				}
+			});
+			expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+			expect(calls).toBe(0);
+			expect(service.getJob(job.id)!.result).toMatchObject({ sourceSync: null });
+		});
+	});
+
 	it('keeps the previous attempt log on a retry', async () => {
 		const job = claimed();
 		const { deps: d } = deps({

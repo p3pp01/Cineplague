@@ -255,6 +255,36 @@ export class SubtitleTranslationJobService {
 		});
 	}
 
+	/**
+	 * A source file was re-timed in place (synced to its video): the active
+	 * jobs that read it follow the new text, so its changed hash does not
+	 * supersede them. A job whose new key another active job already holds
+	 * keeps the old one.
+	 */
+	updateSourceHash(sourceSubtitleId: string, from: string, to: string): void {
+		const rows = db
+			.select()
+			.from(subtitleTranslationJobs)
+			.where(
+				and(
+					eq(subtitleTranslationJobs.sourceSubtitleId, sourceSubtitleId),
+					eq(subtitleTranslationJobs.sourceHash, from),
+					inArray(subtitleTranslationJobs.status, ACTIVE_STATUSES)
+				)
+			)
+			.all();
+		for (const row of rows) {
+			try {
+				this.update(row.id, {
+					sourceHash: to,
+					dedupeKey: translationDedupeKey({ ...row, sourceHash: to })
+				});
+			} catch {
+				// Unique active key taken: leave this job as it was.
+			}
+		}
+	}
+
 	/** Live phase, counters and event log (see TranslationProgressRecorder). */
 	setProgressDetail(id: string, detail: TranslationJobProgress): void {
 		this.update(id, { progressDetail: detail });

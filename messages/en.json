@@ -7592,5 +7592,14 @@
 	"settings_subtitleTranslation_maxLineChars": "Characters per line",
 	"settings_subtitleTranslation_shortenThreshold": "Shorten beyond the budget by (%)",
 	"settings_subtitleTranslation_shortenLongLines": "Shorten long lines",
-	"settings_subtitleTranslation_shortenLongLinesHint": "After the dialogue, lines over their budget by more than the tolerance, and longer than the line they were translated from, go back to the model once to be shortened. A line is never asked to be shorter than its source. One small extra request per episode, only when there is something to shorten."
+	"settings_subtitleTranslation_shortenLongLinesHint": "After the dialogue, lines over their budget by more than the tolerance, and longer than the line they were translated from, go back to the model once to be shortened. A line is never asked to be shorter than its source. One small extra request per episode, only when there is something to shorten.",
+	"activity_translations_phaseSync": "Syncing the source",
+	"activity_translations_logSyncSynced": "Source synced to the video: {offset} s (against the {reference})",
+	"activity_translations_logSyncUnchanged": "Source sync found no timing clearly better than the file's own: translated as it is",
+	"activity_translations_logSyncFailed": "Source sync failed, translated as it is: {error}",
+	"activity_translations_syncReferenceEmbedded": "subtitle track inside the video",
+	"activity_translations_syncReferenceAudio": "audio",
+	"activity_translations_syncReferenceSubtitle": "other subtitle",
+	"activity_translations_sourceSynced": "Source synced: {offset} s",
+	"activity_translations_sourceSyncNotConfirmed": "Source timing not confirmed by the sync"
 }

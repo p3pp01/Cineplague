@@ -15,7 +15,8 @@ import {
 	type SaveTranslatedSubtitleInput
 } from '../../services/SubtitleDownloadService.js';
 import { getLanguageProfileService } from '../../services/LanguageProfileService.js';
-import type { SubtitleDownloadResult, SubtitleStatus } from '../../types.js';
+import { getSubtitleSyncService } from '../../services/SubtitleSyncService.js';
+import type { SubtitleDownloadResult, SubtitleStatus, SubtitleSyncResult } from '../../types.js';
 import { estimateTranslation } from '../estimate.js';
 import { translateDocument, type TranslateDocumentResult } from '../pipeline.js';
 import type { BackendKind, TranslationBackend } from '../backends/types.js';
@@ -42,7 +43,10 @@ import { loadJobSource, type LoadedTranslationSource } from './source.js';
 import { loadTitleContext } from './title-context.js';
 import { TranslationProgressRecorder } from './progress.js';
 import { onlyAiCovers, requirementCoverage, type RequirementCoverage } from './retranslate.js';
-import { emptyTranslationProgress } from '#lib/shared/subtitle-translation-progress.js';
+import {
+	emptyTranslationProgress,
+	type SourceSyncOutcome
+} from '#lib/shared/subtitle-translation-progress.js';
 
 const logger = createChildLogger({ module: 'SubtitleTranslation', logDomain: 'subtitles' });
 
@@ -63,6 +67,8 @@ export interface RunTranslationJobDeps {
 		requirement: SubtitleRequirement
 	) => RequirementCoverage;
 	deleteSubtitle: (subtitleId: string) => Promise<void>;
+	/** Re-time a sidecar subtitle in place against its video (and record it). */
+	syncSource: (subtitleId: string) => Promise<SubtitleSyncResult>;
 }
 
 function defaultDeps(): RunTranslationJobDeps {
@@ -79,7 +85,8 @@ function defaultDeps(): RunTranslationJobDeps {
 		save: (content, input) => getSubtitleDownloadService().saveTranslated(content, input),
 		translate: translateDocument,
 		coverage: requirementCoverage,
-		deleteSubtitle: (subtitleId) => getSubtitleDownloadService().delete(subtitleId, false)
+		deleteSubtitle: (subtitleId) => getSubtitleDownloadService().delete(subtitleId, false),
+		syncSource: (subtitleId) => getSubtitleSyncService().syncSubtitle(subtitleId)
 	};
 }
 
@@ -135,8 +142,19 @@ async function stillToDo(
 	return onlyAiCovers(coverage) && coverage.aiSubtitleIds.includes(job.replaceSubtitleId);
 }
 
-function summary(result: TranslateDocumentResult): Record<string, unknown> {
+/** How the source's timing was checked before translating; null when it was not. */
+interface SourceSyncSummary {
+	outcome: SourceSyncOutcome;
+	offsetMs: number;
+	reference?: SubtitleSyncResult['referenceSource'];
+}
+
+function summary(
+	result: TranslateDocumentResult,
+	sourceSync: SourceSyncSummary | null
+): Record<string, unknown> {
 	return {
+		sourceSync,
 		stats: result.stats,
 		servedBy: result.servedBy,
 		durationMs: result.durationMs,
@@ -194,7 +212,7 @@ export async function runTranslationJob(
 			return 'superseded';
 		}
 
-		const source = await deps.loadSource(job);
+		let source = await deps.loadSource(job);
 		if (!source) {
 			jobs.markNeedsAttention(job.id, 'The source subtitle is gone');
 			return 'needs_attention';
@@ -202,6 +220,49 @@ export async function runTranslationJob(
 		if (job.sourceHash && source.hash !== job.sourceHash) {
 			jobs.markSuperseded(job.id, 'The source subtitle changed since the job was queued');
 			return 'superseded';
+		}
+
+		// A subtitle file next to the video that was never synced to it may be
+		// off (Azumanga's .en.srt ran 10.6 s late): sync it in place first, so
+		// the translation and the file itself get the video's timing. When the
+		// engine finds nothing clearly better, the file stays as it is and the
+		// translation goes on with a note in the log.
+		let sourceSync: SourceSyncSummary | null = null;
+		const candidate = source.candidate;
+		if (candidate.kind === 'sidecar' && !candidate.wasSynced && candidate.subtitleId) {
+			recorder.phase('sync');
+			let synced: SubtitleSyncResult;
+			try {
+				synced = await deps.syncSource(candidate.subtitleId);
+			} catch (err) {
+				synced = {
+					success: false,
+					offsetMs: 0,
+					error: err instanceof Error ? err.message : String(err)
+				};
+			}
+			const outcome: SourceSyncOutcome = !synced.success
+				? 'failed'
+				: synced.unchanged
+					? 'unchanged'
+					: 'synced';
+			sourceSync = { outcome, offsetMs: synced.offsetMs, reference: synced.referenceSource };
+			recorder.sourceSync({ ...sourceSync, error: synced.error });
+			logger.info(
+				{ jobId: job.id, subtitleId: candidate.subtitleId, ...sourceSync, error: synced.error },
+				'Checked the source subtitle timing before translating'
+			);
+			if (outcome === 'synced') {
+				const resynced = await deps.loadSource(job);
+				if (!resynced) {
+					jobs.markNeedsAttention(job.id, 'The source subtitle is gone');
+					return 'needs_attention';
+				}
+				if (resynced.hash !== source.hash) {
+					jobs.updateSourceHash(candidate.subtitleId, source.hash, resynced.hash);
+				}
+				source = resynced;
+			}
 		}
 
 		const title = await deps.loadTitle(owner);
@@ -327,7 +388,7 @@ export async function runTranslationJob(
 		if (!result.ok || result.output === null) {
 			jobs.markNeedsAttention(job.id, result.failure ?? 'Some dialogue could not be translated', {
 				costUsd: spent(),
-				result: summary(result)
+				result: summary(result, sourceSync)
 			});
 			return 'needs_attention';
 		}
@@ -409,7 +470,7 @@ export async function runTranslationJob(
 			resultSubtitleId: saved.subtitleId,
 			costUsd: spent(),
 			usage: result.usage,
-			result: summary(result)
+			result: summary(result, sourceSync)
 		});
 		logger.info(
 			{

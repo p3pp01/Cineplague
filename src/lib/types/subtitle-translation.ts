@@ -141,6 +141,12 @@ export interface TranslationJobResultSummary {
 	/** Ids of dialogue lines left untranslated (first 20). */
 	failedDialogue?: string[];
 	failure?: string | null;
+	/** Sync of a sidecar source to its video before translating; absent when not needed. */
+	sourceSync?: {
+		outcome: 'synced' | 'unchanged' | 'failed';
+		offsetMs: number;
+		reference?: 'audio' | 'embedded' | 'subtitle';
+	} | null;
 }
 
 /** What to translate: one movie, one episode, a season or a whole series. */

@@ -38,6 +38,7 @@
 	const FINISHED: TranslationJobStatus[] = ['completed', 'superseded', 'failed', 'cancelled'];
 	const PHASES: TranslationPhase[] = [
 		'preparing',
+		'sync',
 		'characters',
 		'dialogue',
 		'shorten',
@@ -138,6 +139,7 @@
 
 	const phaseLabels: Record<TranslationPhase, () => string> = {
 		preparing: m.activity_translations_phasePreparing,
+		sync: m.activity_translations_phaseSync,
 		characters: m.activity_translations_phaseCharacters,
 		dialogue: m.activity_translations_phaseDialogue,
 		shorten: m.activity_translations_phaseShorten,
@@ -196,6 +198,17 @@
 		return index === currentIndex ? 'current' : 'todo';
 	}
 
+	function seconds(ms: number): string {
+		const s = (ms / 1000).toFixed(1);
+		return ms > 0 ? `+${s}` : s;
+	}
+
+	function syncReference(reference: 'audio' | 'embedded' | 'subtitle' | undefined): string {
+		if (reference === 'embedded') return m.activity_translations_syncReferenceEmbedded();
+		if (reference === 'subtitle') return m.activity_translations_syncReferenceSubtitle();
+		return m.activity_translations_syncReferenceAudio();
+	}
+
 	function logText(entry: TranslationLogEntry): string {
 		switch (entry.type) {
 			case 'phase':
@@ -216,6 +229,16 @@
 				});
 			case 'failed':
 				return m.activity_translations_logFailed({ lines: entry.lines, reason: entry.reason });
+			case 'sync':
+				if (entry.outcome === 'synced') {
+					return m.activity_translations_logSyncSynced({
+						offset: seconds(entry.offsetMs),
+						reference: syncReference(entry.reference)
+					});
+				}
+				return entry.outcome === 'unchanged'
+					? m.activity_translations_logSyncUnchanged()
+					: m.activity_translations_logSyncFailed({ error: entry.error ?? '?' });
 			case 'shortened':
 				return m.activity_translations_logShortened({
 					shortened: entry.shortened,
@@ -226,7 +249,11 @@
 
 	function logClass(entry: TranslationLogEntry): string {
 		if (entry.type === 'failed') return 'text-error';
-		if (entry.type === 'refusal' || (entry.type === 'characters' && entry.error)) {
+		if (
+			entry.type === 'refusal' ||
+			(entry.type === 'characters' && entry.error) ||
+			(entry.type === 'sync' && entry.outcome !== 'synced')
+		) {
 			return 'text-warning';
 		}
 		if (entry.type === 'phase') return 'text-base-content/80';
@@ -339,6 +366,15 @@
 				</div>
 				<ul class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-base-content/70">
 					<li>{m.activity_translations_resultLines({ count: result.stats.units })}</li>
+					{#if result.sourceSync?.outcome === 'synced'}
+						<li>
+							{m.activity_translations_sourceSynced({
+								offset: seconds(result.sourceSync.offsetMs)
+							})}
+						</li>
+					{:else if result.sourceSync}
+						<li class="text-warning">{m.activity_translations_sourceSyncNotConfirmed()}</li>
+					{/if}
 					{#if result.stats.keptOriginal > 0}
 						<li>{m.activity_translations_keptOriginal({ count: result.stats.keptOriginal })}</li>
 					{/if}
