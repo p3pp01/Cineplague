@@ -41,6 +41,7 @@ const DEFAULT_INTERVALS = {
 	pendingRelease: 0.25, // Every 15 minutes
 	missingSubtitles: 6, // Every 6 hours
 	subtitleUpgrade: 24, // Daily
+	translateMissingSubtitles: 1, // Hourly (does nothing unless automatic AI translation is on)
 	smartListRefresh: 1, // Hourly (checks which smart lists are due based on their individual intervals)
 	historyCleanup: 24, // Daily
 	libraryReconcile: 6, // Every 6 hours
@@ -145,6 +146,7 @@ export interface MonitoringStatus {
 		pendingRelease: TaskStatus;
 		missingSubtitles: TaskStatus;
 		subtitleUpgrade: TaskStatus;
+		translateMissingSubtitles: TaskStatus;
 		smartListRefresh: TaskStatus;
 		historyCleanup: TaskStatus;
 		'library-reconcile': TaskStatus;
@@ -228,6 +230,7 @@ export class MonitoringScheduler extends EventEmitter implements BackgroundServi
 			'pendingRelease',
 			'missingSubtitles',
 			'subtitleUpgrade',
+			'translateMissingSubtitles',
 			'smartListRefresh',
 			'historyCleanup',
 			'dbBackup',
@@ -594,6 +597,9 @@ export class MonitoringScheduler extends EventEmitter implements BackgroundServi
 		const requestSweepInterval =
 			(await taskSettingsService.getTaskInterval('request-sweep')) ??
 			DEFAULT_INTERVALS.requestSweep;
+		const translateMissingSubtitlesInterval =
+			(await taskSettingsService.getTaskInterval('translateMissingSubtitles')) ??
+			DEFAULT_INTERVALS.translateMissingSubtitles;
 		const musicStreamMatchInterval =
 			(await taskSettingsService.getTaskInterval('music-stream-match')) ??
 			DEFAULT_INTERVALS.musicStreamMatch;
@@ -625,6 +631,10 @@ export class MonitoringScheduler extends EventEmitter implements BackgroundServi
 		);
 		this.taskIntervals.set('dbBackup', Math.max(dbBackupInterval, MIN_INTERVAL_HOURS));
 		this.taskIntervals.set('request-sweep', Math.max(requestSweepInterval, MIN_INTERVAL_HOURS));
+		this.taskIntervals.set(
+			'translateMissingSubtitles',
+			Math.max(translateMissingSubtitlesInterval, MIN_INTERVAL_HOURS)
+		);
 		this.taskIntervals.set(
 			'music-stream-match',
 			Math.max(musicStreamMatchInterval, MIN_INTERVAL_HOURS)
@@ -948,6 +958,11 @@ export class MonitoringScheduler extends EventEmitter implements BackgroundServi
 				const { executeMetadataRefreshTask } = await import('./tasks/MetadataRefreshTask.js');
 				return await executeMetadataRefreshTask(ctx);
 			}
+			case 'translateMissingSubtitles': {
+				const { executeTranslateMissingSubtitlesTask } =
+					await import('./tasks/TranslateMissingSubtitlesTask.js');
+				return await executeTranslateMissingSubtitlesTask(ctx);
+			}
 			case 'request-sweep': {
 				const { executeRequestSweepTask } = await import('./tasks/RequestSweepTask.js');
 				return await executeRequestSweepTask(ctx);
@@ -1025,6 +1040,10 @@ export class MonitoringScheduler extends EventEmitter implements BackgroundServi
 
 	async runMetadataRefresh(): Promise<TaskResult> {
 		return await this.executeTaskManually('metadata-refresh');
+	}
+
+	async runTranslateMissingSubtitles(): Promise<TaskResult> {
+		return await this.executeTaskManually('translateMissingSubtitles');
 	}
 
 	async runRequestSweep(): Promise<TaskResult> {
@@ -1221,6 +1240,10 @@ export class MonitoringScheduler extends EventEmitter implements BackgroundServi
 					DEFAULT_INTERVALS.metadataRefresh
 				),
 				'request-sweep': await getTaskStatus('request-sweep', DEFAULT_INTERVALS.requestSweep),
+				translateMissingSubtitles: await getTaskStatus(
+					'translateMissingSubtitles',
+					DEFAULT_INTERVALS.translateMissingSubtitles
+				),
 				'music-stream-match': await getTaskStatus(
 					'music-stream-match',
 					DEFAULT_INTERVALS.musicStreamMatch

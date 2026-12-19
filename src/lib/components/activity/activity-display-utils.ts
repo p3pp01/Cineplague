@@ -190,7 +190,11 @@ export function formatTimestamp(dateStr: string): string {
 	return date.toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
 }
 
-const SUBTITLE_TASK_TYPES = new Set(['missingSubtitles', 'subtitleUpgrade']);
+const SUBTITLE_TASK_TYPES = new Set([
+	'missingSubtitles',
+	'subtitleUpgrade',
+	'translateMissingSubtitles'
+]);
 
 const MEDIA_TASK_TYPES = new Set([
 	'missing',

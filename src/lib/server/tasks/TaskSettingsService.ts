@@ -31,6 +31,7 @@ const DEFAULT_TASK_SETTINGS: Record<
 	pendingRelease: { intervalHours: 0.25, minIntervalHours: 0.25, enabled: true },
 	missingSubtitles: { intervalHours: 6, minIntervalHours: 0.25, enabled: true },
 	subtitleUpgrade: { intervalHours: 24, minIntervalHours: 0.25, enabled: true },
+	translateMissingSubtitles: { intervalHours: 1, minIntervalHours: 0.25, enabled: true },
 	smartListRefresh: { intervalHours: 1, minIntervalHours: 0.25, enabled: true },
 	'library-scan': { intervalHours: null, minIntervalHours: 0.25, enabled: true },
 	'update-strm-urls': { intervalHours: null, minIntervalHours: 0.25, enabled: true },

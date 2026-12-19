@@ -131,6 +131,18 @@ const SCHEDULED_TASKS: UnifiedTaskDefinition[] = [
 		intervalEditable: true
 	},
 	{
+		id: 'translateMissingSubtitles',
+		name: 'Translate Missing Subtitles',
+		description:
+			'Queue an AI translation for subtitles the providers could not find. Runs only when automatic translation is on in AI translation settings.',
+		category: 'scheduled',
+		runEndpoint: '/api/monitoring/search/translate-subtitles',
+		intervalKey: 'translate_missing_subtitles_interval_hours',
+		defaultIntervalHours: 1,
+		minIntervalHours: 0.25,
+		intervalEditable: true
+	},
+	{
 		id: 'library-reconcile',
 		name: 'Library Reconciliation',
 		description:

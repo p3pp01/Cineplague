@@ -54,6 +54,7 @@ export const TASK_TYPE_LABELS: Record<string, string> = {
 	cutoff_unmet: 'Cutoff Search',
 	missingSubtitles: 'Subtitle Search',
 	subtitleUpgrade: 'Subtitle Upgrade',
+	translateMissingSubtitles: 'Subtitle Translation',
 	new_episode: 'New Episode Search',
 	pendingRelease: 'Pending Release',
 	smartListRefresh: 'Smart List Refresh',

@@ -56,12 +56,17 @@ async function profileAllowsTranslation(profileId: string | undefined): Promise<
 }
 
 /**
- * Plan for one movie or episode. With `onlyRequirementKey`, only that
- * requirement; with `sourceSubtitleId`, that source instead of the best one.
+ * Plan for one movie or episode. With `onlyRequirementKey` (or
+ * `onlyRequirementKeys`), only those requirements; with `sourceSubtitleId`,
+ * that source instead of the best one.
  */
 export async function planTranslation(
 	owner: TranslationOwner,
-	options: { onlyRequirementKey?: string; sourceSubtitleId?: string } = {}
+	options: {
+		onlyRequirementKey?: string;
+		onlyRequirementKeys?: readonly string[];
+		sourceSubtitleId?: string;
+	} = {}
 ): Promise<TranslationPlanItem[]> {
 	const profiles = getLanguageProfileService();
 	const ownerIds = 'movieId' in owner ? { movieId: owner.movieId } : { episodeId: owner.episodeId };
@@ -69,9 +74,12 @@ export async function planTranslation(
 		'movieId' in owner
 			? await profiles.getMovieSubtitleStatus(owner.movieId)
 			: await profiles.getEpisodeSubtitleStatus(owner.episodeId);
-	const missing = status.missing.filter(
-		(r) => !options.onlyRequirementKey || requirementKey(r) === options.onlyRequirementKey
-	);
+	const missing = status.missing.filter((r) => {
+		const key = requirementKey(r);
+		if (options.onlyRequirementKey && key !== options.onlyRequirementKey) return false;
+		if (options.onlyRequirementKeys && !options.onlyRequirementKeys.includes(key)) return false;
+		return true;
+	});
 	if (missing.length === 0) return [];
 
 	const effective = await profiles.getEffectiveSubtitleRequirements(ownerIds);

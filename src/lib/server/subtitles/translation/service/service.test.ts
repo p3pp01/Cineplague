@@ -1,9 +1,12 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createTestDb, destroyTestDb, type TestDatabase } from '../../../../../test/db-helper.js';
-import { createMovie } from '../../../../../test/fixtures/media.js';
+import { createEpisode, createMovie, createSeries } from '../../../../../test/fixtures/media.js';
 import {
+	episodes,
 	movies,
+	series,
+	subtitleSearchState,
 	subtitleTranslationBackends,
 	subtitleTranslationBatches,
 	subtitleTranslationJobs,
@@ -39,6 +42,8 @@ const { updateTranslationSettings } = await import('./settings.js');
 const { SubtitleTranslationSupersededError } =
 	await import('../../services/SubtitleDownloadService.js');
 const { SubtitleTranslationWorker } = await import('./SubtitleTranslationWorker.js');
+const { findAutoTranslationCandidates, runAutoTranslation } = await import('./auto.js');
+const { subtitleTranslationJobService } = await import('./jobs.js');
 
 let clock = new Date('2026-12-19T12:00:00.000Z');
 const service = new SubtitleTranslationJobService(() => clock);
@@ -551,5 +556,140 @@ describe('SubtitleTranslationWorker', () => {
 		await worker.runNext();
 		expect(aborted).toBe(true);
 		expect(service.getJob(jobId)?.status).toBe('cancelled');
+	});
+});
+
+describe('automatic translation', () => {
+	function movieWithFile(title: string, overrides: Partial<typeof movies.$inferInsert> = {}) {
+		const movie = createMovie({ tmdbId: Math.floor(Math.random() * 1e9), title });
+		testDb.db
+			.insert(movies)
+			.values({ ...(movie as typeof movies.$inferInsert), hasFile: true, ...overrides })
+			.run();
+		return movie.id;
+	}
+
+	function failed(ownerType: 'movie' | 'episode', ownerId: string, key: string, attempts: number) {
+		testDb.db
+			.insert(subtitleSearchState)
+			.values({ ownerType, ownerId, requirementKey: key, failedAttempts: attempts })
+			.run();
+	}
+
+	beforeEach(() => {
+		testDb.db.delete(subtitleSearchState).run();
+		updateTranslationSettings({ autoEnabled: true, autoAfterFailedSearches: 1 });
+	});
+
+	it('picks what the providers failed to find, in watching order', () => {
+		const zeta = movieWithFile('Zeta');
+		const alpha = movieWithFile('Alpha');
+		const noFile = movieWithFile('No File', { hasFile: false });
+		failed('movie', zeta, 'it|regular|any', 2);
+		failed('movie', zeta, 'en|regular|any', 0);
+		failed('movie', alpha, 'it|regular|any', 3);
+		failed('movie', noFile, 'it|regular|any', 5);
+
+		const show = createSeries({ title: 'Show' });
+		testDb.db
+			.insert(series)
+			.values(show as typeof series.$inferInsert)
+			.run();
+		const ep = (episodeNumber: number, overrides: Record<string, unknown> = {}) => {
+			const row = createEpisode({ seriesId: show.id, episodeNumber, hasFile: true, ...overrides });
+			testDb.db
+				.insert(episodes)
+				.values(row as typeof episodes.$inferInsert)
+				.run();
+			failed('episode', row.id, 'it|regular|any', 1);
+			return row.id;
+		};
+		const e2 = ep(2);
+		const e1 = ep(1);
+		ep(3, { wantsSubtitlesOverride: false });
+
+		const picked = findAutoTranslationCandidates({ minFailedAttempts: 1, providersEnabled: true });
+		expect(picked).toEqual([
+			{ owner: { movieId: alpha }, requirementKeys: ['it|regular|any'] },
+			{ owner: { movieId: zeta }, requirementKeys: ['it|regular|any'] },
+			{ owner: { episodeId: e1 }, requirementKeys: ['it|regular|any'] },
+			{ owner: { episodeId: e2 }, requirementKeys: ['it|regular|any'] }
+		]);
+
+		// Without any enabled provider, every wanted item counts.
+		const all = findAutoTranslationCandidates({ minFailedAttempts: 1, providersEnabled: false });
+		const owners = all.map((c) => c.owner);
+		expect(owners).toEqual(
+			expect.arrayContaining([{ movieId: alpha }, { movieId: zeta }, { episodeId: e1 }])
+		);
+		expect(owners).not.toContainEqual({ movieId: noFile });
+		expect(all.every((c) => c.requirementKeys === undefined)).toBe(true);
+	});
+
+	it('does nothing when off or over the monthly budget', async () => {
+		const providersEnabled = async () => true;
+		updateTranslationSettings({ autoEnabled: false });
+		expect((await runAutoTranslation({ providersEnabled })).skipped).toBe('disabled');
+
+		updateTranslationSettings({ autoEnabled: true, monthlyBudgetUsd: 0.01 });
+		const { jobId } = enqueue(addMovie());
+		service.saveCachedCall(jobId, 'a', 'call', {}, emptyUsage(), 0.02);
+		expect((await runAutoTranslation({ providersEnabled })).skipped).toBe('budget_reached');
+	});
+
+	it('queues in order and skips settled, active and untranslatable items', async () => {
+		const first = movieWithFile('Aaa');
+		const second = movieWithFile('Bbb');
+		failed('movie', first, 'it|regular|any', 1);
+		failed('movie', first, 'de|regular|any', 1);
+		failed('movie', second, 'it|regular|any', 1);
+		failed('movie', second, 'fr|regular|any', 1);
+
+		// The same source for `second` was translated before and then cancelled.
+		const earlier = enqueue(second, { hash: 'hash-second' });
+		subtitleTranslationJobService.requestCancel(earlier.jobId);
+
+		const item = (movieId: string, tag: string, extra: Record<string, unknown> = {}) =>
+			({
+				movieId,
+				requirement: { tag },
+				requirementKey: `${tag}|regular|any`,
+				source: {
+					movieFileId: null,
+					subtitleId: 'sub-en',
+					language: 'en',
+					isHearingImpaired: false
+				},
+				alternatives: [],
+				estimate: { costUsd: 0.05 },
+				loaded: { hash: `hash-${movieId === first ? 'first' : 'second'}` },
+				...extra
+			}) as never;
+		const plan = vi.fn(async (owner: { movieId: string } | { episodeId: string }) =>
+			'movieId' in owner && owner.movieId === first
+				? [item(first, 'it'), item(first, 'de', { skip: 'no_source' })]
+				: [item(second, 'it'), item(second, 'fr', { skip: 'already_active' })]
+		);
+
+		const result = await runAutoTranslation({ providersEnabled: async () => true, plan });
+		expect(result).toMatchObject({
+			candidates: 2,
+			queued: 1,
+			alreadyQueued: 1,
+			settled: 1,
+			notTranslatable: 1,
+			errors: 0
+		});
+		expect(plan).toHaveBeenCalledWith(
+			{ movieId: first },
+			{ onlyRequirementKeys: expect.arrayContaining(['it|regular|any', 'de|regular|any']) }
+		);
+		const queued = testDb.db
+			.select()
+			.from(subtitleTranslationJobs)
+			.where(eq(subtitleTranslationJobs.movieId, first))
+			.all();
+		expect(queued).toHaveLength(1);
+		expect(queued[0]).toMatchObject({ trigger: 'scheduled', priority: 0, status: 'queued' });
 	});
 });

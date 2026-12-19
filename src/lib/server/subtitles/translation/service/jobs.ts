@@ -422,6 +422,31 @@ export class SubtitleTranslationJobService {
 		);
 	}
 
+	/**
+	 * True when a job for the same item, requirement and source already ended
+	 * as completed, failed or cancelled. The automatic task does not queue it
+	 * again: a failure repeats and costs money, a cancel is the admin's choice,
+	 * and a translation that is missing again was deleted on purpose.
+	 */
+	hasSettledJob(input: {
+		movieId?: string | null;
+		episodeId?: string | null;
+		requirementKey: string;
+		sourceHash: string;
+	}): boolean {
+		const row = db
+			.select({ id: subtitleTranslationJobs.id })
+			.from(subtitleTranslationJobs)
+			.where(
+				and(
+					eq(subtitleTranslationJobs.dedupeKey, translationDedupeKey(input)),
+					inArray(subtitleTranslationJobs.status, ['completed', 'failed', 'cancelled'])
+				)
+			)
+			.get();
+		return row !== undefined;
+	}
+
 	// --- Cache of finished model calls -------------------------------------
 
 	getCachedCall(jobId: string, inputHash: string): CachedCall | null {
