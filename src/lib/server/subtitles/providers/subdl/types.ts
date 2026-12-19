@@ -31,9 +31,12 @@ export interface SubDLSubtitle {
 	author?: string;
 	url: string;
 	subtitlePage?: string;
-	season?: number;
-	episode?: number;
+	season?: number | null;
+	episode?: number | null;
 	hi?: boolean;
+	/** First and last episode a multi-episode (pack) entry covers. */
+	episode_from?: number | null;
+	episode_end?: number | null;
 	full_season?: boolean;
 	/** Number of downloads */
 	downloads?: number;
