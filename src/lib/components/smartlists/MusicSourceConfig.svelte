@@ -22,6 +22,13 @@
 	}: Props = $props();
 
 	const RELEASE_TYPES = ['Album', 'EP', 'Single', 'Other'];
+	// MusicBrainz primary types stay as values; only the visible label is localized.
+	function releaseTypeLabel(type: string): string {
+		if (type === 'Album') return m.music_albumLabel();
+		if (type === 'Single') return m.smartlists_music_releaseTypeSingle();
+		if (type === 'Other') return m.music_groupOther();
+		return type;
+	}
 
 	const musicSource = $derived(
 		sourceType === 'musicbrainz-new-releases' ? 'musicbrainz-new-releases' : 'playlist'
@@ -111,7 +118,7 @@
 								checked={releaseTypes.includes(type)}
 								onchange={(event) => toggleReleaseType(type, event.currentTarget.checked)}
 							/>
-							{type}
+							{releaseTypeLabel(type)}
 						</label>
 					{/each}
 				</div>

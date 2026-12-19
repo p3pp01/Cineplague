@@ -1,3 +1,5 @@
+import * as m from '#lib/paraglide/messages.js';
+
 export interface NamingConfigShape {
 	movieFolderFormat: string;
 	movieFileFormat: string;
@@ -103,7 +105,9 @@ export const NAMING_SERVER_PRESETS: NamingServerPreset[] = [
 	{
 		id: 'plex',
 		name: 'Plex',
-		description: 'Server-friendly IDs in brace format for Plex-compatible organization.',
+		get description() {
+			return m.naming_preset_serverPlexDesc();
+		},
 		config: {
 			mediaServerIdFormat: 'plex',
 			movieFolderFormat: '{CleanTitle} ({Year}) {MediaId}',
@@ -113,7 +117,9 @@ export const NAMING_SERVER_PRESETS: NamingServerPreset[] = [
 	{
 		id: 'jellyfin',
 		name: 'Jellyfin',
-		description: 'Bracketed server IDs for Jellyfin library matching.',
+		get description() {
+			return m.naming_preset_serverJellyfinDesc();
+		},
 		config: {
 			mediaServerIdFormat: 'jellyfin',
 			movieFolderFormat: '{CleanTitle} ({Year}) {MediaId}',
@@ -123,7 +129,9 @@ export const NAMING_SERVER_PRESETS: NamingServerPreset[] = [
 	{
 		id: 'emby',
 		name: 'Emby',
-		description: 'ID-tagged folders tuned for Emby-style library imports.',
+		get description() {
+			return m.naming_preset_serverEmbyDesc();
+		},
 		config: {
 			mediaServerIdFormat: 'jellyfin',
 			movieFolderFormat: '{CleanTitle} ({Year}) {MediaId}',
@@ -133,7 +141,9 @@ export const NAMING_SERVER_PRESETS: NamingServerPreset[] = [
 	{
 		id: 'kodi',
 		name: 'Kodi',
-		description: 'Simple folder names without embedded server IDs.',
+		get description() {
+			return m.naming_preset_serverKodiDesc();
+		},
 		config: {
 			mediaServerIdFormat: 'plex',
 			movieFolderFormat: '{CleanTitle} ({Year})',
@@ -142,8 +152,12 @@ export const NAMING_SERVER_PRESETS: NamingServerPreset[] = [
 	},
 	{
 		id: 'generic',
-		name: 'Generic',
-		description: 'Clean folder naming for mixed or custom library setups.',
+		get name() {
+			return m.naming_preset_serverGenericName();
+		},
+		get description() {
+			return m.naming_preset_serverGenericDesc();
+		},
 		config: {
 			mediaServerIdFormat: 'plex',
 			movieFolderFormat: '{CleanTitle} ({Year})',
@@ -155,8 +169,12 @@ export const NAMING_SERVER_PRESETS: NamingServerPreset[] = [
 export const NAMING_STYLE_PRESETS: NamingStylePreset[] = [
 	{
 		id: 'recommended',
-		name: 'Recommended',
-		description: 'Balanced naming with quality, media details, and release group information.',
+		get name() {
+			return m.naming_preset_styleRecommendedName();
+		},
+		get description() {
+			return m.naming_preset_styleRecommendedDesc();
+		},
 		config: {
 			movieFileFormat: RECOMMENDED_MOVIE_FILE,
 			episodeFileFormat: RECOMMENDED_EPISODE_FILE,
@@ -169,8 +187,12 @@ export const NAMING_STYLE_PRESETS: NamingStylePreset[] = [
 	},
 	{
 		id: 'compact',
-		name: 'Compact',
-		description: 'Shorter names that keep the essentials without overloading the filename.',
+		get name() {
+			return m.naming_preset_styleCompactName();
+		},
+		get description() {
+			return m.naming_preset_styleCompactDesc();
+		},
 		config: {
 			movieFileFormat: COMPACT_MOVIE_FILE,
 			episodeFileFormat: COMPACT_EPISODE_FILE,
@@ -183,8 +205,12 @@ export const NAMING_STYLE_PRESETS: NamingStylePreset[] = [
 	},
 	{
 		id: 'scene',
-		name: 'Scene-Style',
-		description: 'Dot-separated naming for users who prefer a scene-like release look.',
+		get name() {
+			return m.naming_preset_styleSceneName();
+		},
+		get description() {
+			return m.naming_preset_styleSceneDesc();
+		},
 		config: {
 			movieFileFormat: SCENE_MOVIE_FILE,
 			episodeFileFormat: SCENE_EPISODE_FILE,
@@ -197,8 +223,12 @@ export const NAMING_STYLE_PRESETS: NamingStylePreset[] = [
 	},
 	{
 		id: 'original-release',
-		name: 'Original Release Title',
-		description: 'Cleaner naming that keeps titles front and center with minimal release metadata.',
+		get name() {
+			return m.naming_preset_styleOriginalName();
+		},
+		get description() {
+			return m.naming_preset_styleOriginalDesc();
+		},
 		config: {
 			movieFileFormat: ORIGINAL_MOVIE_FILE,
 			episodeFileFormat: ORIGINAL_EPISODE_FILE,
@@ -211,8 +241,12 @@ export const NAMING_STYLE_PRESETS: NamingStylePreset[] = [
 	},
 	{
 		id: 'anime-focused',
-		name: 'Anime-Focused',
-		description: 'Preserves absolute numbering and richer anime media detail by default.',
+		get name() {
+			return m.naming_preset_styleAnimeName();
+		},
+		get description() {
+			return m.naming_preset_styleAnimeDesc();
+		},
 		config: {
 			movieFileFormat: RECOMMENDED_MOVIE_FILE,
 			episodeFileFormat: RECOMMENDED_EPISODE_FILE,
@@ -231,8 +265,12 @@ export const NAMING_STYLE_PRESETS: NamingStylePreset[] = [
 export const NAMING_DETAIL_PRESETS: NamingDetailPreset[] = [
 	{
 		id: 'minimal',
-		name: 'Minimal',
-		description: 'Only keep titles and the bare minimum release context.',
+		get name() {
+			return m.naming_preset_detailMinimalName();
+		},
+		get description() {
+			return m.naming_preset_detailMinimalDesc();
+		},
 		config: {
 			includeQuality: false,
 			includeMediaInfo: false,
@@ -241,8 +279,12 @@ export const NAMING_DETAIL_PRESETS: NamingDetailPreset[] = [
 	},
 	{
 		id: 'balanced',
-		name: 'Balanced',
-		description: 'Preserve quality and release context without overloading file names.',
+		get name() {
+			return m.naming_preset_detailBalancedName();
+		},
+		get description() {
+			return m.naming_preset_detailBalancedDesc();
+		},
 		config: {
 			includeQuality: true,
 			includeMediaInfo: true,
@@ -256,73 +298,45 @@ function buildBuiltInPreset(
 	styleId: string,
 	detailId: string,
 	name: string,
-	description: string
+	describe: () => string
 ): NamingPreset {
 	return {
 		id: `${serverId}-${styleId}-${detailId}`,
+		// The name stays fixed: the presets API compares it against custom preset names.
 		name,
-		description,
+		// The description is UI-only, so it follows the request/UI locale.
+		get description() {
+			return describe();
+		},
 		isBuiltIn: true,
 		config: buildConfigFromSetup({ serverId, styleId, detailId })
 	};
 }
 
 export const BUILT_IN_PRESETS: NamingPreset[] = [
-	buildBuiltInPreset(
-		'plex',
-		'recommended',
-		'balanced',
-		'Plex Recommended',
-		'Server-ready naming for Plex with balanced metadata in file names.'
+	buildBuiltInPreset('plex', 'recommended', 'balanced', 'Plex Recommended', () =>
+		m.naming_preset_builtinServerReadyDesc({ server: 'Plex' })
 	),
-	buildBuiltInPreset(
-		'jellyfin',
-		'recommended',
-		'balanced',
-		'Jellyfin Recommended',
-		'Server-ready naming for Jellyfin with balanced metadata in file names.'
+	buildBuiltInPreset('jellyfin', 'recommended', 'balanced', 'Jellyfin Recommended', () =>
+		m.naming_preset_builtinServerReadyDesc({ server: 'Jellyfin' })
 	),
-	buildBuiltInPreset(
-		'emby',
-		'recommended',
-		'balanced',
-		'Emby Recommended',
-		'Server-ready naming for Emby with balanced metadata in file names.'
+	buildBuiltInPreset('emby', 'recommended', 'balanced', 'Emby Recommended', () =>
+		m.naming_preset_builtinServerReadyDesc({ server: 'Emby' })
 	),
-	buildBuiltInPreset(
-		'generic',
-		'compact',
-		'balanced',
-		'Compact',
-		'Shorter names with the essentials preserved for everyday browsing.'
+	buildBuiltInPreset('generic', 'compact', 'balanced', 'Compact', () =>
+		m.naming_preset_builtinCompactDesc()
 	),
-	buildBuiltInPreset(
-		'generic',
-		'scene',
-		'balanced',
-		'Scene-Style',
-		'Dot-separated naming for users who prefer a scene-inspired look.'
+	buildBuiltInPreset('generic', 'scene', 'balanced', 'Scene-Style', () =>
+		m.naming_preset_builtinSceneDesc()
 	),
-	buildBuiltInPreset(
-		'generic',
-		'anime-focused',
-		'balanced',
-		'Anime-Focused',
-		'Preserves absolute numbering and richer anime media detail by default.'
+	buildBuiltInPreset('generic', 'anime-focused', 'balanced', 'Anime-Focused', () =>
+		m.naming_preset_styleAnimeDesc()
 	),
-	buildBuiltInPreset(
-		'generic',
-		'original-release',
-		'minimal',
-		'Original Release Title',
-		'Prioritizes clean title-led naming with minimal added metadata.'
+	buildBuiltInPreset('generic', 'original-release', 'minimal', 'Original Release Title', () =>
+		m.naming_preset_builtinOriginalDesc()
 	),
-	buildBuiltInPreset(
-		'generic',
-		'anime-focused',
-		'detailed',
-		'Anime-Focused',
-		'Keeps absolute numbering and fuller anime media details by default.'
+	buildBuiltInPreset('generic', 'anime-focused', 'detailed', 'Anime-Focused', () =>
+		m.naming_preset_builtinAnimeDetailedDesc()
 	)
 ];
 

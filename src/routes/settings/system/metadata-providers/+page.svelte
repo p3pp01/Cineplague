@@ -170,7 +170,7 @@
 		try {
 			await updateMetadataProviderSettings({ animeEnrichmentEnabled });
 			await refreshAll();
-			toasts.success('Anime enrichment settings saved');
+			toasts.success(m.settings_system_metadataProviders_animeEnrichmentSaved());
 			closeEnrichmentModal();
 		} catch (error) {
 			enrichmentError =
@@ -328,29 +328,28 @@
 	</SettingsSection>
 
 	<SettingsSection
-		title="Anime Metadata Enrichment"
-		description="When enabled, AniList and MyAnimeList (via Jikan) automatically enrich anime titles with alternate titles and adult classification. No account or API key required."
+		title={m.settings_system_metadataProviders_animeEnrichmentTitle()}
+		description={m.settings_system_metadataProviders_animeEnrichmentDescription()}
 	>
 		<div class="flex items-center gap-3">
 			{#if data.metadataProviders?.animeEnrichmentEnabled}
 				<div class="badge gap-1 badge-success">
 					<CheckCircle class="h-3 w-3" />
-					Enabled
+					{m.common_enabled()}
 				</div>
 			{:else}
 				<div class="badge gap-1 badge-warning">
 					<AlertCircle class="h-3 w-3" />
-					Disabled
+					{m.common_disabled()}
 				</div>
 			{/if}
 			<button onclick={openEnrichmentModal} class="btn gap-1 btn-primary btn-sm">
-				Configure
+				{m.action_configure()}
 				<ChevronRight class="h-4 w-4" />
 			</button>
 		</div>
 		<p class="text-sm text-base-content/70">
-			Enrichment data is supplementary only - TMDB remains the canonical source for title, overview,
-			and display metadata.
+			{m.settings_system_metadataProviders_animeEnrichmentNote()}
 		</p>
 	</SettingsSection>
 </SettingsPage>
@@ -489,7 +488,10 @@
 
 <!-- Anime Enrichment Toggle Modal -->
 <ModalWrapper open={enrichmentModalOpen} onClose={closeEnrichmentModal} maxWidth="md">
-	<ModalHeader title="Anime Metadata Enrichment" onClose={closeEnrichmentModal} />
+	<ModalHeader
+		title={m.settings_system_metadataProviders_animeEnrichmentTitle()}
+		onClose={closeEnrichmentModal}
+	/>
 	<form
 		onsubmit={async (event) => {
 			event.preventDefault();
@@ -498,9 +500,7 @@
 	>
 		<div class="space-y-4 p-4">
 			<p class="text-sm text-base-content/70">
-				When enabled, Cinephage automatically queries AniList and MyAnimeList (via Jikan) for anime
-				titles during metadata refresh. This supplies alternate and romaji titles for better indexer
-				search coverage, and the adult classification used for XXX category searches.
+				{m.settings_system_metadataProviders_animeEnrichmentModalBody()}
 			</p>
 			<label class="label cursor-pointer justify-start gap-3">
 				<input
@@ -508,7 +508,8 @@
 					class="checkbox checkbox-primary"
 					bind:checked={animeEnrichmentEnabled}
 				/>
-				<span class="label-text">Enable anime metadata enrichment</span>
+				<span class="label-text">{m.settings_system_metadataProviders_animeEnrichmentEnable()}</span
+				>
 			</label>
 			{#if enrichmentError}
 				<div class="alert alert-error"><span>{enrichmentError}</span></div>

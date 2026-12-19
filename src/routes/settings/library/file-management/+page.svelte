@@ -198,7 +198,9 @@
 				<div class="min-w-0 flex-1">
 					<div class="flex items-center gap-2">
 						<span class="font-medium">{m.settings_fileManagement_moveLabel()}</span>
-						<span class="badge badge-sm badge-primary">Recommended</span>
+						<span class="badge badge-sm badge-primary"
+							>{m.settings_fileManagement_recommended()}</span
+						>
 					</div>
 					<p class="mt-1 text-sm text-base-content/60">
 						{m.settings_fileManagement_moveDesc()}
@@ -406,7 +408,7 @@
 		<TagInput
 			bind:values={extraFileExtensions}
 			label={m.settings_fileManagement_extraFilesLabel()}
-			placeholder="e.g. .srt"
+			placeholder={m.settings_fileManagement_extraFilesPlaceholder()}
 			hint={m.settings_fileManagement_extraFilesHint()}
 			normalize={(v) => {
 				const t = v.trim().toLowerCase();

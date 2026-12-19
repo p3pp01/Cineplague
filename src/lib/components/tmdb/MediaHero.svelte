@@ -189,7 +189,7 @@
 			toasts.success(m.blockedMedia_blocked({ title }));
 			window.location.href = withBase('/settings/blocklist/blocked-media');
 		} catch (err) {
-			toasts.error(err instanceof Error ? err.message : 'Failed to block media');
+			toasts.error(err instanceof Error ? err.message : m.library_detail_blockFailed());
 		}
 	}
 
@@ -446,7 +446,7 @@
 							class="mt-1 text-sm text-primary sm:hidden"
 							onclick={() => (overviewExpanded = !overviewExpanded)}
 						>
-							{overviewExpanded ? 'Read less' : 'Read more'}
+							{overviewExpanded ? m.library_detail_readLess() : m.library_detail_readMore()}
 						</button>
 					{/if}
 				</div>
@@ -521,7 +521,7 @@
 										<TmdbImage
 											path={item.data.file_path}
 											size="w300"
-											alt="Backdrop"
+											alt={m.hero_backdropAlt()}
 											class="h-full w-full object-cover transition-opacity group-hover:opacity-75"
 										/>
 										<div
@@ -549,7 +549,7 @@
 									<TmdbImage
 										path={backdrop.file_path}
 										size="w300"
-										alt="Backdrop"
+										alt={m.hero_backdropAlt()}
 										class="h-full w-full object-cover transition-opacity group-hover:opacity-75"
 									/>
 									<div
@@ -971,7 +971,7 @@
 	<div
 		role="dialog"
 		aria-modal="true"
-		aria-label="Backdrop image"
+		aria-label={m.hero_backdropImage()}
 		tabindex="-1"
 		class="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
 		use:dismissable={{
@@ -993,7 +993,7 @@
 			<TmdbImage
 				path={activeBackdrop}
 				size="original"
-				alt="Backdrop"
+				alt={m.hero_backdropAlt()}
 				class="max-h-[90vh] max-w-[90vw] rounded-xl object-contain shadow-2xl"
 			/>
 		</div>

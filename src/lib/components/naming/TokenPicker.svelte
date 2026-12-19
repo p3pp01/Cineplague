@@ -183,7 +183,7 @@
 				type="button"
 				class="absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-0.5 text-base-content/40 hover:text-base-content"
 				onclick={() => (searchQuery = '')}
-				aria-label="Clear search"
+				aria-label={m.common_clearSearch()}
 			>
 				×
 			</button>
@@ -192,7 +192,7 @@
 
 	<!-- Category Tabs -->
 	{#if !searchQuery}
-		<div class="flex flex-wrap gap-1" aria-label="Token categories">
+		<div class="flex flex-wrap gap-1" aria-label={m.naming_tokenCategories()}>
 			<button
 				type="button"
 				class="badge cursor-pointer gap-1 badge-sm"
@@ -259,7 +259,7 @@
 										class="btn btn-ghost btn-xs"
 										onclick={() => handleInsert(token.token)}
 										disabled={!canInsert}
-										aria-label={`Insert ${token.token}`}
+										aria-label={m.naming_tokenInsert({ token: token.token })}
 										title={getInsertTitle(token.token)}
 									>
 										<Plus class="h-3 w-3" />
@@ -268,8 +268,8 @@
 										type="button"
 										class="btn btn-ghost btn-xs"
 										onclick={() => handleCopy(token.token)}
-										aria-label={`Copy ${token.token}`}
-										title="Copy to clipboard"
+										aria-label={m.naming_tokenCopyToken({ token: token.token })}
+										title={m.naming_tokenCopy()}
 									>
 										{#if copiedToken === token.token}
 											<Check class="h-3 w-3 text-success" />
@@ -321,7 +321,7 @@
 									type="button"
 									class="btn btn-ghost btn-xs"
 									onclick={() => handleCopy(token.token)}
-									aria-label={m.naming_tokenInsert({ token: token.token })}
+									aria-label={m.naming_tokenCopyToken({ token: token.token })}
 									title={m.naming_tokenCopy()}
 								>
 									{#if copiedToken === token.token}
@@ -359,7 +359,7 @@
 									type="button"
 									class="btn btn-ghost btn-xs"
 									onclick={() => handleCopy(snippet.pattern)}
-									aria-label={m.naming_tokenInsert({ token: snippet.pattern })}
+									aria-label={m.naming_tokenCopyToken({ token: snippet.pattern })}
 								>
 									<Copy class="h-3 w-3" />
 								</button>
@@ -409,7 +409,7 @@
 										type="button"
 										class="btn btn-ghost btn-xs"
 										onclick={() => handleCopy(token.token)}
-										aria-label={m.naming_tokenInsert({ token: token.token })}
+										aria-label={m.naming_tokenCopyToken({ token: token.token })}
 										title={m.naming_tokenCopy()}
 									>
 										{#if copiedToken === token.token}

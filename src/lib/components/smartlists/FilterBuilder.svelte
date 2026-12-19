@@ -154,8 +154,16 @@
 		const castIds = filters.withCast ?? [];
 		const crewIds = filters.withCrew ?? [];
 		selectedPeople = [
-			...castIds.map((id) => ({ id, name: `Person ${id}`, type: 'cast' as const })),
-			...crewIds.map((id) => ({ id, name: `Person ${id}`, type: 'crew' as const }))
+			...castIds.map((id) => ({
+				id,
+				name: m.smartlists_filter_personFallback({ id }),
+				type: 'cast' as const
+			})),
+			...crewIds.map((id) => ({
+				id,
+				name: m.smartlists_filter_personFallback({ id }),
+				type: 'crew' as const
+			}))
 		];
 	});
 
@@ -163,8 +171,16 @@
 		const withIds = filters.withKeywords ?? [];
 		const withoutIds = filters.withoutKeywords ?? [];
 		selectedKeywords = [
-			...withIds.map((id) => ({ id, name: `Keyword ${id}`, exclude: false })),
-			...withoutIds.map((id) => ({ id, name: `Keyword ${id}`, exclude: true }))
+			...withIds.map((id) => ({
+				id,
+				name: m.smartlists_filter_keywordFallback({ id }),
+				exclude: false
+			})),
+			...withoutIds.map((id) => ({
+				id,
+				name: m.smartlists_filter_keywordFallback({ id }),
+				exclude: true
+			}))
 		];
 	});
 

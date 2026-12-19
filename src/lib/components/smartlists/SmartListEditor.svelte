@@ -201,7 +201,7 @@
 			previewUnfilteredTotal = data.unfilteredTotal ?? data.totalResults;
 			previewDebugData = undefined; // No debug data for TMDB discover
 		} catch (e) {
-			previewError = e instanceof Error ? e.message : 'An error occurred';
+			previewError = e instanceof Error ? e.message : m.smartlists_error_generic();
 		} finally {
 			previewLoading = false;
 		}
@@ -236,7 +236,7 @@
 				duplicatesRemoved: data.duplicatesRemoved
 			};
 		} catch (e) {
-			previewError = e instanceof Error ? e.message : 'An error occurred';
+			previewError = e instanceof Error ? e.message : m.smartlists_error_generic();
 		} finally {
 			previewLoading = false;
 		}
@@ -376,17 +376,17 @@
 
 			if (presetProvider === 'imdb-list') {
 				if (!listIdSetting) {
-					return 'IMDb list ID is required before saving';
+					return m.smartlists_editor_imdbListIdRequired();
 				}
 
 				if (!/^ls\d+$/i.test(listIdSetting) && !/\/list\/ls\d+/i.test(listIdSetting)) {
-					return "IMDb list ID must look like 'ls060044601' or be an IMDb list URL";
+					return m.smartlists_editor_imdbListIdInvalid();
 				}
 			}
 
 			if (presetProvider === 'tmdb-list') {
 				if (!listIdSetting) {
-					return 'TMDb list ID is required before saving';
+					return m.smartlists_editor_tmdbListIdRequired();
 				}
 
 				if (
@@ -394,7 +394,7 @@
 					!/^\d+-/.test(listIdSetting) &&
 					!/\/list\/\d+/i.test(listIdSetting)
 				) {
-					return 'TMDb list ID must be a numeric ID, slug, or TMDb list URL';
+					return m.smartlists_editor_tmdbListIdInvalid();
 				}
 			}
 
@@ -403,13 +403,13 @@
 
 		const customUrl = externalSourceConfig.url?.trim() ?? '';
 		if (!customUrl) {
-			return 'JSON URL is required before saving';
+			return m.smartlists_editor_jsonUrlRequired();
 		}
 
 		try {
 			new URL(customUrl);
 		} catch {
-			return 'JSON URL must be a valid URL before saving';
+			return m.smartlists_editor_jsonUrlInvalid();
 		}
 
 		return null;
@@ -422,18 +422,25 @@
 
 		const trimmedRootFolderId = rootFolderId.trim();
 		if (!trimmedRootFolderId) {
-			return 'Root folder is required when Auto Search is enabled';
+			return m.smartlists_editor_rootFolderRequired();
 		}
 
 		const selectedFolder = rootFolders.find((folder) => folder.id === trimmedRootFolderId);
 		if (!selectedFolder) {
-			return 'Selected root folder was not found';
+			return m.smartlists_editor_rootFolderNotFound();
 		}
 
 		if (selectedFolder.mediaType !== mediaType) {
 			const label = (type: string) =>
-				type === 'movie' ? 'movie' : type === 'music' ? 'music' : 'TV';
-			return `Selected root folder is a ${label(selectedFolder.mediaType)} folder. Choose a ${label(mediaType)} folder.`;
+				type === 'movie'
+					? m.smartlists_folderType_movie()
+					: type === 'music'
+						? m.smartlists_folderType_music()
+						: m.smartlists_folderType_tv();
+			return m.smartlists_editor_rootFolderWrongType({
+				folderType: label(selectedFolder.mediaType),
+				expectedType: label(mediaType)
+			});
 		}
 
 		return null;
@@ -441,25 +448,27 @@
 
 	async function handleSubmit() {
 		if (!name.trim()) {
-			toasts.error('Save failed', { description: 'Name is required' });
+			toasts.error(m.smartlists_editor_saveFailed(), {
+				description: m.smartlists_editor_nameRequired()
+			});
 			return;
 		}
 		if (descriptionTooLong) {
-			toasts.error('Save failed', {
-				description: `Description must be ${maxDescriptionLength} characters or less`
+			toasts.error(m.smartlists_editor_saveFailed(), {
+				description: m.smartlists_editor_descriptionMaxLength({ max: maxDescriptionLength })
 			});
 			return;
 		}
 
 		const autoAddValidationError = validateAutoAddBeforeSave();
 		if (autoAddValidationError) {
-			toasts.error('Save failed', { description: autoAddValidationError });
+			toasts.error(m.smartlists_editor_saveFailed(), { description: autoAddValidationError });
 			return;
 		}
 
 		const externalValidationError = validateExternalSourceBeforeSave();
 		if (externalValidationError) {
-			toasts.error('Save failed', { description: externalValidationError });
+			toasts.error(m.smartlists_editor_saveFailed(), { description: externalValidationError });
 			return;
 		}
 
@@ -507,8 +516,8 @@
 				: await createSmartList(body as unknown as SmartListCreateRequest);
 			await goto(resolvePath(`/smartlists/${result.id}`));
 		} catch (e) {
-			toasts.error('Save failed', {
-				description: e instanceof Error ? e.message : 'An error occurred'
+			toasts.error(m.smartlists_editor_saveFailed(), {
+				description: e instanceof Error ? e.message : m.smartlists_error_generic()
 			});
 		} finally {
 			saving = false;

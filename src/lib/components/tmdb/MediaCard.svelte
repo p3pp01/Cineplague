@@ -71,6 +71,16 @@
 	const poster = $derived(getMediaPoster(item));
 	const link = $derived(getMediaLink(item));
 	const typeLabel = $derived(getMediaTypeLabel(item));
+	// typeLabel stays the English discriminator used in logic; this is the visible text.
+	const typeDisplayLabel = $derived(
+		typeLabel === 'Movie'
+			? m.ui_mediaType_movie()
+			: typeLabel === 'TV'
+				? m.ui_mediaType_tv()
+				: typeLabel === 'Person'
+					? m.tmdb_mediaTypePerson()
+					: typeLabel
+	);
 	const badgeClass = $derived(getBadgeClass(item));
 
 	// Library status
@@ -201,7 +211,7 @@
 
 		{#if typeLabel}
 			<span class="{POSTER_TAG} {badgeClass}">
-				<span class={POSTER_TAG_TEXT}>{typeLabel}</span>
+				<span class={POSTER_TAG_TEXT}>{typeDisplayLabel}</span>
 			</span>
 		{/if}
 	</div>
