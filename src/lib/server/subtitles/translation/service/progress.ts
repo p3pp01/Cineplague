@@ -113,6 +113,12 @@ export class TranslationProgressRecorder {
 		this.save();
 	}
 
+	/** Notes for the hearing impaired removed from the source before translating. */
+	hearingImpaired(entry: { changed: number; removed: number }): void {
+		this.log({ at: this.now().toISOString(), type: 'hearingImpaired', ...entry });
+		this.save(true);
+	}
+
 	/** Outcome of syncing a sidecar source to its video before translating. */
 	sourceSync(entry: Omit<Extract<TranslationLogEntry, { type: 'sync' }>, 'at' | 'type'>): void {
 		this.log({ at: this.now().toISOString(), type: 'sync', ...entry });

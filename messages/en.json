@@ -7598,6 +7598,8 @@
 	"library_translationMemory_empty": "Nothing here yet.",
 	"library_translationMemory_unknownEpisode": "Episode no longer in the library",
 	"activity_translations_phaseShorten": "Shortening long lines",
+	"activity_translations_logHearingImpaired": "Notes for the hearing impaired removed from the source: {changed} lines shortened, {removed} lines dropped",
+	"activity_translations_hearingImpairedRemoved": "Without notes for the hearing impaired: {changed} lines shortened, {removed} dropped",
 	"activity_translations_logShortened": "Shortened {shortened} of {lines} lines too long to read in time",
 	"activity_translations_shortened": "Lines shortened: {shortened} of {lines}",
 	"settings_subtitleTranslation_lineLengthTitle": "Line length",

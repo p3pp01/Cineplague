@@ -306,7 +306,8 @@ describe('source choice', () => {
 	});
 
 	it('only accepts a matching source for strict HI requirements', () => {
-		expect(accessibilityAllows({ ...requirement, accessibility: 'exclude-hi' }, true)).toBe(false);
+		// Notes are removed before translating: an HI source serves a plain subtitle.
+		expect(accessibilityAllows({ ...requirement, accessibility: 'exclude-hi' }, true)).toBe(true);
 		expect(accessibilityAllows({ ...requirement, accessibility: 'require-hi' }, false)).toBe(false);
 		expect(accessibilityAllows({ ...requirement, accessibility: 'any' }, true)).toBe(true);
 	});
@@ -543,6 +544,78 @@ describe('runTranslationJob', () => {
 		});
 		const phases = detail.log.flatMap((e) => (e.type === 'phase' ? [e.phase] : []));
 		expect(phases).toEqual(['preparing', 'characters', 'dialogue', 'saving', 'finished']);
+	});
+
+	describe('notes for the hearing impaired', () => {
+		const hiAss =
+			ass +
+			'Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,(door slams)\n' +
+			'Dialogue: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,[Ko] Who is there?\n';
+
+		function hiSource(flagged: boolean) {
+			return {
+				candidate: {
+					kind: 'sidecar' as const,
+					subtitleId: 'sub-en',
+					streamIndex: null,
+					trackTitle: null,
+					isDefault: false,
+					language: 'en',
+					format: 'ass' as const,
+					isForced: false,
+					isHearingImpaired: flagged,
+					wasSynced: true,
+					syncOffset: 0,
+					matchScore: null,
+					isHashMatch: false,
+					movieFileId: null,
+					path: '/x.en.hi.ass'
+				},
+				text: hiAss,
+				hash: 'h1'
+			};
+		}
+
+		it('removes them from an HI source before translating a plain subtitle', async () => {
+			const job = claimed();
+			let translated = '';
+			const { deps: d } = deps({
+				loadSource: async () => hiSource(true),
+				translate: async (input: { text: string }) => {
+					translated = input.text;
+					return result();
+				}
+			});
+			expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+			expect(translated).not.toContain('door slams');
+			expect(translated).toContain(',,Who is there?');
+			expect(translated).toContain(',,Hello');
+			const done = service.getJob(job.id)!;
+			expect(done.result).toMatchObject({ hearingImpaired: { changed: 1, removed: 1 } });
+			expect(done.progressDetail!.log).toContainEqual(
+				expect.objectContaining({ type: 'hearingImpaired', changed: 1, removed: 1 })
+			);
+		});
+
+		it('keeps them for an HI subtitle', async () => {
+			const job = claimed();
+			testDb.db
+				.update(subtitleTranslationJobs)
+				.set({ isHearingImpaired: true })
+				.where(eq(subtitleTranslationJobs.id, job.id))
+				.run();
+			let translated = '';
+			const { deps: d } = deps({
+				loadSource: async () => hiSource(true),
+				translate: async (input: { text: string }) => {
+					translated = input.text;
+					return result();
+				}
+			});
+			await runTranslationJob({ ...job, isHearingImpaired: true }, { deps: d as never });
+			expect(translated).toBe(hiAss);
+			expect(service.getJob(job.id)!.result).toMatchObject({ hearingImpaired: null });
+		});
 	});
 
 	describe('source timing', () => {

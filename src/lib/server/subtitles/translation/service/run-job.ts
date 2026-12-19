@@ -50,6 +50,7 @@ import { loadJobSource, type LoadedTranslationSource } from './source.js';
 import { loadTitleContext } from './title-context.js';
 import { TranslationProgressRecorder } from './progress.js';
 import { AI_TRANSLATION_MARKER } from '../marker.js';
+import { withoutHearingImpairedNotes } from '../hearing-impaired.js';
 import { onlyAiCovers, requirementCoverage, type RequirementCoverage } from './retranslate.js';
 import {
 	emptyTranslationProgress,
@@ -167,12 +168,20 @@ interface SourceSyncSummary {
 	reference?: SubtitleSyncResult['referenceSource'];
 }
 
+/** Notes for the hearing impaired removed from the source; null when none were. */
+interface HearingImpairedSummary {
+	changed: number;
+	removed: number;
+}
+
 function summary(
 	result: TranslateDocumentResult,
-	sourceSync: SourceSyncSummary | null
+	sourceSync: SourceSyncSummary | null,
+	hearingImpaired: HearingImpairedSummary | null
 ): Record<string, unknown> {
 	return {
 		sourceSync,
+		hearingImpaired,
 		review: result.review,
 		stats: result.stats,
 		servedBy: result.servedBy,
@@ -290,6 +299,24 @@ export async function runTranslationJob(
 			return 'needs_attention';
 		}
 
+		// A subtitle that is not HI gets no notes for the hearing impaired: a
+		// source with them (flagged HI, or full of them) loses them first, and
+		// a cue left empty is dropped.
+		let sourceText = source.text;
+		let hearingImpaired: HearingImpairedSummary | null = null;
+		if (!job.isHearingImpaired) {
+			const stripped = withoutHearingImpairedNotes(
+				source.text,
+				source.candidate.format,
+				source.candidate.isHearingImpaired
+			);
+			if (stripped) {
+				sourceText = stripped.text;
+				hearingImpaired = { changed: stripped.changedCues, removed: stripped.removedCues };
+				recorder.hearingImpaired(hearingImpaired);
+			}
+		}
+
 		const settings = getTranslationSettings();
 		const translationOptions = translationOptionsFor(
 			settings,
@@ -299,7 +326,7 @@ export async function runTranslationJob(
 		const mainPrice = priceFor(main);
 		const reviewRow = deps.reviewer(settings);
 		const estimate = estimateTranslation({
-			text: source.text,
+			text: sourceText,
 			format: source.candidate.format,
 			options: translationOptions,
 			model: main.model,
@@ -355,7 +382,7 @@ export async function runTranslationJob(
 		const scope = { ...title.scope, targetLanguage: job.targetLanguage };
 		// Series memory (§ 8.2–8.3): the glossary terms found in this source,
 		// the user's style notes and what happened in the previous episodes.
-		const glossary = loadGlossary(scope, source.text);
+		const glossary = loadGlossary(scope, sourceText);
 		const memory = {
 			notes: loadNotes(scope),
 			previousEpisodes: job.episodeId ? loadPreviousSummaries(scope, job.episodeId) : []
@@ -372,7 +399,7 @@ export async function runTranslationJob(
 		let result: TranslateDocumentResult;
 		try {
 			result = await deps.translate({
-				text: source.text,
+				text: sourceText,
 				format: source.candidate.format,
 				title: title.title,
 				options: translationOptions,
@@ -414,7 +441,7 @@ export async function runTranslationJob(
 		if (!result.ok || result.output === null) {
 			jobs.markNeedsAttention(job.id, result.failure ?? 'Some dialogue could not be translated', {
 				costUsd: spent(),
-				result: summary(result, sourceSync)
+				result: summary(result, sourceSync, hearingImpaired)
 			});
 			return 'needs_attention';
 		}
@@ -503,7 +530,7 @@ export async function runTranslationJob(
 			resultSubtitleId: saved.subtitleId,
 			costUsd: spent(),
 			usage: result.usage,
-			result: summary(result, sourceSync)
+			result: summary(result, sourceSync, hearingImpaired)
 		});
 		logger.info(
 			{

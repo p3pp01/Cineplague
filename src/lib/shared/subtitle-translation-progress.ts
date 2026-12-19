@@ -26,6 +26,13 @@ export type TranslationLogEntry =
 	| { at: string; type: 'shortened'; lines: number; shortened: number }
 	| {
 			at: string;
+			type: 'hearingImpaired';
+			/** Source cues that lost a note, and cues dropped because nothing was left. */
+			changed: number;
+			removed: number;
+	  }
+	| {
+			at: string;
 			type: 'reviewed';
 			/** Flagged batches sent to the reviewer, lines in them, corrections applied. */
 			batches: number;

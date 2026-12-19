@@ -152,6 +152,8 @@ export interface TranslationJobResultSummary {
 		offsetMs: number;
 		reference?: 'audio' | 'embedded' | 'subtitle';
 	} | null;
+	/** Notes for the hearing impaired removed from the source; null or absent when none were. */
+	hearingImpaired?: { changed: number; removed: number } | null;
 	/** Review of the flagged batches; null or absent when no reviewer was set. */
 	review?: TranslationReviewSummary | null;
 }

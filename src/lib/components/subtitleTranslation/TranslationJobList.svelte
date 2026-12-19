@@ -261,6 +261,11 @@
 				return entry.outcome === 'unchanged'
 					? m.activity_translations_logSyncUnchanged()
 					: m.activity_translations_logSyncFailed({ error: entry.error ?? '?' });
+			case 'hearingImpaired':
+				return m.activity_translations_logHearingImpaired({
+					changed: entry.changed,
+					removed: entry.removed
+				});
 			case 'shortened':
 				return m.activity_translations_logShortened({
 					shortened: entry.shortened,
@@ -408,6 +413,14 @@
 						</li>
 					{:else if result.sourceSync}
 						<li class="text-warning">{m.activity_translations_sourceSyncNotConfirmed()}</li>
+					{/if}
+					{#if result.hearingImpaired}
+						<li>
+							{m.activity_translations_hearingImpairedRemoved({
+								changed: result.hearingImpaired.changed,
+								removed: result.hearingImpaired.removed
+							})}
+						</li>
 					{/if}
 					{#if result.stats.keptOriginal > 0}
 						<li>{m.activity_translations_keptOriginal({ count: result.stats.keptOriginal })}</li>

@@ -94,15 +94,13 @@ function wantsHearingImpaired(requirement: SubtitleRequirement): boolean {
 }
 
 /**
- * Notes for the hearing impaired are not removed or added yet (phase 2), so a
- * source must already match a strict requirement: plain for `exclude-hi`,
- * HI for `require-hi`.
+ * Notes for the hearing impaired can be removed (an HI source serves a plain
+ * subtitle) but not invented: `require-hi` needs an HI source.
  */
 export function accessibilityAllows(
 	requirement: SubtitleRequirement,
 	sourceIsHi: boolean
 ): boolean {
-	if (requirement.accessibility === 'exclude-hi') return !sourceIsHi;
 	if (requirement.accessibility === 'require-hi') return sourceIsHi;
 	return true;
 }
