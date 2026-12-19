@@ -267,3 +267,74 @@ describe('SubtitleUpgradeTask requirement tuple', () => {
 		expect(downloadService.downloadForMovie).not.toHaveBeenCalled();
 	});
 });
+
+describe('SubtitleUpgradeTask AI translations', () => {
+	async function seed(
+		rows: Array<{ id: string; origin: string | null; matchScore: number | null }>
+	) {
+		await testDb.db.insert(movies).values({
+			id: 'ai-movie',
+			tmdbId: 6001,
+			title: 'AI Movie',
+			path: '/movies/ai',
+			hasFile: true,
+			monitored: true,
+			wantsSubtitles: true,
+			languageProfileId: 'profile-1'
+		});
+		await testDb.db.insert(subtitles).values(
+			rows.map((row) => ({
+				id: row.id,
+				movieId: 'ai-movie',
+				relativePath: `${row.id}.srt`,
+				language: 'en',
+				format: 'srt',
+				matchScore: row.matchScore,
+				origin: row.origin
+			}))
+		);
+	}
+
+	function withUpgradesAllowed(allowed: boolean) {
+		profileService.getEffectiveSubtitleRequirements.mockImplementation(async () => ({
+			requirements: profileState.subtitles,
+			source: 'default',
+			profile: { ...(await profileService.getProfile()), upgradesAllowed: allowed },
+			cutoffApplies: true
+		}));
+	}
+
+	it('replaces an AI translation with any candidate at the minimum score', async () => {
+		withUpgradesAllowed(true);
+		await seed([{ id: 'ai-sub', origin: 'ai_translation', matchScore: null }]);
+		searchService.searchForMovie.mockResolvedValue({ results: [candidate({ matchScore: 70 })] });
+
+		await executeSubtitleUpgradeTask(null);
+
+		expect(downloadService.downloadForMovie).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps an AI translation when no candidate reaches the minimum score', async () => {
+		withUpgradesAllowed(true);
+		await seed([{ id: 'ai-sub', origin: 'ai_translation', matchScore: null }]);
+		searchService.searchForMovie.mockResolvedValue({ results: [candidate({ matchScore: 69 })] });
+
+		await executeSubtitleUpgradeTask(null);
+
+		expect(downloadService.downloadForMovie).not.toHaveBeenCalled();
+	});
+
+	it('replaces an AI translation even when the profile allows no upgrades', async () => {
+		withUpgradesAllowed(false);
+		await seed([
+			{ id: 'ai-sub', origin: 'ai_translation', matchScore: null },
+			{ id: 'human-sub', origin: 'provider', matchScore: 40 }
+		]);
+		searchService.searchForMovie.mockResolvedValue({ results: [candidate({ matchScore: 95 })] });
+
+		await executeSubtitleUpgradeTask(null);
+
+		// Only the AI row is replaced; the human one is left alone.
+		expect(downloadService.downloadForMovie).toHaveBeenCalledTimes(1);
+	});
+});

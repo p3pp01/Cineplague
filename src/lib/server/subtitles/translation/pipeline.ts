@@ -11,10 +11,11 @@
  * half-translated file is produced); a sign or song keeps its original text.
  */
 
+import { buildCharacterSheet } from './characters.js';
 import { classifyDocument, type StyleSummary } from './classify.js';
 import { parseSubtitleDocument, recomposeDocument } from './document.js';
 import { decodeUnitText, encodeUnitText, stripTokens } from './markup.js';
-import { costOf } from './pricing.js';
+import { costOf, type ModelPrice } from './pricing.js';
 import {
 	buildBatchPrompt,
 	buildContextPrompt,
@@ -29,6 +30,7 @@ import type { BackendResult, TranslationBackend } from './backends/types.js';
 import {
 	addUsage,
 	emptyUsage,
+	type CharacterEntry,
 	type GlossaryEntry,
 	type TitleContext,
 	type TokenUsage,
@@ -48,6 +50,10 @@ export interface TranslateDocumentInput {
 	/** Used only for items the main backend refuses. */
 	fallback?: TranslationBackend;
 	glossary?: GlossaryEntry[];
+	/** Known character sheet (series memory); the character pass extends it. */
+	characters?: CharacterEntry[];
+	/** Price of a backend's model when it differs from the built-in table (user override). */
+	priceOf?: (backend: TranslationBackend) => ModelPrice | null | undefined;
 	styleOverrides?: ReadonlyMap<string, UnitRole>;
 	signal?: AbortSignal;
 	onProgress?: (done: number, total: number) => void;
@@ -65,7 +71,8 @@ export type PipelineEvent =
 	| { type: 'retry'; reason: string; items: number }
 	| { type: 'split'; items: number }
 	| { type: 'refusal'; reason: string; items: number; backend: string }
-	| { type: 'failed'; ids: string[]; reason: string };
+	| { type: 'failed'; ids: string[]; reason: string }
+	| { type: 'characters'; count: number; error?: string };
 
 export interface TranslateDocumentStats {
 	units: number;
@@ -95,6 +102,8 @@ export interface TranslateDocumentResult {
 	unitTranslations: Map<string, string>;
 	styles: StyleSummary[];
 	learnedTerms: GlossaryEntry[];
+	/** Character sheet used for this document (known entries plus new ones). */
+	characters: CharacterEntry[];
 	summaries: string[];
 	usage: TokenUsage;
 	costUsd: number | null;
@@ -155,7 +164,8 @@ export async function translateDocument(
 	for (const u of doc.units) stats.unitsByRole[u.role] = (stats.unitsByRole[u.role] ?? 0) + 1;
 
 	const system = buildSystemPrompt();
-	const context = buildContextPrompt(input.title, options, input.glossary ?? []);
+	let context = '';
+	let characters: CharacterEntry[] = input.characters ?? [];
 	let usage = emptyUsage();
 	let cost: number | null = 0;
 	const servedBy = new Set<string>();
@@ -169,9 +179,9 @@ export async function translateDocument(
 	const dialogueGroups = groups.filter((g) => g.role === 'dialogue');
 	const dialogueIndex = new Map(dialogueGroups.map((g, i) => [g.id, i]));
 
-	function account(model: string, result: BackendResult) {
+	function account(backend: TranslationBackend, result: BackendResult) {
 		usage = addUsage(usage, result.usage);
-		const c = costOf(model, result.usage);
+		const c = costOf(backend.config.model, result.usage, input.priceOf?.(backend) ?? undefined);
 		cost = cost === null || c === null ? null : cost + c;
 		servedBy.add(result.servedBy);
 	}
@@ -264,7 +274,7 @@ export async function translateDocument(
 			schema: RESPONSE_SCHEMA as unknown as Record<string, unknown>,
 			signal: input.signal
 		});
-		account(b.config.model, result);
+		account(b, result);
 		return result;
 	}
 
@@ -373,6 +383,32 @@ export async function translateDocument(
 		input.onEvent?.({ type: 'failed', ids: items.map((g) => g.id), reason });
 	}
 
+	// Character sheet first: gender and register for the whole document.
+	if (options.characterSheet && dialogueGroups.length) {
+		try {
+			stats.calls++;
+			const sheet = await buildCharacterSheet(
+				backend,
+				input.title,
+				groups,
+				characters,
+				input.signal
+			);
+			account(backend, sheet.result);
+			characters = sheet.characters;
+			input.onEvent?.({ type: 'characters', count: characters.length });
+		} catch (err) {
+			if (input.signal?.aborted) throw err;
+			// The sheet helps but is not required: translate without it.
+			input.onEvent?.({
+				type: 'characters',
+				count: characters.length,
+				error: err instanceof Error ? err.message : String(err)
+			});
+		}
+	}
+	context = buildContextPrompt(input.title, options, input.glossary ?? [], characters);
+
 	// Dialogue in order (each batch sees the story so far), then signs and songs.
 	let done = 0;
 	for (const batch of batches.filter((b) => b.kind === 'dialogue')) {
@@ -432,6 +468,7 @@ export async function translateDocument(
 		unitTranslations,
 		styles,
 		learnedTerms,
+		characters,
 		summaries,
 		usage,
 		costUsd: cost,

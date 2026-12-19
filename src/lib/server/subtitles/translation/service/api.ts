@@ -1,0 +1,158 @@
+/**
+ * Request schemas and helpers shared by the /api/subtitles/translation routes.
+ */
+
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import { z } from 'zod';
+import { db } from '#lib/server/db/index.js';
+import { episodeFiles, episodes } from '#lib/server/db/schema.js';
+import { BACKEND_KINDS } from './backends-store.js';
+import {
+	enqueuePlan,
+	planTranslation,
+	type TranslationOwner,
+	type TranslationPlanItem
+} from './plan.js';
+
+const priceSchema = z.object({
+	input: z.number().min(0),
+	cachedInput: z.number().min(0),
+	cacheWrite: z.number().min(0),
+	output: z.number().min(0)
+});
+
+const backendSettingsSchema = z
+	.object({
+		effort: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
+		requestsPerMinute: z.number().int().positive().optional(),
+		prices: priceSchema.optional()
+	})
+	.nullable();
+
+export const backendCreateSchema = z.object({
+	name: z.string().trim().min(1).max(100),
+	kind: z.enum(BACKEND_KINDS as [string, ...string[]]),
+	enabled: z.boolean().optional(),
+	priority: z.number().int().min(0).max(1000).optional(),
+	baseUrl: z.string().trim().url().nullable().optional().or(z.literal('')),
+	apiKey: z.string().max(4096).nullable().optional(),
+	model: z.string().trim().min(1).max(200),
+	settings: backendSettingsSchema.optional()
+});
+
+export const backendUpdateSchema = backendCreateSchema.partial();
+
+export const translationSettingsSchema = z
+	.object({
+		autoEnabled: z.boolean(),
+		autoAfterFailedSearches: z.number().int().min(0).max(100),
+		sourceLanguages: z.array(z.string().trim().min(2).max(35)).min(1).max(10),
+		translateSigns: z.boolean(),
+		translateSongs: z.boolean(),
+		honorifics: z.enum(['as-source', 'keep', 'adapt']),
+		characterSheet: z.boolean(),
+		maxCostPerJobUsd: z.number().min(0).nullable(),
+		monthlyBudgetUsd: z.number().min(0).nullable(),
+		sceneGapMs: z.number().int().min(1000).max(600_000),
+		batchMin: z.number().int().min(1).max(200),
+		batchMax: z.number().int().min(1).max(400)
+	})
+	.partial()
+	.refine((s) => s.batchMin === undefined || s.batchMax === undefined || s.batchMin <= s.batchMax, {
+		message: 'batchMin must not exceed batchMax'
+	});
+
+/** What to translate: one movie, one episode, a season or a whole series. */
+export const translationScopeSchema = z
+	.object({
+		movieId: z.string().min(1).optional(),
+		episodeId: z.string().min(1).optional(),
+		seriesId: z.string().min(1).optional(),
+		seasonNumber: z.number().int().min(0).optional(),
+		requirementKey: z.string().min(1).optional(),
+		/** Only for a single movie or episode. */
+		sourceSubtitleId: z.string().min(1).optional()
+	})
+	.refine((s) => [s.movieId, s.episodeId, s.seriesId].filter(Boolean).length === 1, {
+		message: 'Give exactly one of movieId, episodeId and seriesId'
+	})
+	.refine((s) => !s.sourceSubtitleId || !s.seriesId, {
+		message: 'A source can only be chosen for a single movie or episode'
+	});
+
+export type TranslationScope = z.infer<typeof translationScopeSchema>;
+
+/** The movie or episodes of a scope; a season or series in watching order, files only. */
+export function ownersForScope(scope: TranslationScope): TranslationOwner[] {
+	if (scope.movieId) return [{ movieId: scope.movieId }];
+	if (scope.episodeId) return [{ episodeId: scope.episodeId }];
+	const seriesId = scope.seriesId!;
+	const withFiles = new Set(
+		db
+			.select({ episodeIds: episodeFiles.episodeIds })
+			.from(episodeFiles)
+			.where(eq(episodeFiles.seriesId, seriesId))
+			.all()
+			.flatMap((f) => (f.episodeIds as string[] | null) ?? [])
+	);
+	if (withFiles.size === 0) return [];
+	return db
+		.select({ id: episodes.id })
+		.from(episodes)
+		.where(
+			and(
+				eq(episodes.seriesId, seriesId),
+				inArray(episodes.id, [...withFiles]),
+				scope.seasonNumber !== undefined ? eq(episodes.seasonNumber, scope.seasonNumber) : undefined
+			)
+		)
+		.orderBy(asc(episodes.seasonNumber), asc(episodes.episodeNumber))
+		.all()
+		.map((e) => ({ episodeId: e.id }));
+}
+
+export interface TranslationScopePlan {
+	items: TranslationPlanItem[];
+	/** Items that would be queued, and their estimated total. */
+	translatable: number;
+	estimatedCostUsd: number | null;
+	sourceLanguages: Record<string, number>;
+}
+
+export async function planScope(scope: TranslationScope): Promise<TranslationScopePlan> {
+	const items: TranslationPlanItem[] = [];
+	for (const owner of ownersForScope(scope)) {
+		items.push(
+			...(await planTranslation(owner, {
+				onlyRequirementKey: scope.requirementKey,
+				sourceSubtitleId: scope.sourceSubtitleId
+			}))
+		);
+	}
+	const ready = items.filter((i) => !i.skip);
+	let estimatedCostUsd: number | null = 0;
+	const sourceLanguages: Record<string, number> = {};
+	for (const item of ready) {
+		const cost = item.estimate?.costUsd ?? null;
+		estimatedCostUsd = estimatedCostUsd === null || cost === null ? null : estimatedCostUsd + cost;
+		const lang = item.source!.language;
+		sourceLanguages[lang] = (sourceLanguages[lang] ?? 0) + 1;
+	}
+	return { items, translatable: ready.length, estimatedCostUsd, sourceLanguages };
+}
+
+/** Queue a scope; earlier episodes get a higher priority, so a series runs in order. */
+export function enqueueScopePlan(plan: TranslationScopePlan, trigger: 'manual' | 'scheduled') {
+	const ready = plan.items.filter((i) => !i.skip);
+	return ready.flatMap((item, index) => enqueuePlan([item], trigger, ready.length - index));
+}
+
+/** API view of a plan item: no file contents. */
+export function planItemView(item: TranslationPlanItem) {
+	const { loaded: _loaded, ...rest } = item;
+	return {
+		...rest,
+		source: item.source && { ...item.source, path: undefined },
+		alternatives: item.alternatives.map((a) => ({ ...a, path: undefined }))
+	};
+}

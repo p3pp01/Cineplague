@@ -275,6 +275,7 @@ interface RunRecord {
 	servedBy: string[];
 	styles: unknown;
 	learnedTerms: unknown;
+	characters?: unknown;
 	summaries: string[];
 	units: Array<{
 		id: string;
@@ -317,7 +318,12 @@ async function runOne(config: EvalConfig, index: number): Promise<RunRecord> {
 			text,
 			format,
 			title: titleContext(item),
-			options: { ...DEFAULT_TRANSLATION_OPTIONS, sourceLanguage: 'en', targetLanguage: 'it' },
+			options: {
+				...DEFAULT_TRANSLATION_OPTIONS,
+				sourceLanguage: 'en',
+				targetLanguage: 'it',
+				characterSheet: arg('no-characters') !== 'true'
+			},
 			backend: metered(backendFor(config), config.name),
 			onEvent: (e) => {
 				if (e.type === 'refusal' || e.type === 'failed' || e.type === 'split') {
@@ -344,6 +350,7 @@ async function runOne(config: EvalConfig, index: number): Promise<RunRecord> {
 			servedBy: result.servedBy,
 			styles: result.styles,
 			learnedTerms: result.learnedTerms,
+			characters: result.characters,
 			summaries: result.summaries,
 			outputFile,
 			units: source.units.map((u) => ({

@@ -1070,3 +1070,61 @@ describe('syncSchema search queue', () => {
 		expect(sqlite.prepare(`SELECT "id" FROM "search_jobs"`).all()).toEqual([{ id: 'job-1' }]);
 	});
 });
+
+describe('syncSchema AI subtitle translation', () => {
+	it('creates the translator tables and the new subtitle/profile columns', () => {
+		const sqlite = createTestDatabase();
+		syncSchema(sqlite);
+
+		for (const table of [
+			'subtitle_translation_backends',
+			'subtitle_translation_settings',
+			'subtitle_translation_jobs',
+			'subtitle_translation_batches',
+			'translation_memory'
+		]) {
+			expect(tableExists(sqlite, table), table).toBe(true);
+		}
+		expect(getColumnNames(sqlite, 'subtitles')).toEqual(
+			expect.arrayContaining(['origin', 'source_subtitle_id', 'translation_job_id'])
+		);
+		expect(getColumnNames(sqlite, 'language_profiles')).toContain('allow_ai_translation');
+	});
+
+	it('adds the columns to databases created before them, keeping rows', () => {
+		const sqlite = createTestDatabase();
+		syncSchema(sqlite);
+		sqlite.exec(`ALTER TABLE "subtitles" DROP COLUMN "origin"`);
+		sqlite.exec(`ALTER TABLE "language_profiles" DROP COLUMN "allow_ai_translation"`);
+		sqlite
+			.prepare(
+				`INSERT INTO "language_profiles" ("id", "name", "audio", "subtitles") VALUES ('p1', 'Anime', '{}', '[]')`
+			)
+			.run();
+
+		syncSchema(sqlite);
+
+		expect(getColumnNames(sqlite, 'subtitles')).toContain('origin');
+		expect(
+			sqlite
+				.prepare(`SELECT "allow_ai_translation" FROM "language_profiles" WHERE "id" = 'p1'`)
+				.get()
+		).toEqual({ allow_ai_translation: 1 });
+	});
+
+	it('allows one active job per dedupe key, and new ones after it finishes', () => {
+		const sqlite = createTestDatabase();
+		syncSchema(sqlite);
+		sqlite.pragma('foreign_keys = OFF');
+		const insert = sqlite.prepare(
+			`INSERT INTO "subtitle_translation_jobs" ("id", "movie_id", "requirement_key", "target_language", "source_kind", "source_language", "status", "trigger", "dedupe_key", "created_at", "updated_at")
+			 VALUES (?, 'm1', 'it|any|any', 'it', 'sidecar', 'en', ?, 'manual', 'movie:m1:it|any|any', '2026-12-19', '2026-12-19')`
+		);
+		insert.run('j1', 'queued');
+		expect(() => insert.run('j2', 'queued')).toThrow(/UNIQUE/);
+		sqlite
+			.prepare(`UPDATE "subtitle_translation_jobs" SET "status" = 'completed' WHERE "id" = 'j1'`)
+			.run();
+		expect(() => insert.run('j3', 'queued')).not.toThrow();
+	});
+});

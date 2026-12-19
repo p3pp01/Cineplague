@@ -48,7 +48,8 @@ export function buildGroups(
 			encoded,
 			unitIds: [unit.id],
 			startMs: unit.startMs,
-			endMs: unit.endMs
+			endMs: unit.endMs,
+			speaker: unit.role === 'dialogue' ? unit.speaker : undefined
 		});
 	}
 	return [...groups.values()];

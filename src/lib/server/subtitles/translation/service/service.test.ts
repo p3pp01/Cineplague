@@ -1,0 +1,555 @@
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { createTestDb, destroyTestDb, type TestDatabase } from '../../../../../test/db-helper.js';
+import { createMovie } from '../../../../../test/fixtures/media.js';
+import {
+	movies,
+	subtitleTranslationBackends,
+	subtitleTranslationBatches,
+	subtitleTranslationJobs,
+	translationMemory
+} from '#lib/server/db/schema.js';
+import type { BackendRequest, TranslationBackend } from '../backends/types.js';
+import type { TranslateDocumentResult } from '../pipeline.js';
+import { emptyUsage } from '../types.js';
+import type { TranslationSourceCandidate } from './source.js';
+
+const testDb: TestDatabase = createTestDb();
+
+vi.mock('#lib/server/db/index.js', () => ({
+	get db() {
+		return testDb.db;
+	},
+	get sqlite() {
+		return testDb.sqlite;
+	},
+	initializeDatabase: vi.fn().mockResolvedValue(undefined)
+}));
+
+const { SubtitleTranslationJobService, TRANSLATION_RETRY_DELAYS_MS } = await import('./jobs.js');
+const { withCallCache } = await import('./cached-backend.js');
+const { rankSource, sourceLanguageOrder, accessibilityAllows, baseLanguage } =
+	await import('./source.js');
+const { addTranslationMarker, parseRequirementKey, runTranslationJob } =
+	await import('./run-job.js');
+const { castCharacters } = await import('./title-context.js');
+const { loadCharacters, saveCharacters, upsertCharacterByUser } = await import('./memory.js');
+const { estimateTranslation } = await import('../estimate.js');
+const { updateTranslationSettings } = await import('./settings.js');
+const { SubtitleTranslationSupersededError } =
+	await import('../../services/SubtitleDownloadService.js');
+const { SubtitleTranslationWorker } = await import('./SubtitleTranslationWorker.js');
+
+let clock = new Date('2026-12-19T12:00:00.000Z');
+const service = new SubtitleTranslationJobService(() => clock);
+
+function addMovie(): string {
+	const movie = createMovie({ tmdbId: Math.floor(Math.random() * 1e9) });
+	testDb.db
+		.insert(movies)
+		.values(movie as typeof movies.$inferInsert)
+		.run();
+	return movie.id;
+}
+
+function enqueue(
+	movieId: string,
+	overrides: Partial<{ hash: string; trigger: 'manual' | 'scheduled' }> = {}
+) {
+	return service.enqueue({
+		movieId,
+		requirementKey: 'it|regular|any',
+		targetLanguage: 'it',
+		isForced: false,
+		isHearingImpaired: false,
+		source: { kind: 'sidecar', subtitleId: 'sub-en', language: 'en', hash: overrides.hash ?? 'h1' },
+		trigger: overrides.trigger ?? 'manual'
+	});
+}
+
+beforeEach(() => {
+	clock = new Date('2026-12-19T12:00:00.000Z');
+	testDb.db.delete(subtitleTranslationBatches).run();
+	testDb.db.delete(subtitleTranslationJobs).run();
+	testDb.db.delete(translationMemory).run();
+	updateTranslationSettings({ maxCostPerJobUsd: null, monthlyBudgetUsd: null });
+});
+
+testDb.db
+	.insert(subtitleTranslationBackends)
+	.values({ id: 'b1', name: 'OpenAI', kind: 'openai', model: 'gpt-6.1-terra' })
+	.run();
+
+afterAll(() => destroyTestDb(testDb));
+
+describe('SubtitleTranslationJobService', () => {
+	it('keeps one active job per item, requirement and source', () => {
+		const movieId = addMovie();
+		const first = enqueue(movieId);
+		expect(first.existing).toBe(false);
+		expect(enqueue(movieId)).toEqual({ jobId: first.jobId, existing: true });
+		// A different source is a different job.
+		expect(enqueue(movieId, { hash: 'h2' }).existing).toBe(false);
+	});
+
+	it('claims manual jobs before scheduled ones', () => {
+		const a = enqueue(addMovie(), { trigger: 'scheduled' });
+		const b = enqueue(addMovie(), { trigger: 'manual' });
+		expect(service.claimNext()?.id).toBe(b.jobId);
+		expect(service.claimNext()?.id).toBe(a.jobId);
+		expect(service.claimNext()).toBeNull();
+	});
+
+	it('retries with back-off, then needs attention', () => {
+		const { jobId } = enqueue(addMovie());
+		for (let attempt = 1; attempt <= 3; attempt++) {
+			const claimed = service.claimNext();
+			expect(claimed?.id).toBe(jobId);
+			const next = service.markFailedAttempt(jobId, 'network down');
+			if (attempt < 3) {
+				expect(next).toBe('retry_scheduled');
+				expect(service.claimNext()).toBeNull();
+				clock = new Date(clock.getTime() + TRANSLATION_RETRY_DELAYS_MS[attempt - 1]);
+			} else {
+				expect(next).toBe('needs_attention');
+			}
+		}
+		expect(service.getJob(jobId)?.status).toBe('needs_attention');
+	});
+
+	it('requeues running jobs after a restart and cancels flagged ones', () => {
+		const a = enqueue(addMovie());
+		const b = enqueue(addMovie());
+		service.claimNext();
+		service.claimNext();
+		expect(service.requestCancel(b.jobId)).toBe('cancel_requested');
+		expect(service.recoverInterrupted()).toEqual({ requeued: 1, needsAttention: 0 });
+		expect(service.getJob(a.jobId)?.status).toBe('queued');
+		expect(service.getJob(b.jobId)?.status).toBe('cancelled');
+	});
+
+	it('adds up spending per job and per month', () => {
+		const { jobId } = enqueue(addMovie());
+		service.saveCachedCall(jobId, 'a', 'call', {}, emptyUsage(), 0.01);
+		service.saveCachedCall(jobId, 'b', 'call', {}, emptyUsage(), 0.02);
+		expect(service.jobSpendUsd(jobId)).toBeCloseTo(0.03);
+		expect(service.monthSpendUsd()).toBeCloseTo(0.03);
+		service.saveCachedCall(jobId, 'c', 'call', {}, emptyUsage(), null);
+		expect(service.jobSpendUsd(jobId)).toBeNull();
+	});
+});
+
+describe('withCallCache', () => {
+	function fakeBackend(answers: Array<{ data: unknown; refusal?: string }>) {
+		let calls = 0;
+		const backend: TranslationBackend = {
+			config: { kind: 'openai', apiKey: 'x', model: 'gpt-6.1-terra' },
+			async complete(_request: BackendRequest) {
+				const answer = answers[Math.min(calls, answers.length - 1)];
+				calls++;
+				return {
+					data: answer.data,
+					text: JSON.stringify(answer.data),
+					refusal: answer.refusal,
+					finishReason: 'stop',
+					servedBy: 'gpt-6.1-terra',
+					usage: { ...emptyUsage(), inputTokens: 1000, outputTokens: 500 }
+				};
+			}
+		};
+		return { backend, calls: () => calls };
+	}
+	const request: BackendRequest = { system: 's', context: 'c', prompt: 'p', schema: {} };
+
+	it('replays a usable answer without calling or paying again', async () => {
+		const { jobId } = enqueue(addMovie());
+		const fake = fakeBackend([{ data: { ok: 1 } }]);
+		const first = await withCallCache(fake.backend, jobId, service).complete(request);
+		const second = await withCallCache(fake.backend, jobId, service).complete(request);
+		expect(fake.calls()).toBe(1);
+		expect(second.data).toEqual(first.data);
+		expect(second.usage.inputTokens).toBe(0);
+		expect(service.jobSpendUsd(jobId)).toBeGreaterThan(0);
+	});
+
+	it('records but never replays refusals and broken answers', async () => {
+		const { jobId } = enqueue(addMovie());
+		const fake = fakeBackend([{ data: null, refusal: 'no' }, { data: { ok: 2 } }]);
+		const cached = withCallCache(fake.backend, jobId, service);
+		expect((await cached.complete(request)).refusal).toBe('no');
+		expect((await cached.complete(request)).data).toEqual({ ok: 2 });
+		expect(fake.calls()).toBe(2);
+		const rows = testDb.db
+			.select()
+			.from(subtitleTranslationBatches)
+			.where(eq(subtitleTranslationBatches.jobId, jobId))
+			.all();
+		expect(rows.map((r) => r.kind).sort()).toEqual(['call', 'call-unusable']);
+	});
+});
+
+describe('source choice', () => {
+	const requirement = { tag: 'it', variant: 'regular' as const, accessibility: 'any' as const };
+	const base: Omit<TranslationSourceCandidate, 'path'> = {
+		subtitleId: 'x',
+		language: 'en',
+		format: 'srt',
+		isForced: false,
+		isHearingImpaired: false,
+		wasSynced: false,
+		syncOffset: 0,
+		matchScore: null,
+		isHashMatch: false,
+		movieFileId: null
+	};
+
+	it('resolves the configured language order', () => {
+		expect(sourceLanguageOrder(['en', 'original'], 'ja', 'it')).toEqual(['en', 'ja']);
+		expect(sourceLanguageOrder(['original', 'en'], 'en', 'it')).toEqual(['en']);
+		expect(sourceLanguageOrder(['it', 'en'], null, 'it-IT')).toEqual(['en']);
+		expect(baseLanguage('pt-BR')).toBe('pt');
+	});
+
+	it('ranks language, then timing, accessibility, format and score', () => {
+		const order = ['en', 'ja'];
+		const rank = (c: Partial<typeof base>) => rankSource({ ...base, ...c }, requirement, order);
+		const cases: Array<[string, Partial<typeof base>]> = [
+			['ja-ass', { language: 'ja', format: 'ass' }],
+			['en-srt', {}],
+			['en-synced', { wasSynced: true }],
+			['en-ass', { format: 'ass' }],
+			['fr', { language: 'fr', wasSynced: true }]
+		];
+		const sorted = cases
+			.map(([id, c]) => ({ id, rank: rank(c) }))
+			.sort((a, b) => {
+				for (let i = 0; i < a.rank.length; i++)
+					if (a.rank[i] !== b.rank[i]) return a.rank[i] - b.rank[i];
+				return 0;
+			})
+			.map((c) => c.id);
+		expect(sorted).toEqual(['en-synced', 'en-ass', 'en-srt', 'ja-ass', 'fr']);
+	});
+
+	it('only accepts a matching source for strict HI requirements', () => {
+		expect(accessibilityAllows({ ...requirement, accessibility: 'exclude-hi' }, true)).toBe(false);
+		expect(accessibilityAllows({ ...requirement, accessibility: 'require-hi' }, false)).toBe(false);
+		expect(accessibilityAllows({ ...requirement, accessibility: 'any' }, true)).toBe(true);
+	});
+});
+
+describe('helpers', () => {
+	it('marks ASS files in Script Info and leaves SRT alone', () => {
+		const ass = '[Script Info]\r\nTitle: x\r\n\r\n[Events]\r\n';
+		const marked = addTranslationMarker(ass, 'ass', {
+			sourceLanguage: 'en',
+			jobId: 'j1',
+			model: 'm'
+		});
+		expect(marked).toBe(
+			'[Script Info]\r\n; Cinephage-AI-Translation: v1 source=en job=j1 model=m\r\nTitle: x\r\n\r\n[Events]\r\n'
+		);
+		expect(
+			addTranslationMarker('1\n00:00:01,000 --> 00:00:02,000\nHi\n', 'srt', {
+				sourceLanguage: 'en',
+				jobId: 'j',
+				model: 'm'
+			})
+		).toBe('1\n00:00:01,000 --> 00:00:02,000\nHi\n');
+	});
+
+	it('parses requirement keys', () => {
+		expect(parseRequirementKey('it|regular|exclude-hi')).toEqual({
+			tag: 'it',
+			variant: 'regular',
+			accessibility: 'exclude-hi'
+		});
+		expect(parseRequirementKey('it')).toBeNull();
+	});
+
+	it('takes character names from the TMDB cast', () => {
+		expect(
+			castCharacters({
+				cast: [
+					{ character: 'Nokotan (voice)', order: 0 },
+					{ character: 'Koshi Torako / Torako', order: 1 },
+					{ character: 'Himself', order: 2 },
+					{ character: 'Nokotan', order: 3 }
+				] as never,
+				crew: []
+			})
+		).toEqual(['Nokotan', 'Koshi Torako', 'Torako']);
+	});
+
+	it('estimates from the unique text', () => {
+		const srt =
+			'1\n00:00:01,000 --> 00:00:02,000\nHello there.\n\n2\n00:00:03,000 --> 00:00:04,000\nHello there.\n';
+		const estimate = estimateTranslation({
+			text: srt,
+			format: 'srt',
+			options: { translateSigns: true, translateSongs: true },
+			model: 'gpt-6.1-terra',
+			kind: 'openai'
+		});
+		expect(estimate.units).toBe(2);
+		expect(estimate.characters).toBeGreaterThan(0);
+		expect(estimate.costUsd).not.toBeNull();
+	});
+});
+
+describe('character memory', () => {
+	it('keeps locked entries and counts occurrences', () => {
+		const scope = { scopeType: 'series' as const, scopeId: 's1', targetLanguage: 'it' };
+		upsertCharacterByUser(scope, { name: 'Torako', gender: 'female', aliases: [], note: 'user' });
+		saveCharacters(scope, [
+			{ name: 'Torako', gender: 'male', aliases: [], note: 'model' },
+			{ name: 'Nokotan', gender: 'female', aliases: ['Noko'], note: '' }
+		]);
+		saveCharacters(scope, [{ name: 'Nokotan', gender: 'female', aliases: [], note: '' }]);
+		const loaded = loadCharacters(scope);
+		expect(loaded.find((c) => c.name === 'Torako')).toMatchObject({
+			gender: 'female',
+			locked: true
+		});
+		expect(loaded[0].name).toBe('Nokotan');
+	});
+});
+
+describe('runTranslationJob', () => {
+	const backendRow = {
+		id: 'b1',
+		name: 'OpenAI',
+		kind: 'openai',
+		enabled: true,
+		priority: 1,
+		baseUrl: null,
+		apiKey: null,
+		model: 'gpt-6.1-terra',
+		settings: null,
+		createdAt: '',
+		updatedAt: ''
+	};
+	const ass =
+		'[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hello\n';
+	const missing = {
+		satisfied: false,
+		missing: [{ tag: 'it', variant: 'regular' as const, accessibility: 'any' as const }],
+		existing: []
+	};
+	const satisfied = { satisfied: true, missing: [], existing: [] };
+
+	function result(ok = true): TranslateDocumentResult {
+		return {
+			ok,
+			output: ok ? ass.replace('Hello', 'Ciao') : null,
+			failure: ok ? undefined : 'Dialogue failed',
+			failedDialogue: [],
+			unitTranslations: [],
+			styles: [],
+			learnedTerms: [],
+			characters: [{ name: 'Torako', gender: 'female', aliases: [], note: '' }],
+			summaries: [],
+			usage: emptyUsage(),
+			costUsd: 0,
+			servedBy: ['gpt-6.1-terra'],
+			stats: {} as TranslateDocumentResult['stats'],
+			durationMs: 1
+		} as unknown as TranslateDocumentResult;
+	}
+
+	function deps(overrides: Record<string, unknown> = {}) {
+		const saved: Array<{ content: string; input: unknown }> = [];
+		const statuses = [missing, missing];
+		return {
+			saved,
+			deps: {
+				jobs: service,
+				backends: () => [backendRow] as never,
+				createBackend: () =>
+					({ config: { kind: 'openai', apiKey: '', model: 'gpt-6.1-terra' } }) as never,
+				loadSource: async () => ({
+					candidate: {
+						subtitleId: 'sub-en',
+						language: 'en',
+						format: 'ass' as const,
+						isForced: false,
+						isHearingImpaired: false,
+						wasSynced: true,
+						syncOffset: 120,
+						matchScore: null,
+						isHashMatch: false,
+						movieFileId: null,
+						path: '/x.en.ass'
+					},
+					text: ass,
+					hash: 'h1'
+				}),
+				loadTitle: async () => ({
+					title: { title: 'Nokotan' },
+					originalLanguage: 'ja',
+					scope: { scopeType: 'series' as const, scopeId: 'series-1' }
+				}),
+				subtitleStatus: async () => statuses.shift() ?? missing,
+				save: async (content: Buffer, input: unknown) => {
+					saved.push({ content: content.toString('utf8'), input });
+					return { subtitleId: 'new-sub' } as never;
+				},
+				translate: async () => result(),
+				...overrides
+			}
+		};
+	}
+
+	function claimed(trigger: 'manual' | 'scheduled' = 'manual') {
+		enqueue(addMovie(), { trigger });
+		return service.claimNext()!;
+	}
+
+	it('translates, marks and saves, then remembers the characters', async () => {
+		const job = claimed();
+		const { saved, deps: d } = deps();
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+		expect(saved[0].content).toContain('; Cinephage-AI-Translation: v1 source=en');
+		expect(saved[0].content).toContain('Ciao');
+		expect(saved[0].input).toMatchObject({
+			language: 'it',
+			sourceSubtitleId: 'sub-en',
+			sourceWasSynced: true,
+			sourceSyncOffset: 120
+		});
+		const done = service.getJob(job.id)!;
+		expect(done.status).toBe('completed');
+		expect(done.resultSubtitleId).toBe('new-sub');
+		expect(
+			loadCharacters({ scopeType: 'series', scopeId: 'series-1', targetLanguage: 'it' }).map(
+				(c) => c.name
+			)
+		).toEqual(['Torako']);
+	});
+
+	it('ends superseded when the subtitle is no longer missing', async () => {
+		const job = claimed();
+		const translate = vi.fn();
+		const { deps: d } = deps({ subtitleStatus: async () => satisfied, translate });
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('superseded');
+		expect(translate).not.toHaveBeenCalled();
+	});
+
+	it('ends superseded when a real subtitle arrived during the translation', async () => {
+		const job = claimed();
+		const statuses = [missing, satisfied];
+		const { saved, deps: d } = deps({ subtitleStatus: async () => statuses.shift() });
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('superseded');
+		expect(saved).toHaveLength(0);
+	});
+
+	it('ends superseded when the save finds a real subtitle in place', async () => {
+		const job = claimed();
+		const { deps: d } = deps({
+			save: async () => {
+				throw new SubtitleTranslationSupersededError('A subtitle not made by AI is there');
+			}
+		});
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('superseded');
+	});
+
+	it('stops a scheduled job over the per-job cap, but not a manual one', async () => {
+		updateTranslationSettings({ maxCostPerJobUsd: 0 });
+		const scheduled = claimed('scheduled');
+		expect(await runTranslationJob(scheduled, { deps: deps().deps as never })).toBe(
+			'needs_attention'
+		);
+		expect(service.getJob(scheduled.id)?.lastError).toMatch(/per-job cap/);
+		const manual = claimed('manual');
+		expect(await runTranslationJob(manual, { deps: deps().deps as never })).toBe('completed');
+	});
+
+	it('stops any job over the monthly budget', async () => {
+		updateTranslationSettings({ monthlyBudgetUsd: 0 });
+		const job = claimed('manual');
+		expect(await runTranslationJob(job, { deps: deps().deps as never })).toBe('needs_attention');
+		expect(service.getJob(job.id)?.lastError).toMatch(/budget/);
+	});
+
+	it('needs attention when dialogue could not be translated', async () => {
+		const job = claimed();
+		const { saved, deps: d } = deps({ translate: async () => result(false) });
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('needs_attention');
+		expect(saved).toHaveLength(0);
+	});
+
+	it('schedules a retry when a call fails', async () => {
+		const job = claimed();
+		const { deps: d } = deps({
+			translate: async () => {
+				throw new Error('ECONNRESET');
+			}
+		});
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('retry_scheduled');
+		expect(service.getJob(job.id)).toMatchObject({ status: 'queued', lastError: 'ECONNRESET' });
+	});
+
+	it('ends cancelled when the user cancels during the run', async () => {
+		const job = claimed();
+		const { deps: d } = deps({
+			translate: async () => {
+				service.requestCancel(job.id);
+				return result();
+			}
+		});
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('cancelled');
+		expect(service.getJob(job.id)?.status).toBe('cancelled');
+	});
+
+	it('needs attention without a backend', async () => {
+		const job = claimed();
+		const { deps: d } = deps({ backends: () => [] });
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('needs_attention');
+	});
+});
+
+describe('SubtitleTranslationWorker', () => {
+	it('runs due jobs one at a time and passes an abort signal', async () => {
+		enqueue(addMovie());
+		enqueue(addMovie());
+		const seen: string[] = [];
+		const worker = new SubtitleTranslationWorker({
+			service,
+			run: async (job, signal) => {
+				expect(signal.aborted).toBe(false);
+				seen.push(job.id);
+				service.markCompleted(job.id, {
+					resultSubtitleId: 'x',
+					costUsd: 0,
+					usage: emptyUsage(),
+					result: {}
+				});
+				return 'completed';
+			}
+		});
+		expect(await worker.runNext()).toBe(true);
+		expect(await worker.runNext()).toBe(true);
+		expect(await worker.runNext()).toBe(false);
+		expect(seen).toHaveLength(2);
+	});
+
+	it('aborts the running job on cancel', async () => {
+		const { jobId } = enqueue(addMovie());
+		let aborted = false;
+		const worker = new SubtitleTranslationWorker({
+			service,
+			run: (job, signal) =>
+				new Promise((resolve) => {
+					signal.addEventListener('abort', () => {
+						aborted = true;
+						service.markCancelled(job.id);
+						resolve('cancelled');
+					});
+					queueMicrotask(() => worker.cancel(jobId));
+				})
+		});
+		await worker.runNext();
+		expect(aborted).toBe(true);
+		expect(service.getJob(jobId)?.status).toBe('cancelled');
+	});
+});

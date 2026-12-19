@@ -57,6 +57,9 @@ import {
 	smartLists,
 	stalkerPortals,
 	subtitleProviders,
+	subtitleTranslationBackends,
+	subtitleTranslationSettings,
+	translationMemory,
 	taskSettings,
 	indexerStatus
 } from '#lib/server/db/schema.js';
@@ -91,6 +94,9 @@ type TableName =
 	| 'languageProfiles'
 	| 'languageSettings'
 	| 'subtitleProviders'
+	| 'subtitleTranslationBackends'
+	| 'subtitleTranslationSettings'
+	| 'translationMemory'
 	| 'indexers'
 	| 'nntpServers'
 	| 'mediaBrowserServers'
@@ -297,6 +303,24 @@ const TABLES: TableBackupConfig[] = [
 		conflictTarget: subtitleProviders.id
 	},
 	{
+		name: 'subtitleTranslationBackends',
+		table: subtitleTranslationBackends,
+		getRecordKey: (row) => String(row.id),
+		conflictTarget: subtitleTranslationBackends.id
+	},
+	{
+		name: 'subtitleTranslationSettings',
+		table: subtitleTranslationSettings,
+		getRecordKey: (row) => String(row.id),
+		conflictTarget: subtitleTranslationSettings.id
+	},
+	{
+		name: 'translationMemory',
+		table: translationMemory,
+		getRecordKey: (row) => String(row.id),
+		conflictTarget: translationMemory.id
+	},
+	{
 		name: 'indexers',
 		table: indexers,
 		getRecordKey: (row) => String(row.id),
@@ -408,7 +432,12 @@ const SECTIONS: Array<{
 	{
 		id: 'subtitles',
 		label: 'Subtitles',
-		tableNames: ['subtitleProviders']
+		tableNames: [
+			'subtitleProviders',
+			'subtitleTranslationBackends',
+			'subtitleTranslationSettings',
+			'translationMemory'
+		]
 	},
 	{
 		id: 'integrations',

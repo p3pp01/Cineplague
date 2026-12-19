@@ -81,6 +81,12 @@ export const SECRET_FIELD_SPECS: SecretFieldSpec[] = [
 		jsonFields: [{ column: 'settings' }]
 	},
 	{
+		purpose: 'subtitle-translator',
+		table: 'subtitle_translation_backends',
+		idColumn: 'id',
+		scalarFields: ['api_key']
+	},
+	{
 		purpose: 'cinephage-install-key',
 		table: 'cinephage_api_config',
 		idColumn: 'id',

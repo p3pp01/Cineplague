@@ -1,0 +1,337 @@
+/**
+ * Runs one claimed translation job, start to end:
+ * source → title context → spending caps → pipeline (with the call cache and
+ * the series' character sheet) → recheck → write → memory → job outcome.
+ *
+ * Every exit records the job's state; nothing here throws to the worker except
+ * a bug.
+ */
+
+import { createChildLogger } from '#lib/logging/index.js';
+import { requirementKey, type SubtitleRequirement } from '#lib/shared/language-profile.js';
+import {
+	getSubtitleDownloadService,
+	SubtitleTranslationSupersededError,
+	type SaveTranslatedSubtitleInput
+} from '../../services/SubtitleDownloadService.js';
+import { getLanguageProfileService } from '../../services/LanguageProfileService.js';
+import type { SubtitleDownloadResult, SubtitleStatus } from '../../types.js';
+import { estimateTranslation } from '../estimate.js';
+import { translateDocument, type TranslateDocumentResult } from '../pipeline.js';
+import type { BackendKind, TranslationBackend } from '../backends/types.js';
+import type { TranslatableFormat } from '../types.js';
+import {
+	activeBackends,
+	backendFromRow,
+	priceFor,
+	type TranslationBackendRow
+} from './backends-store.js';
+import { withCallCache } from './cached-backend.js';
+import { subtitleTranslationJobService, type TranslationJob } from './jobs.js';
+import { loadCharacters, saveCharacters } from './memory.js';
+import { getTranslationSettings, translationOptionsFor } from './settings.js';
+import { loadSourceById, type LoadedTranslationSource } from './source.js';
+import { loadTitleContext } from './title-context.js';
+
+const logger = createChildLogger({ module: 'SubtitleTranslation', logDomain: 'subtitles' });
+
+export const AI_TRANSLATION_MARKER = 'Cinephage-AI-Translation';
+
+/** Seams for tests; the defaults are the real services. */
+export interface RunTranslationJobDeps {
+	jobs: typeof subtitleTranslationJobService;
+	backends: () => TranslationBackendRow[];
+	createBackend: (row: TranslationBackendRow) => TranslationBackend;
+	loadSource: (subtitleId: string) => Promise<LoadedTranslationSource | null>;
+	loadTitle: typeof loadTitleContext;
+	subtitleStatus: (owner: { movieId?: string; episodeId?: string }) => Promise<SubtitleStatus>;
+	save: (content: Buffer, input: SaveTranslatedSubtitleInput) => Promise<SubtitleDownloadResult>;
+	translate: typeof translateDocument;
+}
+
+function defaultDeps(): RunTranslationJobDeps {
+	return {
+		jobs: subtitleTranslationJobService,
+		backends: activeBackends,
+		createBackend: (row) => backendFromRow(row),
+		loadSource: loadSourceById,
+		loadTitle: loadTitleContext,
+		subtitleStatus: (owner) =>
+			owner.movieId
+				? getLanguageProfileService().getMovieSubtitleStatus(owner.movieId)
+				: getLanguageProfileService().getEpisodeSubtitleStatus(owner.episodeId!),
+		save: (content, input) => getSubtitleDownloadService().saveTranslated(content, input),
+		translate: translateDocument
+	};
+}
+
+export type TranslationJobOutcome =
+	'completed' | 'superseded' | 'needs_attention' | 'retry_scheduled' | 'cancelled';
+
+/** `tag|variant|accessibility` back into a requirement. */
+export function parseRequirementKey(key: string): SubtitleRequirement | null {
+	const [tag, variant, accessibility] = key.split('|');
+	if (!tag || !variant || !accessibility) return null;
+	return {
+		tag,
+		variant: variant as SubtitleRequirement['variant'],
+		accessibility: accessibility as SubtitleRequirement['accessibility']
+	};
+}
+
+/**
+ * Add the AI marker to `[Script Info]` of an ASS/SSA file: a comment line
+ * players ignore, so a rescan can tell the file is a translation even
+ * without the database. SRT and VTT get nothing (a cue would be visible).
+ */
+export function addTranslationMarker(
+	text: string,
+	format: TranslatableFormat,
+	info: { sourceLanguage: string; jobId: string; model: string }
+): string {
+	if (format !== 'ass' && format !== 'ssa') return text;
+	const marker = `; ${AI_TRANSLATION_MARKER}: v1 source=${info.sourceLanguage} job=${info.jobId} model=${info.model}`;
+	const match = /^\[Script Info\][^\S\r\n]*(\r?\n)/im.exec(text);
+	if (!match) return text;
+	const at = match.index + match[0].length;
+	return text.slice(0, at) + marker + match[1] + text.slice(at);
+}
+
+function stillMissing(status: SubtitleStatus, key: string): boolean {
+	return status.missing.some((r) => requirementKey(r) === key);
+}
+
+function summary(result: TranslateDocumentResult): Record<string, unknown> {
+	return {
+		stats: result.stats,
+		servedBy: result.servedBy,
+		durationMs: result.durationMs,
+		characters: result.characters.length,
+		learnedTerms: result.learnedTerms.length,
+		failedDialogue: result.failedDialogue.slice(0, 20),
+		failure: result.failure ?? null
+	};
+}
+
+export async function runTranslationJob(
+	job: TranslationJob,
+	options: { signal?: AbortSignal; deps?: Partial<RunTranslationJobDeps> } = {}
+): Promise<TranslationJobOutcome> {
+	const deps = { ...defaultDeps(), ...options.deps };
+	const { jobs } = deps;
+	const owner = job.movieId ? { movieId: job.movieId } : { episodeId: job.episodeId! };
+	const spent = () => jobs.jobSpendUsd(job.id);
+
+	const requirement = parseRequirementKey(job.requirementKey);
+	if (!requirement) {
+		jobs.markNeedsAttention(job.id, `Unknown requirement: ${job.requirementKey}`);
+		return 'needs_attention';
+	}
+
+	try {
+		const [main, fallbackRow] = deps.backends();
+		if (!main) {
+			jobs.markNeedsAttention(job.id, 'No AI translation backend is enabled');
+			return 'needs_attention';
+		}
+
+		if (!stillMissing(await deps.subtitleStatus(owner), job.requirementKey)) {
+			jobs.markSuperseded(job.id, 'The subtitle is no longer missing', spent());
+			return 'superseded';
+		}
+
+		const source = job.sourceSubtitleId ? await deps.loadSource(job.sourceSubtitleId) : null;
+		if (!source) {
+			jobs.markNeedsAttention(job.id, 'The source subtitle is gone');
+			return 'needs_attention';
+		}
+		if (job.sourceHash && source.hash !== job.sourceHash) {
+			jobs.markSuperseded(job.id, 'The source subtitle changed since the job was queued');
+			return 'superseded';
+		}
+
+		const title = await deps.loadTitle(owner);
+		if (!title) {
+			jobs.markNeedsAttention(job.id, 'The movie or episode is gone');
+			return 'needs_attention';
+		}
+
+		const settings = getTranslationSettings();
+		const translationOptions = translationOptionsFor(
+			settings,
+			source.candidate.language,
+			job.targetLanguage
+		);
+		const mainPrice = priceFor(main);
+		const estimate = estimateTranslation({
+			text: source.text,
+			format: source.candidate.format,
+			options: translationOptions,
+			model: main.model,
+			kind: main.kind as BackendKind,
+			price: mainPrice
+		});
+		jobs.setRunInfo(job.id, {
+			backendId: main.id,
+			model: main.model,
+			estimatedCostUsd: estimate.costUsd
+		});
+
+		// Spending caps (§ 11.1). A manual job was confirmed by the user after
+		// seeing the estimate, so only the monthly budget stops it.
+		const alreadySpent = spent() ?? 0;
+		const remaining =
+			estimate.costUsd === null ? null : Math.max(0, estimate.costUsd - alreadySpent);
+		if (
+			job.trigger !== 'manual' &&
+			settings.maxCostPerJobUsd !== null &&
+			estimate.costUsd !== null &&
+			estimate.costUsd > settings.maxCostPerJobUsd
+		) {
+			jobs.markNeedsAttention(
+				job.id,
+				`Estimated cost $${estimate.costUsd.toFixed(2)} is over the per-job cap of $${settings.maxCostPerJobUsd.toFixed(2)}`
+			);
+			return 'needs_attention';
+		}
+		if (settings.monthlyBudgetUsd !== null && remaining !== null) {
+			const month = jobs.monthSpendUsd();
+			if (month + remaining > settings.monthlyBudgetUsd) {
+				jobs.markNeedsAttention(
+					job.id,
+					`This month's AI translation budget ($${settings.monthlyBudgetUsd.toFixed(2)}) would be exceeded: spent $${month.toFixed(2)}, this job about $${remaining.toFixed(2)}`
+				);
+				return 'needs_attention';
+			}
+		}
+
+		const backend = withCallCache(deps.createBackend(main), job.id, jobs, mainPrice);
+		const fallback = fallbackRow
+			? withCallCache(deps.createBackend(fallbackRow), job.id, jobs, priceFor(fallbackRow))
+			: undefined;
+		const prices = new Map<TranslationBackend, ReturnType<typeof priceFor>>([[backend, mainPrice]]);
+		if (fallback && fallbackRow) prices.set(fallback, priceFor(fallbackRow));
+
+		const scope = { ...title.scope, targetLanguage: job.targetLanguage };
+		const controller = new AbortController();
+		const abortFromOutside = () => controller.abort(options.signal?.reason);
+		options.signal?.addEventListener('abort', abortFromOutside, { once: true });
+		const checkCancel = () => {
+			if (!controller.signal.aborted && jobs.isCancelRequested(job.id)) {
+				controller.abort(new Error('Cancelled'));
+			}
+		};
+
+		let result: TranslateDocumentResult;
+		try {
+			result = await deps.translate({
+				text: source.text,
+				format: source.candidate.format,
+				title: title.title,
+				options: translationOptions,
+				backend,
+				fallback,
+				characters: loadCharacters(scope),
+				priceOf: (b) => prices.get(b) ?? null,
+				signal: controller.signal,
+				onProgress: (done, total) => {
+					jobs.setProgress(job.id, done, total, spent());
+					checkCancel();
+				}
+			});
+		} finally {
+			options.signal?.removeEventListener('abort', abortFromOutside);
+		}
+
+		if (jobs.isCancelRequested(job.id)) {
+			jobs.markCancelled(job.id);
+			return 'cancelled';
+		}
+		if (controller.signal.aborted) {
+			// Shutdown or timeout: back to the queue; finished calls are cached.
+			const reason = controller.signal.reason;
+			return jobs.markFailedAttempt(
+				job.id,
+				reason instanceof Error ? reason.message : 'Stopped',
+				spent()
+			);
+		}
+
+		if (!result.ok || result.output === null) {
+			jobs.markNeedsAttention(job.id, result.failure ?? 'Some dialogue could not be translated', {
+				costUsd: spent(),
+				result: summary(result)
+			});
+			return 'needs_attention';
+		}
+
+		// § 5.3: a real subtitle may have arrived while the job ran.
+		if (!stillMissing(await deps.subtitleStatus(owner), job.requirementKey)) {
+			jobs.markSuperseded(job.id, 'A subtitle arrived while translating', spent());
+			return 'superseded';
+		}
+
+		const content = addTranslationMarker(result.output, source.candidate.format, {
+			sourceLanguage: source.candidate.language,
+			jobId: job.id,
+			model: main.model
+		});
+		let saved: SubtitleDownloadResult;
+		try {
+			saved = await deps.save(Buffer.from(content, 'utf8'), {
+				...owner,
+				movieFileId: job.movieFileId ?? source.candidate.movieFileId,
+				language: job.targetLanguage,
+				isForced: job.isForced,
+				isHearingImpaired: job.isHearingImpaired,
+				providerName: `AI translation (${main.name})`,
+				jobId: job.id,
+				sourceSubtitleId: source.candidate.subtitleId,
+				sourceWasSynced: source.candidate.wasSynced,
+				sourceSyncOffset: source.candidate.syncOffset
+			});
+		} catch (error) {
+			if (error instanceof SubtitleTranslationSupersededError) {
+				jobs.markSuperseded(job.id, error.message, spent());
+				return 'superseded';
+			}
+			throw error;
+		}
+
+		try {
+			saveCharacters(scope, result.characters);
+		} catch (error) {
+			logger.warn(
+				{ jobId: job.id, error: error instanceof Error ? error.message : String(error) },
+				'[SubtitleTranslation] Could not save the character sheet'
+			);
+		}
+
+		jobs.markCompleted(job.id, {
+			resultSubtitleId: saved.subtitleId,
+			costUsd: spent(),
+			usage: result.usage,
+			result: summary(result)
+		});
+		logger.info(
+			{
+				jobId: job.id,
+				...owner,
+				language: job.targetLanguage,
+				model: main.model,
+				costUsd: spent(),
+				durationMs: result.durationMs
+			},
+			'[SubtitleTranslation] Translation saved'
+		);
+		return 'completed';
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		if (jobs.isCancelRequested(job.id)) {
+			jobs.markCancelled(job.id);
+			return 'cancelled';
+		}
+		logger.warn({ jobId: job.id, error: message }, '[SubtitleTranslation] Job failed');
+		return jobs.markFailedAttempt(job.id, message, spent());
+	}
+}

@@ -1370,6 +1370,208 @@ export const searchJobs = sqliteTable(
 );
 
 /**
+ * AI subtitle translation (fork-only, created by schema-sync without a
+ * numbered migration).
+ *
+ * Backends: the LLM services the translator can use, in priority order. The
+ * API key is encrypted at rest (secretFields.ts).
+ */
+export const subtitleTranslationBackends = sqliteTable('subtitle_translation_backends', {
+	id: text('id')
+		.primaryKey()
+		.$defaultFn(() => randomUUID()),
+	name: text('name').notNull(),
+	/** anthropic | openai | google | openai_compatible */
+	kind: text('kind').notNull(),
+	enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+	priority: integer('priority').notNull().default(25),
+	baseUrl: text('base_url'),
+	apiKey: text('api_key'),
+	model: text('model').notNull(),
+	settings: text('settings', { mode: 'json' }).$type<{
+		effort?: 'minimal' | 'low' | 'medium' | 'high';
+		requestsPerMinute?: number;
+		/** Price override in USD per million tokens, for models not in the price table. */
+		prices?: { input: number; cachedInput: number; cacheWrite: number; output: number };
+	}>(),
+	createdAt: text('created_at')
+		.notNull()
+		.$defaultFn(() => new Date().toISOString()),
+	updatedAt: text('updated_at')
+		.notNull()
+		.$defaultFn(() => new Date().toISOString())
+});
+
+/** Translator settings: a single row with id 'default'. */
+export const subtitleTranslationSettings = sqliteTable('subtitle_translation_settings', {
+	id: text('id').primaryKey().default('default'),
+	/** Translate missing subtitles automatically (off by default). */
+	autoEnabled: integer('auto_enabled', { mode: 'boolean' }).notNull().default(false),
+	/** Automatic mode starts after this many failed provider searches. */
+	autoAfterFailedSearches: integer('auto_after_failed_searches').notNull().default(1),
+	/** Source languages in order; 'original' stands for the title's original language. */
+	sourceLanguages: text('source_languages', { mode: 'json' })
+		.$type<string[]>()
+		.notNull()
+		.$defaultFn(() => ['en', 'original']),
+	translateSigns: integer('translate_signs', { mode: 'boolean' }).notNull().default(true),
+	translateSongs: integer('translate_songs', { mode: 'boolean' }).notNull().default(true),
+	/** as-source | keep | adapt */
+	honorifics: text('honorifics').notNull().default('as-source'),
+	characterSheet: integer('character_sheet', { mode: 'boolean' }).notNull().default(true),
+	/** Spending caps in USD; null means no cap. */
+	maxCostPerJobUsd: real('max_cost_per_job_usd'),
+	monthlyBudgetUsd: real('monthly_budget_usd'),
+	sceneGapMs: integer('scene_gap_ms').notNull().default(20000),
+	batchMin: integer('batch_min').notNull().default(10),
+	batchMax: integer('batch_max').notNull().default(60),
+	updatedAt: text('updated_at')
+		.notNull()
+		.$defaultFn(() => new Date().toISOString())
+});
+
+/**
+ * Translation jobs: one subtitle file to produce for one movie or episode and
+ * one language requirement. Same lifecycle as search_jobs: atomic claim,
+ * dedupe on active jobs, retries, cooperative cancel, resume after restart
+ * (finished model calls are kept in subtitle_translation_batches).
+ */
+export const subtitleTranslationJobs = sqliteTable(
+	'subtitle_translation_jobs',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => randomUUID()),
+		movieId: text('movie_id').references(() => movies.id, { onDelete: 'cascade' }),
+		episodeId: text('episode_id').references(() => episodes.id, { onDelete: 'cascade' }),
+		movieFileId: text('movie_file_id').references(() => movieFiles.id, { onDelete: 'set null' }),
+		requirementKey: text('requirement_key').notNull(),
+		targetLanguage: text('target_language').notNull(),
+		isForced: integer('is_forced', { mode: 'boolean' }).notNull().default(false),
+		isHearingImpaired: integer('is_hearing_impaired', { mode: 'boolean' }).notNull().default(false),
+		/** sidecar | embedded */
+		sourceKind: text('source_kind').notNull(),
+		sourceSubtitleId: text('source_subtitle_id'),
+		sourceStreamIndex: integer('source_stream_index'),
+		sourceLanguage: text('source_language').notNull(),
+		sourceHash: text('source_hash'),
+		/** queued | running | completed | superseded | needs_attention | failed | cancelled */
+		status: text('status').notNull().default('queued'),
+		/** manual | scheduled */
+		trigger: text('trigger').notNull(),
+		priority: integer('priority').notNull().default(0),
+		attempt: integer('attempt').notNull().default(0),
+		maxAttempts: integer('max_attempts').notNull().default(3),
+		nextAttemptAt: text('next_attempt_at'),
+		cancelRequested: integer('cancel_requested', { mode: 'boolean' }).notNull().default(false),
+		progressCurrent: integer('progress_current').notNull().default(0),
+		progressTotal: integer('progress_total').notNull().default(0),
+		backendId: text('backend_id').references(() => subtitleTranslationBackends.id, {
+			onDelete: 'set null'
+		}),
+		model: text('model'),
+		estimatedCostUsd: real('estimated_cost_usd'),
+		costUsd: real('cost_usd'),
+		tokensIn: integer('tokens_in'),
+		tokensCached: integer('tokens_cached'),
+		tokensOut: integer('tokens_out'),
+		result: text('result', { mode: 'json' }).$type<Record<string, unknown>>(),
+		lastError: text('last_error'),
+		resultSubtitleId: text('result_subtitle_id'),
+		dedupeKey: text('dedupe_key').notNull(),
+		createdAt: text('created_at')
+			.notNull()
+			.$defaultFn(() => new Date().toISOString()),
+		startedAt: text('started_at'),
+		completedAt: text('completed_at'),
+		updatedAt: text('updated_at')
+			.notNull()
+			.$defaultFn(() => new Date().toISOString())
+	},
+	(table) => [
+		index('idx_subtitle_translation_jobs_claim').on(
+			table.status,
+			table.priority,
+			table.nextAttemptAt,
+			table.createdAt
+		),
+		index('idx_subtitle_translation_jobs_movie').on(table.movieId),
+		index('idx_subtitle_translation_jobs_episode').on(table.episodeId),
+		uniqueIndex('idx_subtitle_translation_jobs_active_dedupe')
+			.on(table.dedupeKey)
+			.where(sql`${table.status} IN ('queued', 'running', 'needs_attention')`)
+	]
+);
+
+/**
+ * Finished model calls of a job, keyed by a hash of the exact request. A job
+ * that restarts replays them instead of paying for them again.
+ */
+export const subtitleTranslationBatches = sqliteTable(
+	'subtitle_translation_batches',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => randomUUID()),
+		jobId: text('job_id')
+			.notNull()
+			.references(() => subtitleTranslationJobs.id, { onDelete: 'cascade' }),
+		inputHash: text('input_hash').notNull(),
+		/** characters | dialogue | sign | song */
+		kind: text('kind').notNull(),
+		output: text('output', { mode: 'json' }).$type<unknown>(),
+		tokensIn: integer('tokens_in'),
+		tokensOut: integer('tokens_out'),
+		costUsd: real('cost_usd'),
+		createdAt: text('created_at')
+			.notNull()
+			.$defaultFn(() => new Date().toISOString())
+	},
+	(table) => [
+		uniqueIndex('idx_subtitle_translation_batches_job_hash').on(table.jobId, table.inputHash)
+	]
+);
+
+/**
+ * What the translator remembers per series or movie and target language:
+ * characters (gender, aliases), terms, style roles. Entries edited by the
+ * user are locked and never changed by the model.
+ */
+export const translationMemory = sqliteTable(
+	'translation_memory',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => randomUUID()),
+		/** series | movie */
+		scopeType: text('scope_type').notNull(),
+		scopeId: text('scope_id').notNull(),
+		targetLanguage: text('target_language').notNull(),
+		/** character | term | style_role | note */
+		kind: text('kind').notNull(),
+		source: text('source').notNull(),
+		target: text('target'),
+		data: text('data', { mode: 'json' }).$type<Record<string, unknown>>(),
+		/** model | user | tmdb */
+		origin: text('origin').notNull().default('model'),
+		locked: integer('locked', { mode: 'boolean' }).notNull().default(false),
+		occurrences: integer('occurrences').notNull().default(1),
+		updatedAt: text('updated_at')
+			.notNull()
+			.$defaultFn(() => new Date().toISOString())
+	},
+	(table) => [
+		uniqueIndex('idx_translation_memory_entry').on(
+			table.scopeType,
+			table.scopeId,
+			table.targetLanguage,
+			table.kind,
+			table.source
+		)
+	]
+);
+
+/**
  * Library Settings - Configuration for library scanning
  */
 export const librarySettings = sqliteTable('library_settings', {
@@ -2206,6 +2408,9 @@ export const languageProfiles = sqliteTable('language_profiles', {
 	minimumScore: integer('minimum_score').notNull().default(70),
 	// Whether to upgrade existing subtitles with better matches
 	upgradesAllowed: integer('upgrades_allowed', { mode: 'boolean' }).default(true),
+	// Fork-only (schema-sync ensureUnversionedColumns): AI translation may fill
+	// this profile's missing subtitles.
+	allowAiTranslation: integer('allow_ai_translation', { mode: 'boolean' }).notNull().default(true),
 	createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
 	updatedAt: text('updated_at').$defaultFn(() => new Date().toISOString())
 });
@@ -2339,6 +2544,15 @@ export const subtitles = sqliteTable(
 		// row. Upgrades order by this ascending (NULLs first) and stamp it on examine
 		// so no subtitle is starved while others are re-checked every run.
 		lastCheckedAt: text('last_checked_at'),
+
+		// Fork-only (schema-sync ensureUnversionedColumns). Where the file came
+		// from: provider | embedded | ocr | discovered | manual | ai_translation.
+		// Null for rows saved before the column existed.
+		origin: text('origin'),
+		// AI translations: the subtitle row translated from (no FK: it may go)
+		// and the job that produced it.
+		sourceSubtitleId: text('source_subtitle_id'),
+		translationJobId: text('translation_job_id'),
 
 		dateAdded: text('date_added').$defaultFn(() => new Date().toISOString())
 	},

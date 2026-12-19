@@ -50,7 +50,14 @@ export interface SyncOptionsType {
 
 /** Subtitle history action types */
 export type SubtitleAction =
-	'downloaded' | 'deleted' | 'synced' | 'upgraded' | 'manual_upload' | 'discovered' | 'extracted';
+	| 'downloaded'
+	| 'deleted'
+	| 'synced'
+	| 'upgraded'
+	| 'manual_upload'
+	| 'discovered'
+	| 'extracted'
+	| 'translated';
 
 /** Blacklist reason types */
 export type BlacklistReason = 'wrong_content' | 'out_of_sync' | 'poor_quality' | 'manual';

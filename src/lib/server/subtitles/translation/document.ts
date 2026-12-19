@@ -113,7 +113,8 @@ function parseAss(text: string, format: 'ass' | 'ssa'): SubtitleDocument {
 			endMs: parseAssTime(field('end')),
 			style: field('style'),
 			rawText: line.slice(offset),
-			role: 'skip'
+			role: 'skip',
+			speaker: field('name') || undefined
 		});
 	}
 

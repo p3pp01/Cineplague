@@ -80,7 +80,41 @@ interface SubtitleSource {
 	matchScore: number | null;
 	isHashMatch: boolean;
 	/** 'embedded': a track of the video itself, written out without download or sync */
-	origin: 'provider' | 'embedded';
+	origin: 'provider' | 'embedded' | 'ai_translation';
+	/** AI translations: the row translated from, the job, and the source's timing state. */
+	translation?: {
+		sourceSubtitleId: string | null;
+		jobId: string;
+		wasSynced: boolean;
+		syncOffset: number;
+	};
+}
+
+/**
+ * An AI translation would replace a subtitle that did not come from AI (or an
+ * untracked file in its place): nothing was written.
+ */
+export class SubtitleTranslationSupersededError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'SubtitleTranslationSupersededError';
+	}
+}
+
+/** Who an AI translation is for, and where it came from. */
+export interface SaveTranslatedSubtitleInput {
+	movieId?: string;
+	episodeId?: string;
+	movieFileId?: string | null;
+	language: string;
+	isForced: boolean;
+	isHearingImpaired: boolean;
+	/** Shown in the history, e.g. "AI translation (Anthropic · claude-sonnet-5-5)". */
+	providerName: string;
+	jobId: string;
+	sourceSubtitleId: string | null;
+	sourceWasSynced: boolean;
+	sourceSyncOffset: number;
 }
 
 /**
@@ -310,6 +344,84 @@ export class SubtitleDownloadService {
 			episodeId,
 			mediaPath: join(seriesPath, dirname(file.relativePath)),
 			videoPath: join(seriesPath, file.relativePath),
+			videoFileName: basename(file.relativePath)
+		});
+	}
+
+	/**
+	 * Save an AI translation next to the video: same naming, atomic write and
+	 * history as any other subtitle, but it never replaces a subtitle that did
+	 * not come from AI (SubtitleTranslationSupersededError) and it is not
+	 * re-synced (its timing is the source's).
+	 */
+	async saveTranslated(
+		content: Buffer,
+		input: SaveTranslatedSubtitleInput
+	): Promise<SubtitleDownloadResult> {
+		const source: SubtitleSource = {
+			language: input.language,
+			isForced: input.isForced,
+			isHearingImpaired: input.isHearingImpaired,
+			providerId: null,
+			providerName: input.providerName,
+			providerSubtitleId: `job:${input.jobId}`,
+			matchScore: null,
+			isHashMatch: false,
+			origin: 'ai_translation',
+			translation: {
+				sourceSubtitleId: input.sourceSubtitleId,
+				jobId: input.jobId,
+				wasSynced: input.sourceWasSynced,
+				syncOffset: input.sourceSyncOffset
+			}
+		};
+
+		if (input.movieId) {
+			const movie = await db.select().from(movies).where(eq(movies.id, input.movieId)).limit(1);
+			if (!movie[0]) throw new Error(`Movie not found: ${input.movieId}`);
+			const files = await db.select().from(movieFiles).where(eq(movieFiles.movieId, input.movieId));
+			const file = input.movieFileId
+				? files.find((f) => f.id === input.movieFileId)
+				: files.length === 1
+					? files[0]
+					: undefined;
+			if (!file) throw new Error('No single video file to name the subtitle after');
+			const rootPath = await this.writableRootPath(movie[0].rootFolderId);
+			if (rootPath === null) throw new Error('The root folder is read-only');
+			const mediaPath = join(rootPath, movie[0].path);
+			return this.saveSubtitleContent(content, source, {
+				movieId: input.movieId,
+				movieFileId: file.id,
+				mediaPath,
+				videoFileName: basename(file.relativePath)
+			});
+		}
+
+		if (!input.episodeId) throw new Error('A movie or an episode is required');
+		const episode = await db
+			.select()
+			.from(episodes)
+			.where(eq(episodes.id, input.episodeId))
+			.limit(1);
+		if (!episode[0]) throw new Error(`Episode not found: ${input.episodeId}`);
+		const seriesData = await db
+			.select()
+			.from(series)
+			.where(eq(series.id, episode[0].seriesId))
+			.limit(1);
+		if (!seriesData[0]) throw new Error(`Series not found for episode: ${input.episodeId}`);
+		const files = await db
+			.select()
+			.from(episodeFiles)
+			.where(eq(episodeFiles.seriesId, episode[0].seriesId));
+		const file = files.find((f) => (f.episodeIds as string[] | null)?.includes(input.episodeId!));
+		if (!file) throw new Error('The episode has no video file');
+		const rootPath = await this.writableRootPath(seriesData[0].rootFolderId);
+		if (rootPath === null) throw new Error('The root folder is read-only');
+		const seriesPath = join(rootPath, seriesData[0].path);
+		return this.saveSubtitleContent(content, source, {
+			episodeId: input.episodeId,
+			mediaPath: join(seriesPath, dirname(file.relativePath)),
 			videoFileName: basename(file.relativePath)
 		});
 	}
@@ -636,6 +748,20 @@ export class SubtitleDownloadService {
 		// overwriting (and never unlink it on a DB failure).
 		const untrackedFileAtFinalPath = !existingSubtitle && existsSync(finalPath);
 
+		// An AI translation only ever replaces another AI translation.
+		if (result.origin === 'ai_translation') {
+			if (existingSubtitle && existingSubtitle.origin !== 'ai_translation') {
+				throw new SubtitleTranslationSupersededError(
+					'A subtitle for this language already exists and did not come from AI'
+				);
+			}
+			if (untrackedFileAtFinalPath) {
+				throw new SubtitleTranslationSupersededError(
+					`An untracked subtitle file already exists at ${subtitleFileName}`
+				);
+			}
+		}
+
 		// Preserve the old file when the new sidecar would overwrite the same path,
 		// so a DB failure can restore it.
 		let backupPath: string | null = null;
@@ -740,7 +866,13 @@ export class SubtitleDownloadService {
 						providerSubtitleId: result.providerSubtitleId,
 						matchScore: result.matchScore,
 						isHashMatch: result.isHashMatch,
-						size: content.length
+						size: content.length,
+						origin: result.origin,
+						sourceSubtitleId: result.translation?.sourceSubtitleId ?? null,
+						translationJobId: result.translation?.jobId ?? null,
+						// A translation keeps its source's timing.
+						wasSynced: result.translation?.wasSynced ?? false,
+						syncOffset: result.translation?.syncOffset ?? 0
 					})
 					.run();
 
@@ -749,7 +881,13 @@ export class SubtitleDownloadService {
 						movieId: options.movieId,
 						episodeId: options.episodeId,
 						action:
-							result.origin === 'embedded' ? 'extracted' : wasUpgrade ? 'upgraded' : 'downloaded',
+							result.origin === 'embedded'
+								? 'extracted'
+								: result.origin === 'ai_translation'
+									? 'translated'
+									: wasUpgrade
+										? 'upgraded'
+										: 'downloaded',
 						language: normalizedLanguage,
 						providerId: result.providerId,
 						providerName: result.providerName,
@@ -813,7 +951,9 @@ export class SubtitleDownloadService {
 			},
 			result.origin === 'embedded'
 				? 'Subtitle extracted from an embedded track'
-				: 'Subtitle downloaded'
+				: result.origin === 'ai_translation'
+					? 'AI subtitle translation saved'
+					: 'Subtitle downloaded'
 		);
 
 		// Media servers need to drop the stale sidecar and pick up the new one.
@@ -827,9 +967,10 @@ export class SubtitleDownloadService {
 			notifier.queueUpdate(finalPath, 'Created', 'import');
 		}
 
-		// A track muxed into the video is already timed against it.
+		// A track muxed into the video is already timed against it, and a
+		// translation is timed like its source.
 		const syncResult =
-			result.origin === 'embedded'
+			result.origin === 'embedded' || result.origin === 'ai_translation'
 				? { success: false, offsetMs: null }
 				: await this.autoSyncSubtitle(
 						subtitleId,

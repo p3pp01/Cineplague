@@ -9,7 +9,14 @@
  *      episode, read-only neighbours, the items, retry feedback).
  */
 
-import type { GlossaryEntry, TitleContext, TranslationBatch, TranslationOptions } from './types.js';
+import { formatCharacters } from './characters.js';
+import type {
+	CharacterEntry,
+	GlossaryEntry,
+	TitleContext,
+	TranslationBatch,
+	TranslationOptions
+} from './types.js';
 
 export function languageName(code: string): string {
 	try {
@@ -74,7 +81,7 @@ Hard rules (a violation makes the answer unusable):
 How to translate:
 - Write natural, idiomatic subtitles as a native professional adaptor would, not a word-for-word rendering. Keep meaning, tone, humour, register and characterisation. Translate faithfully, including crude, violent or sexual language when the source has it: this is subtitling of fiction and must not be softened or censored.
 - Keep each item short enough to be read: "maxChars" is the reading-speed budget of that item. Stay within it when you can; condense rather than drop meaning.
-- Italian specifics (when the target is Italian): choose "tu" or "Lei" from the relationship between the characters and keep the choice consistent; make adjectives and past participles agree with the gender of the speaker and of the person addressed, inferring it from names, earlier lines and the story; when the gender is truly unknown, prefer a phrasing that does not need agreement. Use "..." for trailing speech.
+- Italian specifics (when the target is Italian): choose "tu" or "Lei" from the relationship between the characters and keep the choice consistent; make adjectives and past participles agree with the gender of the speaker and of the person addressed. An item's "speaker", when present, says who says the line; the character sheet gives each character's gender: use them. Otherwise infer it from names, earlier lines and the story; when the gender is truly unknown, prefer a phrasing that does not need agreement. Use "..." for trailing speech.
 - Personal names stay as they are. Follow the glossary for names and terms. The title overview and episode summary are background only: when they spell a name or place differently from the subtitle text, keep the subtitle's version. Report names, nicknames, places and recurring terms you meet for the first time in "newTerms" (target = how you rendered it; note = gender of a character if clear, or a short explanation), so later items stay consistent.
 - On-screen signs (role "sign"): translate concisely, as typeset text; keep ALL CAPS when the source uses it.
 - Song lyrics (role "song"): translate the meaning in fluent, lyrical language; rhyme is not required.
@@ -98,7 +105,8 @@ function honorificsRule(policy: TranslationOptions['honorifics']): string {
 export function buildContextPrompt(
 	title: TitleContext,
 	options: TranslationOptions,
-	glossary: GlossaryEntry[]
+	glossary: GlossaryEntry[],
+	characters: CharacterEntry[] = []
 ): string {
 	const parts: string[] = [];
 	parts.push(
@@ -120,6 +128,11 @@ export function buildContextPrompt(
 	if (title.episodeOverview) t.push(`Episode synopsis: ${title.episodeOverview}`);
 	if (title.characters?.length) t.push(`Known characters: ${title.characters.join(', ')}`);
 	parts.push(`About the work:\n${t.join('\n')}`);
+	if (characters.length) {
+		parts.push(
+			`Character sheet (name: grammatical gender — note). Use it for agreement and register:\n${formatCharacters(characters)}`
+		);
+	}
 	if (glossary.length) {
 		parts.push(
 			`Glossary (follow it):\n${glossary
@@ -164,6 +177,7 @@ export function buildBatchPrompt(input: BatchPromptInput): string {
 
 	const items = batch.groups.map((g) => {
 		const item: Record<string, unknown> = { id: g.id, role: g.role, text: g.encoded.text };
+		if (g.speaker) item.speaker = g.speaker;
 		if (g.role === 'dialogue') item.maxChars = maxCharsFor(g.endMs - g.startMs);
 		const hint = input.signHints?.get(g.id);
 		if (hint) item.nearbyDialogue = hint;

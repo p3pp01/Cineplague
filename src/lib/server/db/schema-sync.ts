@@ -972,6 +972,106 @@ const TABLE_DEFINITIONS: string[] = [
 		"updated_at" text NOT NULL
 	)`,
 
+	// AI subtitle translation (fork-only, no numbered migration).
+	`CREATE TABLE IF NOT EXISTS "subtitle_translation_backends" (
+		"id" text PRIMARY KEY NOT NULL,
+		"name" text NOT NULL,
+		"kind" text NOT NULL,
+		"enabled" integer DEFAULT true NOT NULL,
+		"priority" integer DEFAULT 25 NOT NULL,
+		"base_url" text,
+		"api_key" text,
+		"model" text NOT NULL,
+		"settings" text,
+		"created_at" text NOT NULL,
+		"updated_at" text NOT NULL
+	)`,
+
+	`CREATE TABLE IF NOT EXISTS "subtitle_translation_settings" (
+		"id" text PRIMARY KEY DEFAULT 'default' NOT NULL,
+		"auto_enabled" integer DEFAULT false NOT NULL,
+		"auto_after_failed_searches" integer DEFAULT 1 NOT NULL,
+		"source_languages" text NOT NULL,
+		"translate_signs" integer DEFAULT true NOT NULL,
+		"translate_songs" integer DEFAULT true NOT NULL,
+		"honorifics" text DEFAULT 'as-source' NOT NULL,
+		"character_sheet" integer DEFAULT true NOT NULL,
+		"max_cost_per_job_usd" real,
+		"monthly_budget_usd" real,
+		"scene_gap_ms" integer DEFAULT 20000 NOT NULL,
+		"batch_min" integer DEFAULT 10 NOT NULL,
+		"batch_max" integer DEFAULT 60 NOT NULL,
+		"updated_at" text NOT NULL
+	)`,
+
+	`CREATE TABLE IF NOT EXISTS "subtitle_translation_jobs" (
+		"id" text PRIMARY KEY NOT NULL,
+		"movie_id" text REFERENCES "movies"("id") ON DELETE CASCADE,
+		"episode_id" text REFERENCES "episodes"("id") ON DELETE CASCADE,
+		"movie_file_id" text REFERENCES "movie_files"("id") ON DELETE SET NULL,
+		"requirement_key" text NOT NULL,
+		"target_language" text NOT NULL,
+		"is_forced" integer DEFAULT false NOT NULL,
+		"is_hearing_impaired" integer DEFAULT false NOT NULL,
+		"source_kind" text NOT NULL,
+		"source_subtitle_id" text,
+		"source_stream_index" integer,
+		"source_language" text NOT NULL,
+		"source_hash" text,
+		"status" text DEFAULT 'queued' NOT NULL,
+		"trigger" text NOT NULL,
+		"priority" integer DEFAULT 0 NOT NULL,
+		"attempt" integer DEFAULT 0 NOT NULL,
+		"max_attempts" integer DEFAULT 3 NOT NULL,
+		"next_attempt_at" text,
+		"cancel_requested" integer DEFAULT false NOT NULL,
+		"progress_current" integer DEFAULT 0 NOT NULL,
+		"progress_total" integer DEFAULT 0 NOT NULL,
+		"backend_id" text REFERENCES "subtitle_translation_backends"("id") ON DELETE SET NULL,
+		"model" text,
+		"estimated_cost_usd" real,
+		"cost_usd" real,
+		"tokens_in" integer,
+		"tokens_cached" integer,
+		"tokens_out" integer,
+		"result" text,
+		"last_error" text,
+		"result_subtitle_id" text,
+		"dedupe_key" text NOT NULL,
+		"created_at" text NOT NULL,
+		"started_at" text,
+		"completed_at" text,
+		"updated_at" text NOT NULL,
+		CHECK ((movie_id IS NOT NULL AND episode_id IS NULL) OR (movie_id IS NULL AND episode_id IS NOT NULL))
+	)`,
+
+	`CREATE TABLE IF NOT EXISTS "subtitle_translation_batches" (
+		"id" text PRIMARY KEY NOT NULL,
+		"job_id" text NOT NULL REFERENCES "subtitle_translation_jobs"("id") ON DELETE CASCADE,
+		"input_hash" text NOT NULL,
+		"kind" text NOT NULL,
+		"output" text,
+		"tokens_in" integer,
+		"tokens_out" integer,
+		"cost_usd" real,
+		"created_at" text NOT NULL
+	)`,
+
+	`CREATE TABLE IF NOT EXISTS "translation_memory" (
+		"id" text PRIMARY KEY NOT NULL,
+		"scope_type" text NOT NULL,
+		"scope_id" text NOT NULL,
+		"target_language" text NOT NULL,
+		"kind" text NOT NULL,
+		"source" text NOT NULL,
+		"target" text,
+		"data" text,
+		"origin" text DEFAULT 'model' NOT NULL,
+		"locked" integer DEFAULT false NOT NULL,
+		"occurrences" integer DEFAULT 1 NOT NULL,
+		"updated_at" text NOT NULL
+	)`,
+
 	`CREATE TABLE IF NOT EXISTS "download_queue" (
 		"id" text PRIMARY KEY NOT NULL,
 		"download_client_id" text NOT NULL REFERENCES "download_clients"("id") ON DELETE CASCADE,
@@ -2056,6 +2156,16 @@ const TABLE_DEFINITIONS: string[] = [
  */
 function ensureUnversionedColumns(sqlite: Database.Database): void {
 	ensureColumn(sqlite, 'search_jobs', 'episode_ids', '"episode_ids" text');
+	// AI subtitle translation
+	ensureColumn(sqlite, 'subtitles', 'origin', '"origin" text');
+	ensureColumn(sqlite, 'subtitles', 'source_subtitle_id', '"source_subtitle_id" text');
+	ensureColumn(sqlite, 'subtitles', 'translation_job_id', '"translation_job_id" text');
+	ensureColumn(
+		sqlite,
+		'language_profiles',
+		'allow_ai_translation',
+		'"allow_ai_translation" integer DEFAULT true NOT NULL'
+	);
 }
 
 /**
@@ -2129,6 +2239,12 @@ const INDEX_DEFINITIONS: string[] = [
 	`CREATE INDEX IF NOT EXISTS "idx_search_jobs_movie" ON "search_jobs" ("movie_id")`,
 	`CREATE INDEX IF NOT EXISTS "idx_search_jobs_series" ON "search_jobs" ("series_id")`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS "idx_search_jobs_queued_dedupe" ON "search_jobs" ("dedupe_key") WHERE "status" = 'queued'`,
+	`CREATE INDEX IF NOT EXISTS "idx_subtitle_translation_jobs_claim" ON "subtitle_translation_jobs" ("status", "priority", "next_attempt_at", "created_at")`,
+	`CREATE INDEX IF NOT EXISTS "idx_subtitle_translation_jobs_movie" ON "subtitle_translation_jobs" ("movie_id")`,
+	`CREATE INDEX IF NOT EXISTS "idx_subtitle_translation_jobs_episode" ON "subtitle_translation_jobs" ("episode_id")`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS "idx_subtitle_translation_jobs_active_dedupe" ON "subtitle_translation_jobs" ("dedupe_key") WHERE "status" IN ('queued', 'running', 'needs_attention')`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS "idx_subtitle_translation_batches_job_hash" ON "subtitle_translation_batches" ("job_id", "input_hash")`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS "idx_translation_memory_entry" ON "translation_memory" ("scope_type", "scope_id", "target_language", "kind", "source")`,
 	`CREATE INDEX IF NOT EXISTS "idx_library_job_items_job_status" ON "library_job_items" ("job_id", "status")`,
 	`CREATE INDEX IF NOT EXISTS "idx_library_job_items_path" ON "library_job_items" ("path")`,
 	`CREATE INDEX IF NOT EXISTS "idx_download_queue_status" ON "download_queue" ("status")`,

@@ -37,6 +37,8 @@ export interface SubtitleUnit {
 	/** Raw text field exactly as in the file (ASS text field, or SRT lines joined with `\n`). */
 	rawText: string;
 	role: UnitRole;
+	/** Who speaks, when the file says it (ASS `Name` field). */
+	speaker?: string;
 }
 
 export interface SubtitleDocument {
@@ -79,6 +81,8 @@ export interface TranslationGroup {
 	unitIds: string[];
 	startMs: number;
 	endMs: number;
+	/** Speaker of the first unit, when the file names it. */
+	speaker?: string;
 }
 
 export interface TranslationBatch {
@@ -108,6 +112,21 @@ export interface TitleContext {
 	characters?: string[];
 }
 
+/** Grammatical gender used for agreement in the target language. */
+export type CharacterGender = 'female' | 'male' | 'group' | 'unknown';
+
+/** One entry of the character sheet: who is who, for gender agreement and register. */
+export interface CharacterEntry {
+	name: string;
+	gender: CharacterGender;
+	/** Other names, nicknames or spellings used for the same character. */
+	aliases: string[];
+	/** Short note: role, relationships, how they speak or address others. */
+	note: string;
+	/** Set by the user: never changed by the model. */
+	locked?: boolean;
+}
+
 export type HonorificsPolicy = 'as-source' | 'keep' | 'adapt';
 
 export interface TranslationOptions {
@@ -122,6 +141,8 @@ export interface TranslationOptions {
 	batchMax: number;
 	/** Parallel batches for independent kinds (signs/songs); dialogue stays sequential. */
 	concurrency: number;
+	/** Build a character sheet (gender, register) before translating. */
+	characterSheet: boolean;
 }
 
 export const DEFAULT_TRANSLATION_OPTIONS: Omit<
@@ -134,7 +155,8 @@ export const DEFAULT_TRANSLATION_OPTIONS: Omit<
 	sceneGapMs: 20_000,
 	batchMin: 10,
 	batchMax: 60,
-	concurrency: 2
+	concurrency: 2,
+	characterSheet: true
 };
 
 export interface TokenUsage {

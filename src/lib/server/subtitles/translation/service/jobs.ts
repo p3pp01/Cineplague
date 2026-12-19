@@ -1,0 +1,491 @@
+/**
+ * Queue of AI translation jobs (subtitle_translation_jobs), modelled on the
+ * search queue: atomic claim, one active job per dedupe key, retries with
+ * back-off, cooperative cancel, recovery after a restart. Finished model calls
+ * are cached per job (subtitle_translation_batches), so a job that restarts
+ * does not pay for them twice.
+ */
+
+import { EventEmitter } from 'node:events';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { db } from '#lib/server/db/index.js';
+import { subtitleTranslationBatches, subtitleTranslationJobs } from '#lib/server/db/schema.js';
+import type { TokenUsage } from '../types.js';
+
+export type TranslationJob = typeof subtitleTranslationJobs.$inferSelect;
+export type TranslationJobStatus =
+	'queued' | 'running' | 'completed' | 'superseded' | 'needs_attention' | 'failed' | 'cancelled';
+
+export const ACTIVE_STATUSES: TranslationJobStatus[] = ['queued', 'running', 'needs_attention'];
+
+/** Manual jobs go before scheduled ones. */
+export const TRANSLATION_JOB_PRIORITY = { manual: 10, scheduled: 0 } as const;
+
+/** Delays before retrying a job that failed (network, provider outage). */
+export const TRANSLATION_RETRY_DELAYS_MS = [5 * 60_000, 30 * 60_000, 2 * 60 * 60_000];
+
+export interface EnqueueTranslationJobInput {
+	movieId?: string | null;
+	episodeId?: string | null;
+	movieFileId?: string | null;
+	requirementKey: string;
+	targetLanguage: string;
+	isForced: boolean;
+	isHearingImpaired: boolean;
+	source: {
+		kind: 'sidecar' | 'embedded';
+		subtitleId?: string | null;
+		streamIndex?: number | null;
+		language: string;
+		hash: string;
+	};
+	trigger: 'manual' | 'scheduled';
+	/** Added to the trigger priority (e.g. to keep a series in watching order). */
+	priorityBoost?: number;
+	estimatedCostUsd?: number | null;
+}
+
+export interface EnqueueTranslationJobResult {
+	jobId: string;
+	/** True when an active job for the same item, requirement and source already existed. */
+	existing: boolean;
+}
+
+export type TranslationJobCancelResult =
+	'cancelled' | 'cancel_requested' | 'not_found' | 'finished';
+export type TranslationJobRetryResult = 'requeued' | 'not_found' | 'not_retryable';
+
+export function translationDedupeKey(input: {
+	movieId?: string | null;
+	episodeId?: string | null;
+	requirementKey: string;
+	sourceHash: string;
+}): string {
+	const owner = input.movieId ? `movie:${input.movieId}` : `episode:${input.episodeId}`;
+	return `${owner}:${input.requirementKey}:${input.sourceHash}`;
+}
+
+export interface CachedCall {
+	output: unknown;
+}
+
+export class SubtitleTranslationJobService {
+	/** Emits `enqueued` (wakes the worker) and `updated` (job id; for live pages). */
+	readonly events = new EventEmitter();
+
+	constructor(private readonly now: () => Date = () => new Date()) {}
+
+	enqueue(input: EnqueueTranslationJobInput): EnqueueTranslationJobResult {
+		if (!input.movieId === !input.episodeId) {
+			throw new Error('A translation job needs exactly one of movieId and episodeId');
+		}
+		const dedupeKey = translationDedupeKey({
+			movieId: input.movieId,
+			episodeId: input.episodeId,
+			requirementKey: input.requirementKey,
+			sourceHash: input.source.hash
+		});
+		const timestamp = this.now().toISOString();
+		const result = db.transaction((tx) => {
+			const active = tx
+				.select({ id: subtitleTranslationJobs.id })
+				.from(subtitleTranslationJobs)
+				.where(
+					and(
+						eq(subtitleTranslationJobs.dedupeKey, dedupeKey),
+						inArray(subtitleTranslationJobs.status, ACTIVE_STATUSES)
+					)
+				)
+				.get();
+			if (active) return { jobId: active.id, existing: true };
+			const inserted = tx
+				.insert(subtitleTranslationJobs)
+				.values({
+					movieId: input.movieId ?? null,
+					episodeId: input.episodeId ?? null,
+					movieFileId: input.movieFileId ?? null,
+					requirementKey: input.requirementKey,
+					targetLanguage: input.targetLanguage,
+					isForced: input.isForced,
+					isHearingImpaired: input.isHearingImpaired,
+					sourceKind: input.source.kind,
+					sourceSubtitleId: input.source.subtitleId ?? null,
+					sourceStreamIndex: input.source.streamIndex ?? null,
+					sourceLanguage: input.source.language,
+					sourceHash: input.source.hash,
+					status: 'queued',
+					trigger: input.trigger,
+					priority: TRANSLATION_JOB_PRIORITY[input.trigger] + (input.priorityBoost ?? 0),
+					estimatedCostUsd: input.estimatedCostUsd ?? null,
+					dedupeKey,
+					createdAt: timestamp,
+					updatedAt: timestamp
+				})
+				.returning({ id: subtitleTranslationJobs.id })
+				.get();
+			return { jobId: inserted.id, existing: false };
+		});
+		if (!result.existing) {
+			this.events.emit('enqueued', result.jobId);
+			this.events.emit('updated', result.jobId);
+		}
+		return result;
+	}
+
+	/** Most urgent due job, marked running with its attempt counted. */
+	claimNext(): TranslationJob | null {
+		const timestamp = this.now().toISOString();
+		const job = db.transaction((tx) => {
+			const candidate = tx
+				.select()
+				.from(subtitleTranslationJobs)
+				.where(
+					and(
+						eq(subtitleTranslationJobs.status, 'queued'),
+						eq(subtitleTranslationJobs.cancelRequested, false),
+						or(
+							isNull(subtitleTranslationJobs.nextAttemptAt),
+							lte(subtitleTranslationJobs.nextAttemptAt, timestamp)
+						)
+					)
+				)
+				.orderBy(desc(subtitleTranslationJobs.priority), asc(subtitleTranslationJobs.createdAt))
+				.limit(1)
+				.get();
+			if (!candidate) return null;
+			return (
+				tx
+					.update(subtitleTranslationJobs)
+					.set({
+						status: 'running',
+						attempt: candidate.attempt + 1,
+						startedAt: timestamp,
+						updatedAt: timestamp
+					})
+					.where(
+						and(
+							eq(subtitleTranslationJobs.id, candidate.id),
+							eq(subtitleTranslationJobs.status, 'queued')
+						)
+					)
+					.returning()
+					.get() ?? null
+			);
+		});
+		if (job) this.events.emit('updated', job.id);
+		return job;
+	}
+
+	/** When the next waiting job becomes due, or null when none is waiting. */
+	nextDueAt(): Date | null {
+		const row = db
+			.select({
+				next: sql<string | null>`min(coalesce(${subtitleTranslationJobs.nextAttemptAt}, ''))`
+			})
+			.from(subtitleTranslationJobs)
+			.where(
+				and(
+					eq(subtitleTranslationJobs.status, 'queued'),
+					eq(subtitleTranslationJobs.cancelRequested, false)
+				)
+			)
+			.get();
+		if (!row || row.next === null) return null;
+		return row.next === '' ? this.now() : new Date(row.next);
+	}
+
+	private update(id: string, patch: Partial<TranslationJob>): void {
+		db.update(subtitleTranslationJobs)
+			.set({ ...patch, updatedAt: this.now().toISOString() })
+			.where(eq(subtitleTranslationJobs.id, id))
+			.run();
+		this.events.emit('updated', id);
+	}
+
+	setProgress(id: string, current: number, total: number, costUsd?: number | null): void {
+		this.update(id, {
+			progressCurrent: current,
+			progressTotal: total,
+			...(costUsd !== undefined ? { costUsd } : {})
+		});
+	}
+
+	/** Record which backend and model run the job, and the estimate. */
+	setRunInfo(
+		id: string,
+		info: { backendId: string; model: string; estimatedCostUsd?: number | null }
+	): void {
+		this.update(id, {
+			backendId: info.backendId,
+			model: info.model,
+			...(info.estimatedCostUsd !== undefined ? { estimatedCostUsd: info.estimatedCostUsd } : {})
+		});
+	}
+
+	markCompleted(
+		id: string,
+		outcome: {
+			resultSubtitleId: string;
+			costUsd: number | null;
+			usage: TokenUsage;
+			result: Record<string, unknown>;
+		}
+	): void {
+		const timestamp = this.now().toISOString();
+		this.update(id, {
+			status: 'completed',
+			resultSubtitleId: outcome.resultSubtitleId,
+			costUsd: outcome.costUsd,
+			tokensIn: outcome.usage.inputTokens + outcome.usage.cacheWriteTokens,
+			tokensCached: outcome.usage.cachedInputTokens,
+			tokensOut: outcome.usage.outputTokens,
+			result: outcome.result,
+			lastError: null,
+			completedAt: timestamp
+		});
+	}
+
+	/** Ended without writing: a real subtitle arrived, or the requirement is met. */
+	markSuperseded(id: string, reason: string, costUsd?: number | null): void {
+		this.update(id, {
+			status: 'superseded',
+			lastError: reason,
+			...(costUsd !== undefined ? { costUsd } : {}),
+			completedAt: this.now().toISOString()
+		});
+	}
+
+	/** Needs the user: over a spending cap, dialogue not translatable, no source. */
+	markNeedsAttention(
+		id: string,
+		reason: string,
+		extra: { costUsd?: number | null; result?: Record<string, unknown> } = {}
+	): void {
+		this.update(id, {
+			status: 'needs_attention',
+			lastError: reason,
+			...(extra.costUsd !== undefined ? { costUsd: extra.costUsd } : {}),
+			...(extra.result ? { result: extra.result } : {}),
+			completedAt: this.now().toISOString()
+		});
+	}
+
+	/** A run that failed for a reason worth retrying later (network, outage). */
+	markFailedAttempt(
+		id: string,
+		error: string,
+		costUsd?: number | null
+	): 'retry_scheduled' | 'needs_attention' {
+		const job = this.getJob(id);
+		if (!job) return 'needs_attention';
+		if (job.attempt >= job.maxAttempts) {
+			this.markNeedsAttention(id, error, { costUsd });
+			return 'needs_attention';
+		}
+		const delay =
+			TRANSLATION_RETRY_DELAYS_MS[
+				Math.min(job.attempt - 1, TRANSLATION_RETRY_DELAYS_MS.length - 1)
+			];
+		this.update(id, {
+			status: 'queued',
+			lastError: error,
+			nextAttemptAt: new Date(this.now().getTime() + delay).toISOString(),
+			...(costUsd !== undefined ? { costUsd } : {})
+		});
+		return 'retry_scheduled';
+	}
+
+	markCancelled(id: string): void {
+		this.update(id, {
+			status: 'cancelled',
+			cancelRequested: false,
+			completedAt: this.now().toISOString()
+		});
+	}
+
+	/** At startup: running jobs were interrupted; back to the queue, or give up after max attempts. */
+	recoverInterrupted(): { requeued: number; needsAttention: number } {
+		const running = db
+			.select()
+			.from(subtitleTranslationJobs)
+			.where(eq(subtitleTranslationJobs.status, 'running'))
+			.all();
+		let requeued = 0;
+		let needsAttention = 0;
+		for (const job of running) {
+			if (job.cancelRequested) {
+				this.markCancelled(job.id);
+			} else if (job.attempt >= job.maxAttempts) {
+				this.markNeedsAttention(job.id, 'Interrupted by restarts too many times');
+				needsAttention++;
+			} else {
+				this.update(job.id, {
+					status: 'queued',
+					lastError: 'Interrupted by a restart',
+					nextAttemptAt: null
+				});
+				requeued++;
+			}
+		}
+		return { requeued, needsAttention };
+	}
+
+	/** A waiting job ends now; a running one is flagged and stops at its next call. */
+	requestCancel(id: string): TranslationJobCancelResult {
+		const job = this.getJob(id);
+		if (!job) return 'not_found';
+		if (job.status === 'queued' || job.status === 'needs_attention') {
+			this.markCancelled(id);
+			return 'cancelled';
+		}
+		if (job.status === 'running') {
+			this.update(id, { cancelRequested: true });
+			return 'cancel_requested';
+		}
+		return 'finished';
+	}
+
+	isCancelRequested(id: string): boolean {
+		return (
+			db
+				.select({ c: subtitleTranslationJobs.cancelRequested })
+				.from(subtitleTranslationJobs)
+				.where(eq(subtitleTranslationJobs.id, id))
+				.get()?.c ?? false
+		);
+	}
+
+	/** Put a job that ended (needs attention, failed, cancelled) back in the queue. */
+	retry(id: string): TranslationJobRetryResult {
+		const job = this.getJob(id);
+		if (!job) return 'not_found';
+		if (!['needs_attention', 'failed', 'cancelled', 'superseded'].includes(job.status)) {
+			return 'not_retryable';
+		}
+		const clash = db
+			.select({ id: subtitleTranslationJobs.id })
+			.from(subtitleTranslationJobs)
+			.where(
+				and(
+					eq(subtitleTranslationJobs.dedupeKey, job.dedupeKey),
+					inArray(subtitleTranslationJobs.status, ['queued', 'running'])
+				)
+			)
+			.get();
+		if (clash) return 'not_retryable';
+		this.update(id, {
+			status: 'queued',
+			attempt: 0,
+			cancelRequested: false,
+			nextAttemptAt: null,
+			lastError: null,
+			completedAt: null
+		});
+		this.events.emit('enqueued', id);
+		return 'requeued';
+	}
+
+	getJob(id: string): TranslationJob | null {
+		return (
+			db.select().from(subtitleTranslationJobs).where(eq(subtitleTranslationJobs.id, id)).get() ??
+			null
+		);
+	}
+
+	list(options: { statuses?: TranslationJobStatus[]; limit?: number } = {}): TranslationJob[] {
+		const query = db.select().from(subtitleTranslationJobs);
+		const filtered = options.statuses?.length
+			? query.where(inArray(subtitleTranslationJobs.status, options.statuses))
+			: query;
+		return filtered
+			.orderBy(desc(subtitleTranslationJobs.updatedAt))
+			.limit(options.limit ?? 200)
+			.all();
+	}
+
+	/** Active job for an item and requirement, if any (for the UI and the scheduler). */
+	activeFor(owner: { movieId?: string; episodeId?: string }, requirementKey: string) {
+		return (
+			db
+				.select()
+				.from(subtitleTranslationJobs)
+				.where(
+					and(
+						owner.movieId
+							? eq(subtitleTranslationJobs.movieId, owner.movieId)
+							: eq(subtitleTranslationJobs.episodeId, owner.episodeId!),
+						eq(subtitleTranslationJobs.requirementKey, requirementKey),
+						inArray(subtitleTranslationJobs.status, ACTIVE_STATUSES)
+					)
+				)
+				.get() ?? null
+		);
+	}
+
+	// --- Cache of finished model calls -------------------------------------
+
+	getCachedCall(jobId: string, inputHash: string): CachedCall | null {
+		const row = db
+			.select({ output: subtitleTranslationBatches.output })
+			.from(subtitleTranslationBatches)
+			.where(
+				and(
+					eq(subtitleTranslationBatches.jobId, jobId),
+					eq(subtitleTranslationBatches.inputHash, inputHash)
+				)
+			)
+			.get();
+		return row ? { output: row.output } : null;
+	}
+
+	saveCachedCall(
+		jobId: string,
+		inputHash: string,
+		kind: string,
+		output: unknown,
+		usage: TokenUsage,
+		costUsd: number | null
+	): void {
+		db.insert(subtitleTranslationBatches)
+			.values({
+				jobId,
+				inputHash,
+				kind,
+				output,
+				tokensIn: usage.inputTokens + usage.cachedInputTokens + usage.cacheWriteTokens,
+				tokensOut: usage.outputTokens,
+				costUsd,
+				createdAt: this.now().toISOString()
+			})
+			.onConflictDoNothing()
+			.run();
+	}
+
+	/** Money spent on a job's model calls, over all its attempts. Null when a call had no price. */
+	jobSpendUsd(jobId: string): number | null {
+		const row = db
+			.select({
+				total: sql<number | null>`sum(${subtitleTranslationBatches.costUsd})`,
+				unpriced: sql<number>`sum(case when ${subtitleTranslationBatches.costUsd} is null then 1 else 0 end)`
+			})
+			.from(subtitleTranslationBatches)
+			.where(eq(subtitleTranslationBatches.jobId, jobId))
+			.get();
+		if (!row || row.unpriced > 0) return row?.unpriced ? null : 0;
+		return row.total ?? 0;
+	}
+
+	/** Money spent on model calls since the start of the current month (UTC). */
+	monthSpendUsd(): number {
+		const now = this.now();
+		const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+		const row = db
+			.select({ total: sql<number | null>`sum(${subtitleTranslationBatches.costUsd})` })
+			.from(subtitleTranslationBatches)
+			.where(gte(subtitleTranslationBatches.createdAt, monthStart))
+			.get();
+		return row?.total ?? 0;
+	}
+}
+
+export const subtitleTranslationJobService = new SubtitleTranslationJobService();

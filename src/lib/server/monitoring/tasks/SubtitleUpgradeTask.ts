@@ -58,6 +58,24 @@ const MAX_CONCURRENT_SEARCHES = 3;
 const MIN_SCORE_IMPROVEMENT = 10;
 
 /**
+ * An AI translation is a stand-in, not a scored download: any provider
+ * subtitle that meets the profile's minimum score replaces it, whatever the
+ * profile says about upgrades.
+ */
+function isAiTranslation(row: { origin: string | null }): boolean {
+	return row.origin === 'ai_translation';
+}
+
+function isUpgradeCandidate(
+	existing: { origin: string | null; matchScore: number | null },
+	candidateScore: number,
+	minimumScore: number
+): boolean {
+	if (isAiTranslation(existing)) return candidateScore >= minimumScore;
+	return candidateScore > (existing.matchScore ?? 0) + MIN_SCORE_IMPROVEMENT;
+}
+
+/**
  * Execute subtitle upgrade task
  * @param ctx - Execution context for cancellation support and activity tracking
  */
@@ -260,7 +278,7 @@ async function searchMovieSubtitleUpgrades(
 		.where(
 			and(
 				isNotNull(subtitles.movieId),
-				isNotNull(subtitles.matchScore),
+				or(isNotNull(subtitles.matchScore), eq(subtitles.origin, 'ai_translation')),
 				eq(movies.monitored, true),
 				eq(movies.hasFile, true),
 				eq(movies.wantsSubtitles, true)
@@ -335,7 +353,12 @@ async function searchMovieSubtitleUpgrades(
 					});
 					const profile = effective?.profile;
 					const requirements = effective?.requirements ?? [];
-					if (!profile || !profile.upgradesAllowed || requirements.length === 0) {
+					const hasAiTranslation = movieSubs.some(isAiTranslation);
+					if (
+						!profile ||
+						(!profile.upgradesAllowed && !hasAiTranslation) ||
+						requirements.length === 0
+					) {
 						return;
 					}
 
@@ -356,6 +379,7 @@ async function searchMovieSubtitleUpgrades(
 					for (const existingSub of movieSubs) {
 						const requirement = requirementForSubtitle(requirements, existingSub);
 						if (!requirement) continue;
+						if (!profile.upgradesAllowed && !isAiTranslation(existingSub)) continue;
 
 						// Upgrade attempts share the per-requirement backoff gate:
 						// a provider outage must not be retried for the whole
@@ -367,8 +391,8 @@ async function searchMovieSubtitleUpgrades(
 
 						// Tuple-valid candidates only, then require a real improvement.
 						const candidates = selectCandidates(results.results, requirement, 0);
-						const betterMatches = candidates.filter(
-							(candidate) => candidate.matchScore > currentScore + MIN_SCORE_IMPROVEMENT
+						const betterMatches = candidates.filter((candidate) =>
+							isUpgradeCandidate(existingSub, candidate.matchScore, profile.minimumScore)
 						);
 
 						if (betterMatches.length > 0) {
@@ -498,7 +522,7 @@ async function searchEpisodeSubtitleUpgrades(
 		.where(
 			and(
 				isNotNull(subtitles.episodeId),
-				isNotNull(subtitles.matchScore),
+				or(isNotNull(subtitles.matchScore), eq(subtitles.origin, 'ai_translation')),
 				eq(episodes.monitored, true),
 				eq(episodes.hasFile, true),
 				// Tri-state subtitle gate: the episode override wins when set
@@ -588,7 +612,12 @@ async function searchEpisodeSubtitleUpgrades(
 					});
 					const profile = effective?.profile;
 					const requirements = effective?.requirements ?? [];
-					if (!profile || !profile.upgradesAllowed || requirements.length === 0) {
+					const hasAiTranslation = episodeSubs.some(isAiTranslation);
+					if (
+						!profile ||
+						(!profile.upgradesAllowed && !hasAiTranslation) ||
+						requirements.length === 0
+					) {
 						return;
 					}
 
@@ -609,6 +638,7 @@ async function searchEpisodeSubtitleUpgrades(
 					for (const existingSub of episodeSubs) {
 						const requirement = requirementForSubtitle(requirements, existingSub);
 						if (!requirement) continue;
+						if (!profile.upgradesAllowed && !isAiTranslation(existingSub)) continue;
 
 						// Same per-requirement backoff gate as movies.
 						const eligible = await filterSearchEligible('episode', episode.id, [requirement]);
@@ -618,8 +648,8 @@ async function searchEpisodeSubtitleUpgrades(
 
 						// Tuple-valid candidates only, then require a real improvement.
 						const candidates = selectCandidates(results.results, requirement, 0);
-						const betterMatches = candidates.filter(
-							(candidate) => candidate.matchScore > currentScore + MIN_SCORE_IMPROVEMENT
+						const betterMatches = candidates.filter((candidate) =>
+							isUpgradeCandidate(existingSub, candidate.matchScore, profile.minimumScore)
 						);
 
 						if (betterMatches.length > 0) {

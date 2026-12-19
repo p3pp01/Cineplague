@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { decodeSubtitleText } from '../encoding.js';
 import type { BackendRequest, BackendResult, TranslationBackend } from './backends/types.js';
+import { CHARACTER_SYSTEM_PROMPT, mergeCharacters, parseCharacters } from './characters.js';
 import { classifyDocument, looksLikeRomaji, roleFromStyleName } from './classify.js';
 import { parseSubtitleDocument, recomposeDocument } from './document.js';
 import { decodeUnitText, encodeUnitText, repairTokens } from './markup.js';
@@ -236,6 +237,35 @@ describe('validate', () => {
 	});
 });
 
+describe('characters', () => {
+	it('keeps known entries, fills unknown genders and adds aliases and new characters', () => {
+		const known = [
+			{ name: 'Torako', gender: 'unknown' as const, aliases: [], note: '' },
+			{ name: 'Noko', gender: 'female' as const, aliases: [], note: 'deer girl', locked: true }
+		];
+		const found = parseCharacters({
+			characters: [
+				{ name: 'Koshitan', gender: 'female', aliases: ['Torako'], note: 'class president' },
+				{ name: 'Noko', gender: 'male', aliases: ['Nokotan'], note: '' },
+				{ name: 'Anko', gender: 'nonsense', aliases: [], note: '' },
+				{ name: '', gender: 'male', aliases: [], note: '' }
+			]
+		});
+		const merged = mergeCharacters(known, found);
+		expect(merged).toEqual([
+			{ name: 'Torako', gender: 'female', aliases: ['Koshitan'], note: 'class president' },
+			{ name: 'Noko', gender: 'female', aliases: [], note: 'deer girl', locked: true },
+			{ name: 'Anko', gender: 'unknown', aliases: [], note: '' }
+		]);
+	});
+
+	it('reads speaker names from ASS events', () => {
+		const doc = parseSubtitleDocument(ASS, 'ass');
+		expect(doc.units[1].speaker).toBe('Koshi');
+		expect(doc.units[0].speaker).toBeUndefined();
+	});
+});
+
 describe('wrap', () => {
 	it('breaks long lines bottom-heavy at punctuation', () => {
 		const text = 'Se non ti sbrighi, perderemo il treno delle otto per Milano.';
@@ -249,16 +279,29 @@ describe('wrap', () => {
 function fakeBackend(
 	table: Record<string, string>,
 	behaviour: { refuseIf?: (prompt: string) => boolean; dropFirstCall?: boolean } = {}
-): TranslationBackend & { prompts: string[] } {
+): TranslationBackend & { prompts: string[]; contexts: string[] } {
 	const prompts: string[] = [];
+	const contexts: string[] = [];
 	let calls = 0;
 	return {
 		prompts,
+		contexts,
 		config: { kind: 'openai_compatible', apiKey: 'x', model: 'fake' },
 		async complete(request: BackendRequest): Promise<BackendResult> {
+			const base = { text: '', finishReason: 'stop', servedBy: 'fake', usage: emptyUsage() };
+			if (request.system === CHARACTER_SYSTEM_PROMPT) {
+				return {
+					...base,
+					data: {
+						characters: [
+							{ name: 'Koshi', gender: 'female', aliases: ['Koshitan'], note: 'student' }
+						]
+					}
+				};
+			}
 			calls++;
 			prompts.push(request.prompt);
-			const base = { text: '', finishReason: 'stop', servedBy: 'fake', usage: emptyUsage() };
+			contexts.push(request.context);
 			if (behaviour.refuseIf?.(request.prompt)) return { ...base, data: null, refusal: 'policy' };
 			const itemsJson = /Items to translate[^\n]*\n(.*)/.exec(request.prompt)![1];
 			const items = JSON.parse(itemsJson) as Array<{ id: string; text: string }>;
@@ -301,6 +344,30 @@ describe('pipeline', () => {
 		expect(r.output).toContain('Comment: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,note, with comma');
 		// The two identical signs were translated once.
 		expect(backend.prompts.filter((p) => p.includes('Deer Club'))).toHaveLength(1);
+	});
+
+	it('builds a character sheet first and sends it with every batch, with speakers', async () => {
+		const backend = fakeBackend(TABLE);
+		const r = await translateDocument({
+			...input,
+			backend,
+			characters: [{ name: 'Nokotan', gender: 'female', aliases: [], note: '', locked: true }]
+		});
+		expect(r.characters.map((c) => c.name)).toEqual(['Nokotan', 'Koshi']);
+		expect(r.stats.calls).toBe(backend.prompts.length + 1);
+		for (const c of backend.contexts) expect(c).toContain('- Koshi (also: Koshitan): female');
+		expect(backend.prompts[0]).toContain('"speaker":"Koshi"');
+	});
+
+	it('translates without a sheet when the character pass is off', async () => {
+		const backend = fakeBackend(TABLE);
+		const r = await translateDocument({
+			...input,
+			options: { ...input.options, characterSheet: false },
+			backend
+		});
+		expect(r.characters).toEqual([]);
+		expect(backend.contexts[0]).not.toContain('Character sheet');
 	});
 
 	it('retries a batch with wrong ids and tells the model why', async () => {
