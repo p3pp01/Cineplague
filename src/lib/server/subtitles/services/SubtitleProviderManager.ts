@@ -279,6 +279,7 @@ export class SubtitleProviderManager {
 	async createProvider(
 		config: Omit<SubtitleProviderConfig, 'id' | 'consecutiveFailures'>
 	): Promise<SubtitleProviderConfig> {
+		await ensureProvidersRegistered();
 		const factory = getSubtitleProviderFactory();
 
 		// Validate implementation
@@ -379,6 +380,10 @@ export class SubtitleProviderManager {
 		// Load config
 		const config = await this.getProvider(id);
 		if (!config) return undefined;
+
+		// A request right after startup can get here before the built-in
+		// providers are registered: wait for that instead of finding none.
+		await ensureProvidersRegistered();
 		if (!this.isKnownImplementation(config)) return undefined;
 
 		// Create instance
@@ -850,6 +855,7 @@ export class SubtitleProviderManager {
 	async testProvider(
 		config: Omit<SubtitleProviderConfig, 'id' | 'consecutiveFailures'>
 	): Promise<void> {
+		await ensureProvidersRegistered();
 		const factory = getSubtitleProviderFactory();
 
 		if (!factory.canHandle(config.implementation)) {
