@@ -52,13 +52,33 @@ async function copyFileNoChmod(source: string, dest: string): Promise<void> {
 	await pipeline(createReadStream(source), createWriteStream(dest));
 }
 
+/** Filesystems cap one path component at 255 bytes (ENAMETOOLONG beyond). */
+const MAX_NAME_BYTES = 255;
+
 /**
  * Where a new destination file is written before it replaces `dest`: the same
  * directory, so the final rename never crosses a filesystem, under a dot name
  * the library watcher ignores and an extension no scanner treats as video.
+ * The prefix and suffix add 28 bytes, so a long destination name is cut to
+ * keep the partial name itself within the filesystem limit: a destination
+ * that is valid must never fail just because of its temporary name.
  */
-function partialPathFor(dest: string): string {
-	return join(dirname(dest), `.${basename(dest)}.${randomUUID().slice(0, 8)}.cinephage-partial`);
+export function partialPathFor(dest: string): string {
+	const suffix = `.${randomUUID().slice(0, 8)}.cinephage-partial`;
+	const room = MAX_NAME_BYTES - Buffer.byteLength(`.${suffix}`, 'utf8');
+	let name = basename(dest);
+	if (Buffer.byteLength(name, 'utf8') > room) {
+		let bytes = 0;
+		let cut = '';
+		for (const char of name) {
+			const size = Buffer.byteLength(char, 'utf8');
+			if (bytes + size > room) break;
+			bytes += size;
+			cut += char;
+		}
+		name = cut;
+	}
+	return join(dirname(dest), `.${name}${suffix}`);
 }
 
 /** Best-effort removal of a partial file left by a failed transfer. */

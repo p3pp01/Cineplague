@@ -28,8 +28,9 @@ import {
 	importFailures,
 	importOperations
 } from '#lib/server/db/schema.js';
-import { eq, and, or, ne, inArray, gte } from 'drizzle-orm';
+import { eq, and, or, ne, inArray, gte, desc, isNotNull } from 'drizzle-orm';
 import { downloadMonitor } from '../monitoring/DownloadMonitorService';
+import { isLocalFilesystemError } from '../monitoring/import-attempts';
 import { resolveMovieMultiQuality } from '#lib/server/quality/movie-buckets.js';
 import { computeMovieReplacement, computeEpisodeReplacement } from './replacement.js';
 import { normalizeFilename } from '#lib/server/library/duplicates/DuplicateDetectionService.js';
@@ -877,6 +878,24 @@ export class ImportService extends EventEmitter {
 	/**
 	 * Track a pending import that needs retry (path was invalid)
 	 */
+	/** The newest recorded import-failure detail for a release, if any. */
+	private async lastImportFailureDetail(releaseTitle: string | null): Promise<string | null> {
+		if (!releaseTitle) return null;
+		try {
+			const [row] = await db
+				.select({ detail: importFailures.reasonDetail })
+				.from(importFailures)
+				.where(
+					and(eq(importFailures.releaseTitle, releaseTitle), isNotNull(importFailures.reasonDetail))
+				)
+				.orderBy(desc(importFailures.failedAt))
+				.limit(1);
+			return row?.detail ?? null;
+		} catch {
+			return null;
+		}
+	}
+
 	private async trackPendingImport(queueItemId: string, reason: string): Promise<void> {
 		const existing = this.pendingImports.get(queueItemId);
 		const attempts = (existing?.attempts ?? 0) + 1;
@@ -1130,7 +1149,21 @@ export class ImportService extends EventEmitter {
 			// duplicate-links to the still-present client torrent and fails the
 			// same way. Automatic acquisitions only: interactive grabs stay
 			// under the user's control.
-			if (queueItem.isAutomatic) {
+			// A local failure (name too long, disk full, permissions) is not the
+			// release's fault: any other release would fail identically, so a
+			// blocklist would only hide a good release and point the user at the
+			// wrong cause. The row's own error is often already reset by the
+			// retry cycle, so fall back to the last recorded failure detail.
+			const lastError =
+				queueItem.errorMessage ?? (await this.lastImportFailureDetail(queueItem.title));
+			const localFailure = isLocalFilesystemError(lastError);
+			if (queueItem.isAutomatic && localFailure) {
+				logger.warn(
+					{ queueId: queueItemId, title: queueItem.title, lastError },
+					'Not blocklisting release: the import failed for a local filesystem reason'
+				);
+			}
+			if (queueItem.isAutomatic && !localFailure) {
 				const attempts = (queueItem.importAttempts ?? 0) + 1;
 				try {
 					blocklistService.addToBlocklist(
@@ -1148,7 +1181,7 @@ export class ImportService extends EventEmitter {
 							reason: 'import_failed',
 							message:
 								`Import failed after ${attempts} attempts` +
-								(queueItem.errorMessage ? `: ${queueItem.errorMessage}` : '') +
+								(lastError ? `: ${lastError}` : '') +
 								' - automatic searches will skip this release',
 							expiresInHours: ImportService.IMPORT_FAILURE_BLOCKLIST_HOURS
 						}
@@ -2348,7 +2381,13 @@ export class ImportService extends EventEmitter {
 				});
 			}
 		} else {
-			result.error = 'Failed to import any episodes';
+			// Carry the files' own reason ("ENAMETOOLONG: ...") so the history
+			// row and the terminal-failure blocklist check can tell what broke.
+			const fileErrors = [
+				...new Set(result.failedFiles.map((f) => f.error).filter((e): e is string => !!e))
+			];
+			result.error =
+				'Failed to import any episodes' + (fileErrors.length ? `: ${fileErrors[0]}` : '');
 			await downloadMonitor.markFailed(queueItem.id, result.error);
 		}
 

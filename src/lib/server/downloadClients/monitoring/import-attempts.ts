@@ -9,3 +9,16 @@ export function maxAttemptsMessage(attempts: number, lastError: string | null | 
 	if (!reason || reason.startsWith('Import failed after ')) return base;
 	return `${base}: ${reason}`;
 }
+
+/**
+ * Error codes that describe this machine, not the release: a name the
+ * filesystem rejects, a full or read-only disk, missing permissions, I/O or
+ * descriptor exhaustion. Any release would fail the same way, so such a
+ * failure must not blocklist the release it happened to hit.
+ */
+const LOCAL_FILESYSTEM_ERROR =
+	/\b(ENAMETOOLONG|ENOSPC|EDQUOT|EROFS|EACCES|EPERM|EIO|EMFILE|ENFILE)\b/;
+
+export function isLocalFilesystemError(message: string | null | undefined): boolean {
+	return !!message && LOCAL_FILESYSTEM_ERROR.test(message);
+}

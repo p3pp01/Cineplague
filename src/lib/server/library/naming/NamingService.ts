@@ -143,6 +143,52 @@ const COLON_PATTERNS = [
 ];
 
 /**
+ * Longest name a generated file may have, extension included, in UTF-8 bytes.
+ * Filesystems cap one path component at 255 bytes (ENAMETOOLONG beyond), and
+ * the library writes sidecars next to the video under the same stem
+ * (".it.forced.hi.srt", "-thumb.jpg", ".nfo"), so the video name keeps room
+ * for the longest of those suffixes.
+ */
+export const MAX_FILE_NAME_BYTES = 255 - 30;
+
+const ELLIPSIS = '…';
+
+function utf8Bytes(value: string): number {
+	return Buffer.byteLength(value, 'utf8');
+}
+
+/**
+ * Cut `value` to at most `maxBytes` UTF-8 bytes without splitting a character
+ * (code point, so surrogate pairs stay whole).
+ */
+function truncateToBytes(value: string, maxBytes: number): string {
+	if (maxBytes <= 0) return '';
+	let bytes = 0;
+	let out = '';
+	for (const char of value) {
+		const size = utf8Bytes(char);
+		if (bytes + size > maxBytes) break;
+		bytes += size;
+		out += char;
+	}
+	return out;
+}
+
+/**
+ * Shorten a title to at most `maxBytes` UTF-8 bytes, ellipsis included,
+ * preferring a word boundary when one is reasonably close to the cut.
+ */
+function shortenTitle(title: string, maxBytes: number): string {
+	const budget = maxBytes - utf8Bytes(ELLIPSIS);
+	if (budget <= 0) return '';
+	let cut = truncateToBytes(title, budget);
+	const lastSpace = cut.lastIndexOf(' ');
+	if (lastSpace > cut.length * 0.6) cut = cut.slice(0, lastSpace);
+	cut = cut.replace(/[\s.,;+&-]+$/, '');
+	return cut ? cut + ELLIPSIS : '';
+}
+
+/**
  * Media Naming Service
  */
 export class NamingService {
@@ -179,9 +225,8 @@ export class NamingService {
 	 * Generate a movie file name (without extension)
 	 */
 	generateMovieFileName(info: MediaNamingInfo): string {
-		const name = this.formatName(this.config.movieFileFormat, info);
 		const ext = info.originalExtension || '';
-		return name + ext;
+		return this.fitFileName(this.formatName(this.config.movieFileFormat, info), ext);
 	}
 
 	/**
@@ -225,9 +270,49 @@ export class NamingService {
 			format = this.expandRepeatEpisodeFormat(format, info);
 		}
 
-		const name = this.formatName(format, info);
 		const ext = info.originalExtension || '';
-		return name + ext;
+		const name = this.formatName(format, info);
+		if (this.fileNameBytes(name, ext) <= MAX_FILE_NAME_BYTES || !info.episodeTitle) {
+			return this.fitFileName(name, ext);
+		}
+
+		// Too long for the filesystem: give up episode-title bytes first (long
+		// multi-segment titles are the usual cause), keeping series, numbering
+		// and quality intact. Cleaning can change the rendered length, so shrink
+		// by the measured excess until the name fits or the title is gone.
+		let title = info.episodeTitle;
+		let shortened = name;
+		for (let i = 0; i < 8 && this.fileNameBytes(shortened, ext) > MAX_FILE_NAME_BYTES; i++) {
+			const excess = this.fileNameBytes(shortened, ext) - MAX_FILE_NAME_BYTES;
+			const next = shortenTitle(info.episodeTitle, utf8Bytes(title) - excess);
+			if (!next || next === title) {
+				title = '';
+			} else {
+				title = next;
+			}
+			shortened = this.formatName(format, { ...info, episodeTitle: title || undefined });
+			if (!title) break;
+		}
+		return this.fitFileName(shortened, ext);
+	}
+
+	/** Bytes of the last path segment (the file name) plus the extension. */
+	private fileNameBytes(name: string, ext: string): number {
+		return utf8Bytes(name.slice(name.lastIndexOf('/') + 1)) + utf8Bytes(ext);
+	}
+
+	/**
+	 * Last resort for a name still over the limit (a format without a title
+	 * token to give up, or an extremely long series/movie title): cut the file
+	 * name itself so the import does not fail with ENAMETOOLONG.
+	 */
+	private fitFileName(name: string, ext: string): string {
+		if (this.fileNameBytes(name, ext) <= MAX_FILE_NAME_BYTES) return name + ext;
+		const slash = name.lastIndexOf('/');
+		const dir = name.slice(0, slash + 1);
+		const base = name.slice(slash + 1);
+		const cut = truncateToBytes(base, MAX_FILE_NAME_BYTES - utf8Bytes(ext)).replace(/[\s.-]+$/, '');
+		return dir + cut + ext;
 	}
 
 	private expandRepeatEpisodeFormat(format: string, info: MediaNamingInfo): string {

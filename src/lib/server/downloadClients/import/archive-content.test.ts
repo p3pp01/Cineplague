@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { containsArchives, isArchiveFileName } from './archive-content';
-import { maxAttemptsMessage } from '../monitoring/import-attempts';
+import { isLocalFilesystemError, maxAttemptsMessage } from '../monitoring/import-attempts';
 
 describe('isArchiveFileName', () => {
 	it.each([
@@ -86,5 +86,21 @@ describe('maxAttemptsMessage', () => {
 		expect(maxAttemptsMessage(12, 'Import failed after 11 attempts')).toBe(
 			'Import failed after 12 attempts'
 		);
+	});
+});
+
+describe('isLocalFilesystemError', () => {
+	it('recognises errors about this machine', () => {
+		expect(
+			isLocalFilesystemError('Failed to import any episodes: ENAMETOOLONG: name too long')
+		).toBe(true);
+		expect(isLocalFilesystemError('ENOSPC: no space left on device, write')).toBe(true);
+		expect(isLocalFilesystemError("EACCES: permission denied, open '/data/x'")).toBe(true);
+	});
+
+	it('does not flag release problems or empty reasons', () => {
+		expect(isLocalFilesystemError('No video files found in download')).toBe(false);
+		expect(isLocalFilesystemError('Failed to import any episodes')).toBe(false);
+		expect(isLocalFilesystemError(null)).toBe(false);
 	});
 });
