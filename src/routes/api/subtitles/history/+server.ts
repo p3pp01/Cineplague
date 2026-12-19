@@ -3,6 +3,7 @@ import { db } from '#lib/server/db/index.js';
 import { subtitleHistory } from '#lib/server/db/schema.js';
 import { eq, desc, and, gte, lte } from 'drizzle-orm';
 import type { SubtitleAction } from '#lib/server/subtitles/types.js';
+import { redactProviderSubtitleId } from '#lib/server/subtitles/provider-redaction.js';
 
 /**
  * GET /api/subtitles/history
@@ -83,7 +84,10 @@ export const GET: RequestHandler = async ({ url }) => {
 	const total = allResults.length;
 
 	return Response.json({
-		items: results,
+		items: results.map((item) => ({
+			...item,
+			providerSubtitleId: redactProviderSubtitleId(item.providerSubtitleId)
+		})),
 		total,
 		limit,
 		offset,

@@ -28,9 +28,81 @@ import {
 } from '../../errors/ProviderErrors';
 import { SUBDL_LANGUAGES, SUBDL_LANGUAGE_REVERSE, type SubDLSubtitle } from './types';
 import { languageSatisfies } from '../../requirement-matcher';
+import { parseEpisodeMarkers } from '../../subtitle-content';
 
 const API_BASE_URL = 'https://api.subdl.com/api/v1/subtitles';
 const DOWNLOAD_BASE_URL = 'https://dl.subdl.com';
+
+/**
+ * The id stored for a SubDL subtitle: its download path without query string.
+ *
+ * The search API returns `url` with the account's `api_key` appended
+ * (`/subtitle/3735348-8657085.zip?api_key=...`). That value ends up in
+ * `subtitles`, `subtitle_history` and `subtitle_blacklist` and in API
+ * responses, so the key is dropped here and added back by `subdlDownloadUrl`
+ * when the file is fetched. A URL on another host keeps its other parameters.
+ */
+export function subdlSubtitleId(url: string): string {
+	let parsed: URL;
+	try {
+		parsed = new URL(url, DOWNLOAD_BASE_URL);
+	} catch {
+		return url.split('?')[0];
+	}
+	if (parsed.origin === DOWNLOAD_BASE_URL) return parsed.pathname;
+	parsed.searchParams.delete('api_key');
+	return parsed.toString();
+}
+
+/**
+ * The URL a SubDL subtitle is downloaded from. Ids stored before the key was
+ * stripped still carry it; it is replaced with the configured key, which is
+ * only ever sent to SubDL's own download host.
+ */
+export function subdlDownloadUrl(subtitleId: string, apiKey: string): string {
+	const parsed = new URL(subtitleId, DOWNLOAD_BASE_URL);
+	parsed.searchParams.delete('api_key');
+	if (parsed.origin === DOWNLOAD_BASE_URL) parsed.searchParams.set('api_key', apiKey);
+	return parsed.toString();
+}
+
+/**
+ * Whether a SubDL entry can hold the requested episode.
+ *
+ * SubDL answers an episode query with entries for other episodes of the
+ * season too: on 2026-12-16 the one S01E01 subtitle of a series was returned,
+ * and saved, for each of S01E07-E13. An entry is dropped when its season or
+ * episode fields, or the SxxEyy / NxNN markers in its names, point at another
+ * episode. Season packs (`full_season`, or an `episode_from`-`episode_end`
+ * range that includes the episode) are kept: the archive step picks the
+ * episode's entry from the pack and refuses a pack without it.
+ */
+export function subdlEntryCoversEpisode(
+	sub: Pick<
+		SubDLSubtitle,
+		'season' | 'episode' | 'episode_from' | 'episode_end' | 'full_season' | 'name' | 'release_name'
+	>,
+	season: number,
+	episode: number
+): boolean {
+	const known = (value: number | null | undefined): value is number =>
+		typeof value === 'number' && value > 0;
+
+	if (known(sub.season) && sub.season !== season) return false;
+
+	if (known(sub.episode_from) && known(sub.episode_end) && sub.episode_end > sub.episode_from) {
+		return episode >= sub.episode_from && episode <= sub.episode_end;
+	}
+	if (sub.full_season) return true;
+
+	if (known(sub.episode) && sub.episode !== episode) return false;
+
+	const markers = [sub.release_name, sub.name]
+		.filter((name): name is string => typeof name === 'string' && name.length > 0)
+		.flatMap((name) => parseEpisodeMarkers(name));
+	if (markers.length === 0) return true;
+	return markers.some((marker) => marker.season === season && marker.episodes.includes(episode));
+}
 
 export class SubDLProvider extends BaseSubtitleProvider {
 	// Parses the `hi` flag per result.
@@ -124,7 +196,19 @@ export class SubDLProvider extends BaseSubtitleProvider {
 			// Process subtitles
 			const subtitles: SubDLSubtitle[] = data.subtitles || [];
 
+			const episodeQuery =
+				criteria.season !== undefined && criteria.episode !== undefined
+					? { season: criteria.season, episode: criteria.episode }
+					: null;
+
 			for (const sub of subtitles) {
+				if (
+					episodeQuery &&
+					!subdlEntryCoversEpisode(sub, episodeQuery.season, episodeQuery.episode)
+				) {
+					continue;
+				}
+
 				// Map SubDL language back to ISO code
 				const isoLang = SUBDL_LANGUAGE_REVERSE[sub.lang.toLowerCase()] || sub.lang;
 
@@ -137,7 +221,7 @@ export class SubDLProvider extends BaseSubtitleProvider {
 				results.push({
 					providerId: this.id,
 					providerName: this.name,
-					providerSubtitleId: sub.url,
+					providerSubtitleId: subdlSubtitleId(sub.url),
 
 					language: isoLang,
 					title: sub.name,
@@ -145,7 +229,7 @@ export class SubDLProvider extends BaseSubtitleProvider {
 
 					isForced: this.isForced(sub.release_name || sub.name),
 					isHearingImpaired: sub.hi || false,
-					format: this.detectFormatFromUrl(sub.url),
+					format: this.detectFormatFromUrl(subdlSubtitleId(sub.url)),
 
 					isHashMatch: false,
 					matchScore: this.calculateScore(sub, criteria),
@@ -191,10 +275,7 @@ export class SubDLProvider extends BaseSubtitleProvider {
 		}
 
 		try {
-			// SubDL download URL format
-			const downloadUrl = result.providerSubtitleId.startsWith('http')
-				? result.providerSubtitleId
-				: `${DOWNLOAD_BASE_URL}${result.providerSubtitleId}`;
+			const downloadUrl = subdlDownloadUrl(result.providerSubtitleId, apiKey);
 
 			const response = await this.fetchWithTimeout(downloadUrl, {
 				timeout: 30000,
@@ -212,7 +293,7 @@ export class SubDLProvider extends BaseSubtitleProvider {
 			// SubDL typically returns zip files
 			logger.debug(
 				{
-					url: downloadUrl,
+					url: subdlSubtitleId(downloadUrl),
 					size: buffer.length
 				},
 				'[SubDL] Downloaded subtitle'

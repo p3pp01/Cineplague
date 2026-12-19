@@ -16,6 +16,7 @@ import { createChildLogger } from '#lib/logging/index.js';
 const logger = createChildLogger({ logDomain: 'system' as const });
 // Import extracted migrations and helpers
 import { MIGRATIONS } from './migrations/index.js';
+import { stripApiKeysFromSubtitleIds } from './subtitle-id-secrets.js';
 import {
 	createBetterAuthIndexes,
 	hasLegacyLiveTvSchema,
@@ -2332,6 +2333,12 @@ export function syncSchema(sqlite: Database.Database): void {
 		for (const migration of pending) {
 			applyMigration(sqlite, migration);
 		}
+	}
+
+	// 7.5. Data repair: provider API keys stored inside subtitle ids (idempotent)
+	const strippedKeys = stripApiKeysFromSubtitleIds(sqlite);
+	if (Object.keys(strippedKeys).length > 0) {
+		logger.info({ rows: strippedKeys }, '[SchemaSync] Removed API keys from stored subtitle ids');
 	}
 
 	// 8. Ensure Better Auth indexes exist after any auth schema repair
