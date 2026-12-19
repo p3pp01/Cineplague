@@ -7567,5 +7567,15 @@
 	"library_translationMemory_confirmDelete": "Удалить?",
 	"library_translationMemory_saved": "Сохранено",
 	"library_translationMemory_empty": "Здесь пока ничего нет.",
-	"library_translationMemory_unknownEpisode": "Серии больше нет в библиотеке"
+	"library_translationMemory_unknownEpisode": "Серии больше нет в библиотеке",
+	"activity_translations_phaseShorten": "Сокращение длинных строк",
+	"activity_translations_logShortened": "Сокращено строк: {shortened} из {lines} слишком длинных для чтения",
+	"activity_translations_shortened": "Сокращено строк: {shortened} из {lines}",
+	"settings_subtitleTranslation_lineLengthTitle": "Длина строк",
+	"settings_subtitleTranslation_lineLengthHint": "У каждой реплики есть лимит символов: скорость чтения × секунды на экране, не больше двух строк. Модель просят укладываться в него, а реплики переносятся в самом естественном месте.",
+	"settings_subtitleTranslation_readingSpeed": "Скорость чтения (символов в секунду)",
+	"settings_subtitleTranslation_maxLineChars": "Символов в строке",
+	"settings_subtitleTranslation_shortenThreshold": "Сокращать при превышении лимита на (%)",
+	"settings_subtitleTranslation_shortenLongLines": "Сокращать длинные строки",
+	"settings_subtitleTranslation_shortenLongLinesHint": "После диалогов реплики, превышающие лимит больше чем на допуск и более длинные, чем исходная строка, один раз отправляются модели на сокращение. Реплику никогда не просят сделать короче оригинала. Один небольшой дополнительный запрос на серию, только если есть что сокращать."
 }

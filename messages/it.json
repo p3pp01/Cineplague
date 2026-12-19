@@ -7582,5 +7582,15 @@
 	"library_translationMemory_confirmDelete": "Eliminare?",
 	"library_translationMemory_saved": "Salvato",
 	"library_translationMemory_empty": "Ancora niente qui.",
-	"library_translationMemory_unknownEpisode": "Episodio non più in libreria"
+	"library_translationMemory_unknownEpisode": "Episodio non più in libreria",
+	"activity_translations_phaseShorten": "Accorciamento righe lunghe",
+	"activity_translations_logShortened": "Accorciate {shortened} righe su {lines} troppo lunghe da leggere in tempo",
+	"activity_translations_shortened": "Righe accorciate: {shortened} su {lines}",
+	"settings_subtitleTranslation_lineLengthTitle": "Lunghezza delle righe",
+	"settings_subtitleTranslation_lineLengthHint": "Ogni battuta ha un limite di caratteri: velocità di lettura × secondi sullo schermo, al massimo due righe. Il modello deve restarci dentro e le battute vanno a capo nel punto più naturale.",
+	"settings_subtitleTranslation_readingSpeed": "Velocità di lettura (caratteri al secondo)",
+	"settings_subtitleTranslation_maxLineChars": "Caratteri per riga",
+	"settings_subtitleTranslation_shortenThreshold": "Accorcia oltre il limite del (%)",
+	"settings_subtitleTranslation_shortenLongLines": "Accorcia le righe lunghe",
+	"settings_subtitleTranslation_shortenLongLinesHint": "Dopo i dialoghi, le battute che superano il limite oltre la tolleranza, e sono più lunghe della riga da cui sono tradotte, tornano una volta al modello per essere accorciate. Una battuta non viene mai accorciata sotto la lunghezza della sorgente. Una piccola richiesta in più a episodio, solo quando c'è qualcosa da accorciare."
 }

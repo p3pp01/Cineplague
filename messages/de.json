@@ -7567,5 +7567,15 @@
 	"library_translationMemory_confirmDelete": "Löschen?",
 	"library_translationMemory_saved": "Gespeichert",
 	"library_translationMemory_empty": "Hier ist noch nichts.",
-	"library_translationMemory_unknownEpisode": "Episode nicht mehr in der Bibliothek"
+	"library_translationMemory_unknownEpisode": "Episode nicht mehr in der Bibliothek",
+	"activity_translations_phaseShorten": "Lange Zeilen kürzen",
+	"activity_translations_logShortened": "{shortened} von {lines} Zeilen gekürzt, die zu lang zum rechtzeitigen Lesen waren",
+	"activity_translations_shortened": "Gekürzte Zeilen: {shortened} von {lines}",
+	"settings_subtitleTranslation_lineLengthTitle": "Zeilenlänge",
+	"settings_subtitleTranslation_lineLengthHint": "Jede Dialogzeile bekommt ein Zeichenbudget: Lesegeschwindigkeit × Sekunden auf dem Bildschirm, höchstens zwei Zeilen. Das Modell soll darin bleiben, und Zeilen werden an der natürlichsten Stelle umbrochen.",
+	"settings_subtitleTranslation_readingSpeed": "Lesegeschwindigkeit (Zeichen pro Sekunde)",
+	"settings_subtitleTranslation_maxLineChars": "Zeichen pro Zeile",
+	"settings_subtitleTranslation_shortenThreshold": "Kürzen ab Überschreitung um (%)",
+	"settings_subtitleTranslation_shortenLongLines": "Lange Zeilen kürzen",
+	"settings_subtitleTranslation_shortenLongLinesHint": "Nach dem Dialog gehen Zeilen, die ihr Budget um mehr als die Toleranz überschreiten und länger als ihre Ausgangszeile sind, einmal zum Kürzen an das Modell zurück. Eine Zeile wird nie kürzer verlangt als ihre Quelle. Eine kleine zusätzliche Anfrage pro Episode, nur wenn es etwas zu kürzen gibt."
 }
