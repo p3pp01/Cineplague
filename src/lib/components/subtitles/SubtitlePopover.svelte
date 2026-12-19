@@ -10,7 +10,6 @@
 		Clock3,
 		Languages
 	} from '@lucide/svelte';
-	import * as m from '#lib/paraglide/messages.js';
 	import SubtitleBadge from './SubtitleBadge.svelte';
 	import SubtitleSyncBadge from './SubtitleSyncBadge.svelte';
 
