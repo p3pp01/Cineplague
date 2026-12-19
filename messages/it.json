@@ -7601,5 +7601,17 @@
 	"activity_translations_syncReferenceAudio": "traccia audio",
 	"activity_translations_syncReferenceSubtitle": "altro sottotitolo",
 	"activity_translations_sourceSynced": "Sorgente sincronizzata: {offset} s",
-	"activity_translations_sourceSyncNotConfirmed": "Tempi della sorgente non confermati dalla sincronizzazione"
+	"activity_translations_sourceSyncNotConfirmed": "Tempi della sorgente non confermati dalla sincronizzazione",
+	"library_aiTranslation_queued": "IA in coda",
+	"library_aiTranslation_running": "IA in corso",
+	"library_aiTranslation_runningPercent": "IA {percent}%",
+	"library_aiTranslation_attention": "IA: da controllare",
+	"library_aiTranslation_summary": "IA: {details}",
+	"library_aiTranslation_countRunning": "{count} in corso",
+	"library_aiTranslation_countQueued": "{count} in coda",
+	"library_aiTranslation_countAttention": "{count} da controllare",
+	"library_aiTranslation_summaryTooltip": "Traduzioni IA di questa stagione non ancora finite; dettagli in Attività > Traduzioni",
+	"library_aiTranslation_tooltipQueued": "Traduzione IA in {language}: in coda",
+	"library_aiTranslation_tooltipRunning": "Traduzione IA in {language}: {phase}, batch {done} di {total}",
+	"library_aiTranslation_tooltipAttention": "La traduzione IA in {language} va controllata: {error}"
 }

@@ -7586,5 +7586,17 @@
 	"activity_translations_syncReferenceAudio": "Tonspur",
 	"activity_translations_syncReferenceSubtitle": "anderer Untertitel",
 	"activity_translations_sourceSynced": "Quelle synchronisiert: {offset} s",
-	"activity_translations_sourceSyncNotConfirmed": "Timing der Quelle von der Synchronisierung nicht bestätigt"
+	"activity_translations_sourceSyncNotConfirmed": "Timing der Quelle von der Synchronisierung nicht bestätigt",
+	"library_aiTranslation_queued": "KI wartet",
+	"library_aiTranslation_running": "KI übersetzt",
+	"library_aiTranslation_runningPercent": "KI {percent} %",
+	"library_aiTranslation_attention": "KI: prüfen",
+	"library_aiTranslation_summary": "KI: {details}",
+	"library_aiTranslation_countRunning": "läuft: {count}",
+	"library_aiTranslation_countQueued": "wartet: {count}",
+	"library_aiTranslation_countAttention": "prüfen: {count}",
+	"library_aiTranslation_summaryTooltip": "Noch nicht fertige KI-Übersetzungen dieser Staffel; Details unter Aktivität > Übersetzungen",
+	"library_aiTranslation_tooltipQueued": "KI-Übersetzung nach {language}: in der Warteschlange",
+	"library_aiTranslation_tooltipRunning": "KI-Übersetzung nach {language}: {phase}, Batch {done} von {total}",
+	"library_aiTranslation_tooltipAttention": "KI-Übersetzung nach {language} braucht deine Aufmerksamkeit: {error}"
 }

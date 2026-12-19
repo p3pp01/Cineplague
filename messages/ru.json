@@ -7586,5 +7586,17 @@
 	"activity_translations_syncReferenceAudio": "звуковая дорожка",
 	"activity_translations_syncReferenceSubtitle": "другие субтитры",
 	"activity_translations_sourceSynced": "Источник синхронизирован: {offset} с",
-	"activity_translations_sourceSyncNotConfirmed": "Тайминг источника не подтверждён синхронизацией"
+	"activity_translations_sourceSyncNotConfirmed": "Тайминг источника не подтверждён синхронизацией",
+	"library_aiTranslation_queued": "ИИ в очереди",
+	"library_aiTranslation_running": "ИИ переводит",
+	"library_aiTranslation_runningPercent": "ИИ {percent}%",
+	"library_aiTranslation_attention": "ИИ: проверьте",
+	"library_aiTranslation_summary": "ИИ: {details}",
+	"library_aiTranslation_countRunning": "в работе: {count}",
+	"library_aiTranslation_countQueued": "в очереди: {count}",
+	"library_aiTranslation_countAttention": "нужно проверить: {count}",
+	"library_aiTranslation_summaryTooltip": "Незавершённые переводы ИИ этого сезона; подробности в разделе Активность > Переводы",
+	"library_aiTranslation_tooltipQueued": "Перевод ИИ на {language}: в очереди",
+	"library_aiTranslation_tooltipRunning": "Перевод ИИ на {language}: {phase}, пакет {done} из {total}",
+	"library_aiTranslation_tooltipAttention": "Перевод ИИ на {language} требует вашего внимания: {error}"
 }
