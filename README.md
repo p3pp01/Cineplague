@@ -1,66 +1,123 @@
 <p align="center">
-  <img src="screenshots/banner.webp" alt="Cinephage — your whole media stack. One self-hosted app." width="100%">
+  <img src="screenshots/cineplague-banner.webp" alt="Cineplague — a fork of Cinephage. Your whole media stack, one self-hosted app, with extras." width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/Cinephage/Cinephage/releases"><img src="https://img.shields.io/github/v/release/Cinephage/Cinephage?style=flat-square&labelColor=334155&color=0ea5e9" alt="Latest release"></a>&nbsp;
-  <a href="https://github.com/Cinephage/Cinephage/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Cinephage/Cinephage/ci.yml?style=flat-square&labelColor=334155" alt="CI status"></a>&nbsp;
-  <a href="https://github.com/Cinephage/Cinephage/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-0ea5e9?style=flat-square&labelColor=334155" alt="GPL-3.0 license"></a>&nbsp;
-  <a href="https://discord.gg/scGCBTSWEt"><img src="https://img.shields.io/discord/1449917989561303165?style=flat-square&labelColor=334155&color=5865F2&logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://github.com/Cinephage/Cinephage"><img src="https://img.shields.io/badge/fork%20of-Cinephage-ef4444?style=flat-square&labelColor=334155" alt="Fork of Cinephage"></a>&nbsp;
+  <a href="https://github.com/p3pp01/Cinephage/commits/main"><img src="https://img.shields.io/github/last-commit/p3pp01/Cinephage/main?style=flat-square&labelColor=334155&color=ef4444" alt="Last commit"></a>&nbsp;
+  <a href="https://github.com/p3pp01/Cinephage/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-ef4444?style=flat-square&labelColor=334155" alt="GPL-3.0 license"></a>
 </p>
 
 <p align="center">
+  <a href="#what-cineplague-adds">What it adds</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#features">Features</a> ·
   <a href="#screenshots">Screenshots</a> ·
-  <a href="#documentation">Documentation</a> ·
-  <a href="#community">Community</a>
+  <a href="#reporting-problems">Reporting problems</a>
 </p>
 
-## What it replaces
+**Cineplague** is a fork of [Cinephage](https://github.com/Cinephage/Cinephage) that anyone can use. It is Cinephage with my own changes on top: a persistent search queue, AI subtitle translation, more subtitle providers, better anime and audio-language handling, safer imports and an Italian interface. Everything Cinephage does, Cineplague does too.
 
-The usual setup is five apps that each own a slice of the same problem, wired together by hand. Cinephage does all of it in one app, with one database and one interface:
+It is an independent fork. The Cinephage project does not maintain or endorse it, so please report problems with Cineplague [here](#reporting-problems), not to Cinephage.
 
-- **Radarr and Sonarr** — movies and TV: monitoring, quality profiles, cutoff searches, calendar, plus their API endpoints
-- **Prowlarr** — indexer management on Cardigann definitions, with a bundled browser for Cloudflare challenges
-- **Bazarr** — subtitles from 13 providers
-- **Lidarr** — artists, album completeness, missing-album search
-- **Overseerr and Jellyseerr** — discovery and a household request queue
-- **Live TV add-ons** — IPTV, channel lineups, EPG, M3U/XMLTV export, HDHomeRun emulation for Plex
+## What Cineplague adds
 
-If those apps already work for you, keep them. Cinephage is for the setup where keeping them in agreement is the part that costs you weekends.
+These changes are on top of Cinephage's `dev` branch, which Cineplague follows.
+
+### Search
+
+- **A persistent search queue.** Searches started when you add a title, plus re-searches, wait in a queue you can see, and they survive restarts. After an indexer outage a search is retried after 15 minutes, 1 hour, 3 hours and 6 hours.
+- **You are told when automatic search stops working**, instead of finding out weeks later.
+- An indexer outage is recorded as an error, not as "no results". Rate limits get a short pause, while outages keep their cooldown.
+- Two users can no longer request the same title at the same moment and get it twice.
+
+### Subtitles
+
+- **AI subtitle translation**: subtitles in a language you have, translated into the one you want, with OpenAI (or any OpenAI-compatible server), Anthropic or Google models. Translations run in a queue with a character sheet to keep names consistent. A scheduled task can translate missing subtitles, and **Activity → Translations** follows jobs live.
+- **New providers**: SubSource (it also reads RAR archives) and AnimeTosho for anime, which uses the release's own subtitle tracks.
+- OpenSubtitles results leave out AI and machine translations, and the provider pauses until its download quota resets.
+- Gestdown now points at its new name, Subvault. Podnapisi falls back to its other mirror when one fails. The retired OpenSubtitles.org provider is removed.
+- Season subtitle coverage is counted against your language profile.
+
+### Audio languages
+
+- The original language can rank first in the audio list, and subtitles the audio already covers are skipped.
+- A language profile can upgrade audio up to a language you choose.
+- Upgrade decisions compare against the audio languages actually probed in the file, not only the release name.
+- Italian and French subtitle tags are read as subtitles, not as audio.
+
+### Anime
+
+- Anime episodes are searched and matched by their absolute number, including season-1 releases numbered that way.
+- "Season 2 - 05" naming is read as an episode, not as a range of seasons.
+- Packs matched only by absolute number stay out of automatic grabs. Renumbered packs are mapped to library episodes by title.
+
+### Indexers and Cloudflare
+
+- One browser solve per Cloudflare host is shared across waiting searches. Clearances survive restarts, and mirrors that already hold one are tried first.
+- A browser that hangs on close no longer freezes searches.
+- Cardigann fixes: the `andmatch` row filter and sizes in cells with trailing text.
+
+### Imports and files
+
+- A file transfer never loses the source or the destination, and the import journal recovers properly after a crash.
+- Manual import deletes a moved source only after the import commits.
+- Renames take subtitle and thumbnail sidecars along. Deletes go to the recycle bin when it is on, including "delete with files".
+- File management explains hardlinks and warns when they fail.
+- Before an automatic grab takes a pack, its file list is checked. Full discs stay banned even when the title names AVC or HEVC.
+- qBittorrent: finished torrents waiting for a seeding slot are imported. The stalled-torrent sweep only touches torrents Cineplague added.
+- Titles added by a library scan or a smart list get their alternate titles, so releases under another name are found.
+
+### Interface and deployment
+
+- **An Italian interface**, and many hard-coded strings now translated in German, Spanish and Russian too.
+- Graceful shutdown honours `SHUTDOWN_TIMEOUT`, and the compose file gives it time to finish.
+- Tailscale addresses count as local, and the External URL set in Settings is trusted by the CSRF check.
 
 ## Quick start
 
-One container, one SQLite database, one port: `3000`.
+Cineplague has no published image: you build it from this repository. The container, database and port (`3000`) are the same as Cinephage's.
 
 ```bash
-mkdir cinephage && cd cinephage
-curl -fsSLO https://raw.githubusercontent.com/Cinephage/Cinephage/main/docker-compose.yaml
-curl -fsSLO https://raw.githubusercontent.com/Cinephage/Cinephage/main/.env.example
+git clone https://github.com/p3pp01/Cinephage.git cineplague
+cd cineplague
 cp .env.example .env
 ```
 
-Set `BETTER_AUTH_SECRET` in `.env` (`openssl rand -base64 32`), point the volume mounts at your media and downloads, then:
+Set `BETTER_AUTH_SECRET` in `.env` (`openssl rand -base64 32`), point the volume mounts in `docker-compose.yaml` at your media and downloads, then build and start:
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 ```
 
 Open `http://localhost:3000` and follow the setup wizard.
 
-- **Image tags** — `latest`, or `X.Y.Z` / `X.Y` / `X` to pin a version. Images are built for `amd64` and `arm64`; `dev` and `dev-YYYYMMDD-RUN` are previews from the `dev` branch.
-- **Data** — `./config` holds the database and generated files; logs go to container stdout. Never mount `/app`.
-- **Behind a proxy** — set `BETTER_AUTH_URL` and `ORIGIN` to the public URL, or the External URL under **Settings → System**.
+- **The build** takes several minutes and a few GB of RAM. It produces a local image named `cineplague:local`.
+- **Updating**: `git pull`, then `docker compose up -d --build` again.
+- **Data**: `./config` holds the database and generated files; logs go to container stdout. Never mount `/app`.
+- **Behind a proxy**: set `BETTER_AUTH_URL` and `ORIGIN` to the public URL, or the External URL under **Settings → System**.
+- **Coming from Cinephage**: Cineplague reads an existing `./config`. Back it up first. Cineplague adds its own tables, so going back to Cinephage afterwards is not guaranteed to be clean.
 
-Bare metal, systemd and the full environment reference are in the docs: [Docker](https://docs.cinephage.net/getting-started/installation/docker), [Bare metal](https://docs.cinephage.net/getting-started/installation/bare-metal), [Environment variables](https://docs.cinephage.net/reference/environment-variables/).
+Cinephage's documentation covers [bare metal](https://docs.cinephage.net/getting-started/installation/bare-metal) installs and the [environment variables](https://docs.cinephage.net/reference/environment-variables/). It applies to Cineplague too, except that its Docker page pulls the upstream image.
 
 ## What you need
 
-- **A TMDB API key** — free from [themoviedb.org](https://www.themoviedb.org/settings/api), and required before the setup wizard will finish. Music metadata also uses MusicBrainz.
-- **A source of media** — either Cinephage Streaming or a stack of your own.
+- **A TMDB API key**: free from [themoviedb.org](https://www.themoviedb.org/settings/api), and required before the setup wizard will finish. Music metadata also uses MusicBrainz.
+- **A source of media**: either Cinephage Streaming or a stack of your own.
+- **For AI subtitle translation** (optional): an API key for OpenAI, Anthropic or Google, or an OpenAI-compatible server.
 
-Cinephage Streaming is a hosted service (closed source) at `api.cinephage.net`. Register the install from Settings with an email address and playback works with nothing to configure. Bring your own indexers and download clients instead and the streaming layer stays out of the way.
+Cinephage Streaming is a hosted service (closed source) at `api.cinephage.net`, run by the Cinephage project, not by this fork. Bring your own indexers and download clients instead and the streaming layer stays out of the way.
+
+## What it replaces
+
+The usual setup is five apps that each own a slice of the same problem, wired together by hand. Cineplague, like Cinephage, does all of it in one app, with one database and one interface:
+
+- **Radarr and Sonarr**: movies and TV, with monitoring, quality profiles, cutoff searches, calendar, plus their API endpoints
+- **Prowlarr**: indexer management on Cardigann definitions, with a bundled browser for Cloudflare challenges
+- **Bazarr**: subtitles from 14 providers, plus AI translation
+- **Lidarr**: artists, album completeness, missing-album search
+- **Overseerr and Jellyseerr**: discovery and a household request queue
+- **Live TV add-ons**: IPTV, channel lineups, EPG, M3U/XMLTV export, HDHomeRun emulation for Plex
 
 ## Features
 
@@ -78,26 +135,27 @@ Cinephage Streaming is a hosted service (closed source) at `api.cinephage.net`. 
 
 ### Streaming without downloading
 
-- `.strm` files let Jellyfin, Emby and Kodi play a source directly — no disk space, no waiting
+- `.strm` files let Jellyfin, Emby and Kodi play a source directly, with no disk space used and no waiting
 - NZB playback starts while segments are still arriving, seekable and backed by a segment cache
 - HLS sources go through a session proxy, so the player sees an ordinary stream
 
 ### Indexers and download clients
 
 - Multi-indexer search with de-duplication on Cardigann-compatible definitions
-- A bundled browser for Cloudflare challenges — no FlareSolverr container
+- A bundled browser for Cloudflare challenges, with no FlareSolverr container
 - qBittorrent, Transmission, Deluge, rTorrent, aria2, SABnzbd, NZBGet and slskd
 - Debrid imports from Real-Debrid, TorBox, Debrid-Link, AllDebrid and Premiumize
 
 ### Subtitles
 
-- Automatic search and download across 13 providers, including OpenSubtitles, SubDL, Subf2m and Addic7ed
+- Automatic search and download across 14 providers, including OpenSubtitles, SubDL, SubSource, AnimeTosho, Subf2m and Addic7ed
+- AI translation into your languages when no provider has them
 - Per-item languages or one shared language profile; embedded tracks found during library scans
 
 ### Live TV
 
 - IPTV portals and playlists, a numbered channel lineup with categories and logos, and EPG matched to it
-- Export M3U and XMLTV, or let Plex find Cinephage as a tuner through HDHomeRun emulation
+- Export M3U and XMLTV, or let Plex find the app as a tuner through HDHomeRun emulation
 - Guide data and DVR scheduling included
 
 ### Discover, requests and smart lists
@@ -113,71 +171,60 @@ Cinephage Streaming is a hosted service (closed source) at `api.cinephage.net`. 
 
 ## Screenshots
 
+These come from Cinephage. Cineplague looks the same, plus the new pages listed above. The interface still shows the Cinephage name and logo: only the project is called Cineplague.
+
 <p align="center">
   <img src="screenshots/dashboard.webp" alt="Dashboard with library totals, quick actions, recently added movies and TV, and recent history" width="100%">
   <br>
-  <sub><b>Dashboard</b> — library totals, quick actions and recent history</sub>
+  <sub><b>Dashboard</b>: library totals, quick actions and recent history</sub>
 </p>
 
 <p align="center">
   <img src="screenshots/discover.webp" alt="Discover with a poster grid across movies and TV" width="100%">
   <br>
-  <sub><b>Discover</b> — catalogue search with filters and smart lists</sub>
+  <sub><b>Discover</b>: catalogue search with filters and smart lists</sub>
 </p>
 
 <p align="center">
   <img src="screenshots/movie-detail.webp" alt="Movie detail page with monitoring status, quality, cast and where to watch" width="100%">
   <br>
-  <sub><b>Movie details</b> — monitoring, quality, cast, availability and files in one place</sub>
+  <sub><b>Movie details</b>: monitoring, quality, cast, availability and files in one place</sub>
 </p>
 
 <p align="center">
   <img src="screenshots/music.webp" alt="Music library with album artwork and monitored status" width="100%">
   <br>
-  <sub><b>Music</b> — artist and album library built on MusicBrainz</sub>
+  <sub><b>Music</b>: artist and album library built on MusicBrainz</sub>
 </p>
 
 ## What it is not
 
 - **Not a media server.** The player you already run stays the player: Jellyfin, Emby, Plex or Kodi.
-- **Not a source.** Cinephage hosts nothing. Every file and stream comes from something you configure.
+- **Not a source.** Cineplague hosts nothing. Every file and stream comes from something you configure.
 - **Not a downloader.** It drives yours and imports the result.
 
-## Documentation
+## Reporting problems
 
-**[docs.cinephage.net](https://docs.cinephage.net/)** covers indexers, download clients, scoring, arr compatibility, the captcha solver, backups and migrations.
-
-## Community
-
-- **[Discord](https://discord.gg/scGCBTSWEt)** — chat and support
-- **[GitHub Issues](https://github.com/Cinephage/Cinephage/issues)** — bugs and feature requests
-- **[Contributing](CONTRIBUTING.md)** — development guidelines
-- **[Security policy](SECURITY.md)** — how to report a vulnerability
+- **[GitHub Issues on this fork](https://github.com/p3pp01/Cinephage/issues)**: bugs and requests for Cineplague
+- Please don't take Cineplague problems to Cinephage's Discord or issue tracker. If you can reproduce a bug on plain Cinephage, report it [upstream](https://github.com/Cinephage/Cinephage/issues).
+- **[Security policy](SECURITY.md)**: how to report a vulnerability
 
 ## Acknowledgments
 
+Cineplague exists because of [Cinephage](https://github.com/Cinephage/Cinephage) and its contributors. All the groundwork is theirs, and their [documentation](https://docs.cinephage.net/) and [Discord](https://discord.gg/scGCBTSWEt) are the place to learn how Cinephage works.
+
 Cinephage draws on [Radarr](https://github.com/Radarr/Radarr), [Sonarr](https://github.com/Sonarr/Sonarr), [Prowlarr](https://github.com/Prowlarr/Prowlarr) and [Bazarr](https://github.com/morpheus65535/bazarr) for the shape of its domain, and [Overseerr](https://github.com/sct/overseerr) for interface patterns. Scoring data from [Dictionarry](https://github.com/Dictionarry-Hub/database), metadata from [TMDB](https://www.themoviedb.org/), music metadata from MusicBrainz. Full attribution in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-The name: _cine_ for motion pictures, _phage_ for devour.
+The name: Cinephage is _cine_ for motion pictures and _phage_ for devour. Cineplague is what happens when it spreads. The logo is a plague doctor with a beak of film.
 
-## Contributors
+## AI disclosure
 
-Thanks to everyone who has contributed.
+Cinephage was built with AI assistance.
 
-<p align="center">
-  <a href="https://github.com/Cinephage/Cinephage/graphs/contributors">
-    <img src="https://contrib.rocks/image?repo=Cinephage/Cinephage&max=100&columns=10" alt="Contributors" />
-  </a>
-</p>
+## Legal notice
 
-## AI Disclosure
-
-This project was built with AI assistance. As a solo developer learning as I go, AI helps bridge the gap between ambition and experience. We believe in being upfront about how this is built.
-
-## Legal Notice
-
-Cinephage is a media management tool. It does not host, store, or distribute any media content. All content comes from external sources you configure. Live TV/IPTV functionality depends entirely on third-party services.
+Cineplague is a media management tool. It does not host, store, or distribute any media content. All content comes from external sources you configure. Live TV/IPTV functionality depends entirely on third-party services.
 
 ## License
 
-Cinephage is free software under the [GNU General Public License v3.0](LICENSE) or later. Copyright (C) 2025-2026 Cinephage Contributors. Distributed without warranty, without even the implied warranty of merchantability or fitness for a particular purpose.
+Cineplague is free software under the [GNU General Public License v3.0](LICENSE) or later, like Cinephage. Copyright (C) 2025-2026 Cinephage Contributors; modified by p3pp01 since December 2026. Distributed without warranty, without even the implied warranty of merchantability or fitness for a particular purpose.
