@@ -31,6 +31,7 @@ import { diskScanService } from '../disk-scan.js';
 import { moveFile, fileExists } from '#lib/server/downloadClients/import/FileTransfer.js';
 import { ReleaseParser } from '#lib/server/indexers/parser/ReleaseParser.js';
 import { rename, stat, readdir, rmdir } from 'node:fs/promises';
+import type { Dirent } from 'node:fs';
 import { ensureMediaDirectory } from '#lib/server/filesystem/mkdir-helpers.js';
 import { chooseBestParsedRelease, resolveAudioLanguages } from './preview-metadata';
 import { extractLanguageCodes, resolveLocalizedTitles } from './localization';
@@ -41,6 +42,11 @@ import {
 import { syncSubtitleRowsForRenames } from '#lib/server/subtitles/subtitle-rename-sync.js';
 import { isSubtitleExtension } from '#lib/server/subtitles/subtitle-content.js';
 import { nfoPathFor } from '#lib/server/library/sidecar/NfoGenerator.js';
+import {
+	listVideoSidecars,
+	videoStem,
+	type VideoSidecar
+} from '#lib/server/library/sidecar/video-sidecars.js';
 
 const logger = createChildLogger({ logDomain: 'scans' as const });
 
@@ -1723,20 +1729,21 @@ export class RenamePreviewService {
 			getMediaBrowserNotifier().queueUpdate(item.currentFullPath, 'Deleted', 'rename');
 			getMediaBrowserNotifier().queueUpdate(item.newFullPath, 'Modified', 'rename');
 
-			// Carry stem-matched sibling subtitles along on in-place renames so
-			// external subs stay associated with the renamed video.
-			await this.renameSubtitleCompanions(item.currentFullPath, item.newFullPath, warnings, {
+			// Carry the video's own sidecars (subtitles, -thumb image) to the new
+			// stem and directory, same-folder or cross-folder. applyFolderRename
+			// only runs once per media item, after every file has moved, and
+			// cannot rename a sidecar to its video's new stem; a series folder
+			// rename would otherwise leave the season folder's sidecars behind,
+			// and the subtitle reconciliation then drops their rows.
+			await this.moveVideoSidecars(item.currentFullPath, item.newFullPath, warnings, {
 				mediaType: videoMediaType(item),
 				mediaId: item.mediaId
 			});
 
-			// Carry the generated .nfo along too, same-folder or cross-folder -
-			// its path is a deterministic stem match (no directory scan needed,
-			// unlike subtitles), so unlike renameSubtitleCompanions this isn't
-			// restricted to same-directory renames. Without this the old .nfo
-			// is orphaned under the stale name while nothing regenerates a new
-			// one to match - at best a missing sidecar, at worst a stale
-			// duplicate sitting next to the renamed video.
+			// Carry the generated .nfo along too. Without this the old .nfo is
+			// orphaned under the stale name while nothing regenerates a new one
+			// to match - at best a missing sidecar, at worst a stale duplicate
+			// sitting next to the renamed video.
 			await this.renameNfoCompanion(item.currentFullPath, item.newFullPath, warnings);
 
 			return {
@@ -1767,71 +1774,86 @@ export class RenamePreviewService {
 	}
 
 	/**
-	 * Rename sibling subtitle files whose stem matches the old video stem to
-	 * the new video stem, preserving language/flag suffix chains (.en.hi,
-	 * .forced, .sdh, ...). Only applies to same-directory renames - folder
-	 * changes carry all companions via applyFolderRename. Best-effort:
-	 * failures produce warnings, never fail the rename.
+	 * Move the video's own sidecars (see listVideoSidecars: subtitles with their
+	 * language/forced/hi suffix chain, and the -thumb image) to the new video
+	 * stem and directory, preserving each suffix. Works for in-place renames
+	 * and for renames that change the parent folder (season or series/movie
+	 * folder). Subtitle rows are re-pointed at the moved files. Best-effort:
+	 * failures produce warnings, never fail the rename - the video itself has
+	 * already moved by this point.
 	 */
-	private async renameSubtitleCompanions(
+	private async moveVideoSidecars(
 		oldPath: string,
 		newPath: string,
 		warnings: string[],
 		context: { mediaType: 'movie' | 'episode'; mediaId: string }
 	): Promise<void> {
-		const dir = dirname(oldPath);
-		if (dir !== dirname(newPath)) return;
-		const oldStem = basename(oldPath, extname(oldPath));
-		const newStem = basename(newPath, extname(newPath));
-		if (oldStem === newStem) return;
+		const newDir = dirname(newPath);
+		const newStem = videoStem(newPath);
+		if (dirname(oldPath) === newDir && videoStem(oldPath) === newStem) return;
 
-		// Subtitle files: video-stem + optional dot-separated language/flag
-		// chain + subtitle extension. e.g. "Movie.en.srt", "Show.en.hi.ass",
-		// "Ep.forced.srt", "Ep.sdh.cc.sub"
-		const suffixRe =
-			/^(\.[a-z]{2,3}(-[a-zA-Z]{2,4})?|\.(forced|cc|sdh|default))*(\.(srt|ass|ssa|sub|vtt))$/i;
-		const renamed: Array<{ from: string; to: string }> = [];
+		let sidecars: VideoSidecar[];
 		try {
-			const entries = await readdir(dir);
-			for (const entry of entries) {
-				const ext = extname(entry);
-				if (!/\.(srt|ass|ssa|sub|vtt)$/i.test(ext)) continue;
-				if (!entry.startsWith(oldStem)) continue;
-				const suffix = entry.slice(oldStem.length);
-				if (!suffixRe.test(suffix)) continue;
-				const from = join(dir, entry);
-				const to = join(dir, newStem + suffix);
-				if (await fileExists(to)) continue;
-				try {
-					await rename(from, to);
-					renamed.push({ from, to });
-					logger.info({ from, to }, '[RenamePreviewService] Renamed subtitle companion');
-				} catch (err) {
-					const message = err instanceof Error ? err.message : String(err);
-					warnings.push(`Subtitle "${entry}" could not be renamed: ${message}`);
-					logger.warn({ err, from, to }, '[RenamePreviewService] Subtitle companion rename failed');
-				}
-			}
+			sidecars = await listVideoSidecars(oldPath);
 		} catch (err) {
 			// Directory unreadable - non-fatal.
-			logger.warn({ err, dir }, '[RenamePreviewService] Could not scan for subtitle companions');
+			logger.warn(
+				{ err, dir: dirname(oldPath) },
+				'[RenamePreviewService] Could not scan for video sidecars'
+			);
+			return;
 		}
 
-		// Keep DB rows pointing at the renamed sidecars (best-effort).
-		if (renamed.length > 0) {
+		const movedSubtitles: Array<{ from: string; to: string }> = [];
+		for (const sidecar of sidecars) {
+			const from = sidecar.path;
+			const to = join(newDir, newStem + sidecar.suffix);
+			// Never overwrite: an existing file at the target (e.g. from an
+			// earlier partial rename) wins and the old one is left in place.
+			if (await fileExists(to)) continue;
+			try {
+				await this.moveSidecarFile(from, to);
+				if (isSubtitleExtension(extname(sidecar.name))) movedSubtitles.push({ from, to });
+				logger.info({ from, to }, '[RenamePreviewService] Moved video sidecar');
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err);
+				warnings.push(`Sidecar "${sidecar.name}" could not be renamed: ${message}`);
+				logger.warn({ err, from, to }, '[RenamePreviewService] Video sidecar move failed');
+			}
+		}
+
+		// Keep DB rows pointing at the moved subtitles (best-effort).
+		if (movedSubtitles.length > 0) {
 			try {
 				await syncSubtitleRowsForRenames({
 					mediaType: context.mediaType,
 					mediaId: context.mediaId,
-					mappings: renamed
+					mappings: movedSubtitles
 				});
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err);
 				warnings.push(`Subtitle database paths could not be updated after rename: ${message}`);
 				logger.warn(
 					{ err, mediaType: context.mediaType, mediaId: context.mediaId },
-					'[RenamePreviewService] Failed to sync subtitle rows after companion rename'
+					'[RenamePreviewService] Failed to sync subtitle rows after sidecar move'
 				);
+			}
+		}
+	}
+
+	/**
+	 * rename(), falling back to copy+delete only when the target is on another
+	 * filesystem. Any other rename error (permissions, missing source) is
+	 * reported rather than retried as a copy.
+	 */
+	private async moveSidecarFile(from: string, to: string): Promise<void> {
+		try {
+			await rename(from, to);
+		} catch (err) {
+			if ((err as NodeJS.ErrnoException)?.code !== 'EXDEV') throw err;
+			const moveResult = await moveFile(from, to);
+			if (!moveResult.success) {
+				throw new Error(moveResult.error || 'move failed', { cause: err });
 			}
 		}
 	}
@@ -1986,12 +2008,27 @@ export class RenamePreviewService {
 			// whole folder belongs to this title). When it is in the root folder,
 			// only carry files whose names start with the original media file's stem
 			// to avoid carrying unrelated files into this title's new subfolder.
+			// Subfolders of a dedicated folder (season folders, extras) belong to
+			// the title as well: whatever the per-file renames left in them -
+			// files that failed or were not selected, sidecars that do not match
+			// a video's stem - is carried under the same relative path, which is
+			// what their rows resolve against once the folder path is updated.
 			try {
 				const entries = await readdir(oldFolder, { withFileTypes: true });
 				const unmatchedCompanions: string[] = [];
 				const movedSubtitles: Array<{ from: string; to: string }> = [];
 
 				for (const entry of entries) {
+					if (entry.isDirectory()) {
+						if (isRootFolder) continue;
+						await this.carryDirectory(
+							join(oldFolder, entry.name),
+							join(newFolder, entry.name),
+							movedSubtitles,
+							warnings
+						);
+						continue;
+					}
 					if (!entry.isFile()) continue;
 
 					if (isRootFolder) {
@@ -2076,6 +2113,58 @@ export class RenamePreviewService {
 			);
 		}
 		return warnings;
+	}
+
+	/**
+	 * Carry a subfolder of a renamed title folder to the same relative place
+	 * under the new folder. A subfolder missing at the destination is renamed
+	 * in one step; one that already exists there (a season folder the renamed
+	 * videos were moved into) is merged file by file, never overwriting.
+	 * Best-effort: failures become warnings.
+	 */
+	private async carryDirectory(
+		srcDir: string,
+		destDir: string,
+		movedSubtitles: Array<{ from: string; to: string }>,
+		warnings: string[]
+	): Promise<void> {
+		if (!(await fileExists(destDir))) {
+			try {
+				await rename(srcDir, destDir);
+				return;
+			} catch {
+				// Cross-filesystem or raced into existence - merge below.
+			}
+		}
+
+		let entries: Dirent[];
+		try {
+			await ensureMediaDirectory(destDir);
+			entries = await readdir(srcDir, { withFileTypes: true });
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			warnings.push(`Folder "${srcDir}" could not be carried to "${destDir}": ${message}`);
+			return;
+		}
+
+		for (const entry of entries) {
+			const src = join(srcDir, entry.name);
+			const dest = join(destDir, entry.name);
+			if (entry.isDirectory()) {
+				await this.carryDirectory(src, dest, movedSubtitles, warnings);
+				continue;
+			}
+			if (!entry.isFile()) continue;
+			if (await fileExists(dest)) continue;
+			try {
+				await this.moveSidecarFile(src, dest);
+				if (isSubtitleExtension(extname(entry.name))) movedSubtitles.push({ from: src, to: dest });
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err);
+				warnings.push(`"${src}" could not be moved to the new folder: ${message}`);
+				logger.warn({ err, src, dest }, '[RenamePreviewService] Folder carry failed');
+			}
+		}
 	}
 
 	/**

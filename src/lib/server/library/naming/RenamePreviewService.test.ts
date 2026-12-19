@@ -18,7 +18,8 @@ import { namingSettingsService } from './NamingSettingsService';
 import { libraryOperationLock } from '../library-operation-lock';
 import { diskScanService } from '../disk-scan.js';
 import * as schema from '#lib/server/db/schema.js';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
+import { resolveStoredSubtitlePaths } from '#lib/server/subtitles/subtitle-paths.js';
 
 const testDb = createTestDb();
 
@@ -67,6 +68,7 @@ vi.mock('node:fs/promises', () => ({
 	readdir: vi.fn(),
 	rmdir: vi.fn(),
 	mkdir: vi.fn(),
+	chmod: vi.fn(),
 	realpath: vi.fn(async (path: string) => path)
 }));
 
@@ -2657,7 +2659,7 @@ describe('in-place subtitle companion renames', () => {
 		}
 	});
 
-	it('does not scan for subtitle companions when the parent folder changes', async () => {
+	it('moves stem-matched subtitles into the new folder when the parent folder changes', async () => {
 		const service = new RenamePreviewService();
 		const item = {
 			fileId: 'file-1',
@@ -2672,14 +2674,16 @@ describe('in-place subtitle companion renames', () => {
 			newFullPath: '/media/Specials/New.mkv',
 			status: 'will_change' as const
 		};
+		(mockFs.readdir as ReturnType<typeof vi.fn>).mockResolvedValue(['Old.en.srt', 'Other.en.srt']);
 		mockedFileExists.mockImplementation(async (p: string) => p === `${dir}/Old.mkv`);
 
 		// @ts-expect-error accessing private method for testing
 		const result = await service.executeFileRename(item, []);
 
 		expect(result.success).toBe(true);
-		expect(mockFs.readdir).not.toHaveBeenCalled();
-		expect(mockFs.rename).not.toHaveBeenCalled();
+		expect(mockFs.readdir).toHaveBeenCalledWith(dir);
+		expect(mockFs.rename).toHaveBeenCalledTimes(1);
+		expect(mockFs.rename).toHaveBeenCalledWith(`${dir}/Old.en.srt`, '/media/Specials/New.en.srt');
 	});
 });
 
@@ -2766,6 +2770,463 @@ describe('.nfo companion renames (no stale orphan left under the old name)', () 
 		expect(result.success).toBe(true);
 		expect(mockFs.rename).not.toHaveBeenCalledWith(`${dir}/Old.nfo`, `${dir}/New.nfo`);
 		expect(warnings).toHaveLength(0);
+	});
+});
+
+describe('video sidecars follow the video (subtitles, -thumb) and their rows follow too', () => {
+	/**
+	 * Minimal in-memory filesystem behind the mocked fs/promises, moveFile and
+	 * fileExists, so a whole executeRenames run can be checked end to end:
+	 * where every file ends up and what every subtitle row resolves to.
+	 */
+	type Kind = 'file' | 'dir';
+	let fsTree: Map<string, Kind>;
+
+	const enoent = (p: string) => Object.assign(new Error(`ENOENT: ${p}`), { code: 'ENOENT' });
+	const childrenOf = (dirPath: string) =>
+		[...fsTree.keys()].filter((p) => p !== dirPath && p.slice(0, p.lastIndexOf('/')) === dirPath);
+	const parentOf = (p: string) => p.slice(0, p.lastIndexOf('/')) || '/';
+
+	function addFile(p: string) {
+		let parent = parentOf(p);
+		while (parent !== '/' && !fsTree.has(parent)) {
+			fsTree.set(parent, 'dir');
+			parent = parentOf(parent);
+		}
+		fsTree.set(p, 'file');
+	}
+
+	function moveEntry(from: string, to: string) {
+		if (!fsTree.has(from)) throw enoent(from);
+		if (!fsTree.has(parentOf(to))) throw enoent(parentOf(to));
+		if (fsTree.get(to) === 'dir' && childrenOf(to).length > 0) {
+			throw Object.assign(new Error(`ENOTEMPTY: ${to}`), { code: 'ENOTEMPTY' });
+		}
+		for (const p of [...fsTree.keys()]) {
+			if (p === from || p.startsWith(`${from}/`)) {
+				const kind = fsTree.get(p)!;
+				fsTree.delete(p);
+				fsTree.set(to + p.slice(from.length), kind);
+			}
+		}
+	}
+
+	function installFakeFs(paths: string[]) {
+		fsTree = new Map([['/lib', 'dir']]);
+		for (const p of paths) addFile(p);
+
+		mockedFileExists.mockImplementation(async (p: string) => fsTree.has(p));
+		mockedMoveFile.mockImplementation(async (from: string, to: string) => {
+			let parent = parentOf(to);
+			while (!fsTree.has(parent)) {
+				fsTree.set(parent, 'dir');
+				parent = parentOf(parent);
+			}
+			moveEntry(from, to);
+			return { success: true, sourcePath: from, destPath: to, mode: 'move' as const };
+		});
+		(mockFs.rename as ReturnType<typeof vi.fn>).mockImplementation(
+			async (from: string, to: string) => moveEntry(from, to)
+		);
+		(mockFs.stat as ReturnType<typeof vi.fn>).mockImplementation(async (p: string) => {
+			const kind = fsTree.get(p);
+			if (!kind) throw enoent(p);
+			return { size: 100, isFile: () => kind === 'file', isDirectory: () => kind === 'dir' };
+		});
+		(mockFs.mkdir as ReturnType<typeof vi.fn>).mockImplementation(async (p: string) => {
+			let current = p;
+			while (current !== '/' && !fsTree.has(current)) {
+				fsTree.set(current, 'dir');
+				current = parentOf(current);
+			}
+		});
+		(mockFs.readdir as ReturnType<typeof vi.fn>).mockImplementation(
+			async (p: string, opts?: { withFileTypes?: boolean }) => {
+				if (fsTree.get(p) !== 'dir') throw enoent(p);
+				const children = childrenOf(p);
+				if (!opts?.withFileTypes) return children.map((c) => c.slice(p.length + 1));
+				return children.map((c) => ({
+					name: c.slice(p.length + 1),
+					isFile: () => fsTree.get(c) === 'file',
+					isDirectory: () => fsTree.get(c) === 'dir'
+				}));
+			}
+		);
+		(mockFs.rmdir as ReturnType<typeof vi.fn>).mockImplementation(async (p: string) => {
+			if (!fsTree.has(p)) throw enoent(p);
+			if (childrenOf(p).length > 0) {
+				throw Object.assign(new Error(`ENOTEMPTY: ${p}`), { code: 'ENOTEMPTY' });
+			}
+			fsTree.delete(p);
+		});
+	}
+
+	const filesUnder = (prefix: string) =>
+		[...fsTree.entries()]
+			.filter(([p, kind]) => kind === 'file' && p.startsWith(`${prefix}/`))
+			.map(([p]) => p)
+			.sort();
+
+	beforeEach(() => {
+		resetAllMocks();
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it('moves .it.srt, .en.ass, .en.hi.srt and -thumb.jpg with a folder-changing rename, leaving other videos alone', async () => {
+		installFakeFs([
+			'/lib/Show/Season 00/Old.mkv',
+			'/lib/Show/Season 00/Old.it.srt',
+			'/lib/Show/Season 00/Old.en.ass',
+			'/lib/Show/Season 00/Old.en.hi.srt',
+			'/lib/Show/Season 00/Old-thumb.jpg',
+			'/lib/Show/Season 00/Old 2.mkv',
+			'/lib/Show/Season 00/Old 2.it.srt',
+			'/lib/Show/Season 00/Old 2-thumb.jpg'
+		]);
+		const service = new RenamePreviewService();
+
+		// @ts-expect-error accessing private method for testing
+		const result = await service.executeFileRename(
+			{
+				fileId: 'file-1',
+				mediaType: 'episode' as const,
+				mediaId: 'series-1',
+				mediaTitle: 'Show',
+				currentParentPath: 'Show',
+				currentRelativePath: 'Season 00/Old.mkv',
+				currentFullPath: '/lib/Show/Season 00/Old.mkv',
+				newParentPath: 'Show',
+				newRelativePath: 'Specials/New.mkv',
+				newFullPath: '/lib/Show/Specials/New.mkv',
+				status: 'will_change' as const
+			},
+			[]
+		);
+
+		expect(result.success).toBe(true);
+		expect(filesUnder('/lib/Show/Specials')).toEqual([
+			'/lib/Show/Specials/New-thumb.jpg',
+			'/lib/Show/Specials/New.en.ass',
+			'/lib/Show/Specials/New.en.hi.srt',
+			'/lib/Show/Specials/New.it.srt',
+			'/lib/Show/Specials/New.mkv'
+		]);
+		expect(filesUnder('/lib/Show/Season 00')).toEqual([
+			'/lib/Show/Season 00/Old 2-thumb.jpg',
+			'/lib/Show/Season 00/Old 2.it.srt',
+			'/lib/Show/Season 00/Old 2.mkv'
+		]);
+	});
+
+	it('renames the -thumb image together with an in-place rename', async () => {
+		installFakeFs(['/lib/Movie/Old.mkv', '/lib/Movie/Old-thumb.jpg', '/lib/Movie/Old.it.srt']);
+		const service = new RenamePreviewService();
+
+		// @ts-expect-error accessing private method for testing
+		const result = await service.executeFileRename(
+			{
+				fileId: 'file-1',
+				mediaType: 'movie' as const,
+				mediaId: 'movie-1',
+				mediaTitle: 'Movie',
+				currentParentPath: 'Movie',
+				currentRelativePath: 'Old.mkv',
+				currentFullPath: '/lib/Movie/Old.mkv',
+				newParentPath: 'Movie',
+				newRelativePath: 'New.mkv',
+				newFullPath: '/lib/Movie/New.mkv',
+				status: 'will_change' as const
+			},
+			[]
+		);
+
+		expect(result.success).toBe(true);
+		expect(filesUnder('/lib/Movie')).toEqual([
+			'/lib/Movie/New-thumb.jpg',
+			'/lib/Movie/New.it.srt',
+			'/lib/Movie/New.mkv'
+		]);
+	});
+
+	it('falls back to copy+delete for a sidecar only when rename crosses filesystems', async () => {
+		installFakeFs(['/lib/Show/Season 01/Old.mkv', '/lib/Show/Season 01/Old.it.srt']);
+		const rename = mockFs.rename as ReturnType<typeof vi.fn>;
+		rename.mockImplementationOnce(async () => {
+			throw Object.assign(new Error('EXDEV: cross-device link'), { code: 'EXDEV' });
+		});
+		const service = new RenamePreviewService();
+		const warnings: string[] = [];
+
+		// moveFile carries the video, so the first rename() call is the sidecar's.
+		// @ts-expect-error accessing private method for testing
+		const result = await service.executeFileRename(
+			{
+				fileId: 'file-1',
+				mediaType: 'episode' as const,
+				mediaId: 'series-1',
+				mediaTitle: 'Show',
+				currentParentPath: 'Show',
+				currentRelativePath: 'Season 01/Old.mkv',
+				currentFullPath: '/lib/Show/Season 01/Old.mkv',
+				newParentPath: 'Show (2018)',
+				newRelativePath: 'Season 01/New.mkv',
+				newFullPath: '/lib/Show (2018)/Season 01/New.mkv',
+				status: 'will_change' as const
+			},
+			warnings
+		);
+
+		expect(result.success).toBe(true);
+		expect(warnings).toEqual([]);
+		expect(mockedMoveFile).toHaveBeenCalledWith(
+			'/lib/Show/Season 01/Old.it.srt',
+			'/lib/Show (2018)/Season 01/New.it.srt'
+		);
+		expect(fsTree.has('/lib/Show (2018)/Season 01/New.it.srt')).toBe(true);
+		expect(fsTree.has('/lib/Show/Season 01/Old.it.srt')).toBe(false);
+	});
+
+	it('series folder rename: every sidecar moves with its episode, every subtitle row is kept and resolves to its moved file', async () => {
+		const db = testDb.db;
+		const rootFolderId = randomUUID();
+		const seriesId = randomUUID();
+		const ep1 = randomUUID();
+		const ep2 = randomUUID();
+		const file1 = randomUUID();
+		const file2 = randomUUID();
+		const oldStem1 = 'Old Show - S01E01';
+		const oldStem2 = 'Old Show - S01E02';
+		const newStem = (n: number) => `New Show (2018) - S01E0${n}`;
+
+		await db.insert(schema.rootFolders).values({
+			id: rootFolderId,
+			path: '/lib',
+			mediaType: 'tv',
+			name: 'sidecar-e2e-root'
+		});
+		await db.insert(schema.series).values({
+			id: seriesId,
+			rootFolderId,
+			path: 'Old Show',
+			title: 'Old Show',
+			tmdbId: 900_000 + Math.floor(Math.random() * 99_999),
+			seasonFolder: true
+		});
+		await db.insert(schema.episodes).values([
+			{ id: ep1, seriesId, seasonNumber: 1, episodeNumber: 1, hasFile: true },
+			{ id: ep2, seriesId, seasonNumber: 1, episodeNumber: 2, hasFile: true }
+		]);
+		await db.insert(schema.episodeFiles).values([
+			{
+				id: file1,
+				seriesId,
+				seasonNumber: 1,
+				episodeIds: [ep1],
+				relativePath: `Season 01/${oldStem1}.mkv`
+			},
+			{
+				id: file2,
+				seriesId,
+				seasonNumber: 1,
+				episodeIds: [ep2],
+				relativePath: `Season 01/${oldStem2}.mkv`
+			}
+		]);
+		const subtitleRows = [
+			{ episodeId: ep1, relativePath: `${oldStem1}.it.srt`, language: 'it', format: 'srt' },
+			{ episodeId: ep1, relativePath: `${oldStem1}.en.ass`, language: 'en', format: 'ass' },
+			{
+				episodeId: ep1,
+				relativePath: `${oldStem1}.en.hi.srt`,
+				language: 'en',
+				format: 'srt',
+				isHearingImpaired: true
+			},
+			{ episodeId: ep2, relativePath: `${oldStem2}.it.srt`, language: 'it', format: 'srt' },
+			{
+				episodeId: ep2,
+				relativePath: `${oldStem2}.it.forced.srt`,
+				language: 'it',
+				format: 'srt',
+				isForced: true
+			}
+		].map((row) => ({ id: randomUUID(), ...row }));
+		await db.insert(schema.subtitles).values(subtitleRows);
+
+		installFakeFs([
+			'/lib/Old Show/tvshow.nfo',
+			'/lib/Old Show/poster.jpg',
+			`/lib/Old Show/Season 01/${oldStem1}.mkv`,
+			`/lib/Old Show/Season 01/${oldStem1}.nfo`,
+			`/lib/Old Show/Season 01/${oldStem1}.it.srt`,
+			`/lib/Old Show/Season 01/${oldStem1}.en.ass`,
+			`/lib/Old Show/Season 01/${oldStem1}.en.hi.srt`,
+			`/lib/Old Show/Season 01/${oldStem1}-thumb.jpg`,
+			`/lib/Old Show/Season 01/${oldStem2}.mkv`,
+			`/lib/Old Show/Season 01/${oldStem2}.it.srt`,
+			`/lib/Old Show/Season 01/${oldStem2}.it.forced.srt`,
+			`/lib/Old Show/Season 01/${oldStem2}-thumb.jpg`,
+			// Not stem-matched to any video: still belongs to the title folder.
+			'/lib/Old Show/Season 01/season-notes.txt',
+			'/lib/Old Show/Extras/Behind the scenes.mkv'
+		]);
+
+		const folderSpy = vi
+			.spyOn(NamingService.prototype, 'generateSeriesFolderName')
+			.mockReturnValue('New Show (2018)');
+		const fileSpy = vi
+			.spyOn(NamingService.prototype, 'generateEpisodeFileName')
+			.mockImplementation((info: MediaNamingInfo) => `${newStem(info.episodeNumbers![0])}.mkv`);
+
+		try {
+			const service = new RenamePreviewService();
+			const result = await service.executeRenames([file1, file2]);
+
+			expect(result.succeeded).toBe(2);
+			expect(result.failed).toBe(0);
+			expect(result.warnings ?? []).toEqual([]);
+
+			// Disk: everything followed, the old series folder is gone.
+			expect(filesUnder('/lib/Old Show')).toEqual([]);
+			expect(fsTree.has('/lib/Old Show')).toBe(false);
+			expect(filesUnder('/lib/New Show (2018)')).toEqual(
+				[
+					'/lib/New Show (2018)/tvshow.nfo',
+					'/lib/New Show (2018)/poster.jpg',
+					`/lib/New Show (2018)/Season 01/${newStem(1)}.mkv`,
+					`/lib/New Show (2018)/Season 01/${newStem(1)}.nfo`,
+					`/lib/New Show (2018)/Season 01/${newStem(1)}.it.srt`,
+					`/lib/New Show (2018)/Season 01/${newStem(1)}.en.ass`,
+					`/lib/New Show (2018)/Season 01/${newStem(1)}.en.hi.srt`,
+					`/lib/New Show (2018)/Season 01/${newStem(1)}-thumb.jpg`,
+					`/lib/New Show (2018)/Season 01/${newStem(2)}.mkv`,
+					`/lib/New Show (2018)/Season 01/${newStem(2)}.it.srt`,
+					`/lib/New Show (2018)/Season 01/${newStem(2)}.it.forced.srt`,
+					`/lib/New Show (2018)/Season 01/${newStem(2)}-thumb.jpg`,
+					'/lib/New Show (2018)/Season 01/season-notes.txt',
+					'/lib/New Show (2018)/Extras/Behind the scenes.mkv'
+				].sort()
+			);
+
+			// DB: no row lost, each one renamed and resolving to a file that exists.
+			const show = db.select().from(schema.series).where(eq(schema.series.id, seriesId)).get();
+			expect(show?.path).toBe('New Show (2018)');
+			const rows = db
+				.select()
+				.from(schema.subtitles)
+				.where(inArray(schema.subtitles.episodeId, [ep1, ep2]))
+				.all();
+			expect(rows).toHaveLength(subtitleRows.length);
+			expect(rows.map((row) => row.relativePath).sort()).toEqual(
+				[
+					`${newStem(1)}.it.srt`,
+					`${newStem(1)}.en.ass`,
+					`${newStem(1)}.en.hi.srt`,
+					`${newStem(2)}.it.srt`,
+					`${newStem(2)}.it.forced.srt`
+				].sort()
+			);
+			const resolved = await resolveStoredSubtitlePaths(rows);
+			for (const row of rows) {
+				const abs = resolved.get(row.id);
+				expect(abs, row.relativePath).toBe(`/lib/New Show (2018)/Season 01/${row.relativePath}`);
+				expect(fsTree.get(abs!), abs!).toBe('file');
+			}
+		} finally {
+			folderSpy.mockRestore();
+			fileSpy.mockRestore();
+			await db.delete(schema.subtitles).where(inArray(schema.subtitles.episodeId, [ep1, ep2]));
+			await db
+				.delete(schema.renameHistory)
+				.where(inArray(schema.renameHistory.fileId, [file1, file2]));
+			await db.delete(schema.episodeFiles).where(eq(schema.episodeFiles.seriesId, seriesId));
+			await db.delete(schema.episodes).where(eq(schema.episodes.seriesId, seriesId));
+			await db.delete(schema.series).where(eq(schema.series.id, seriesId));
+			await db.delete(schema.rootFolders).where(eq(schema.rootFolders.id, rootFolderId));
+		}
+	});
+
+	it('in-place rename of an episode keeps its subtitle rows resolving to the renamed sidecars', async () => {
+		const db = testDb.db;
+		const rootFolderId = randomUUID();
+		const seriesId = randomUUID();
+		const ep1 = randomUUID();
+		const file1 = randomUUID();
+
+		await db.insert(schema.rootFolders).values({
+			id: rootFolderId,
+			path: '/lib',
+			mediaType: 'tv',
+			name: 'sidecar-inplace-root'
+		});
+		await db.insert(schema.series).values({
+			id: seriesId,
+			rootFolderId,
+			path: 'Show (2018)',
+			title: 'Show',
+			tmdbId: 800_000 + Math.floor(Math.random() * 99_999),
+			seasonFolder: true
+		});
+		await db.insert(schema.episodes).values({
+			id: ep1,
+			seriesId,
+			seasonNumber: 1,
+			episodeNumber: 1,
+			hasFile: true
+		});
+		await db.insert(schema.episodeFiles).values({
+			id: file1,
+			seriesId,
+			seasonNumber: 1,
+			episodeIds: [ep1],
+			relativePath: 'Season 01/Show.S01E01.mkv'
+		});
+		const rowId = randomUUID();
+		await db.insert(schema.subtitles).values({
+			id: rowId,
+			episodeId: ep1,
+			relativePath: 'Show.S01E01.en.hi.srt',
+			language: 'en',
+			format: 'srt',
+			isHearingImpaired: true
+		});
+		installFakeFs([
+			'/lib/Show (2018)/Season 01/Show.S01E01.mkv',
+			'/lib/Show (2018)/Season 01/Show.S01E01.en.hi.srt',
+			'/lib/Show (2018)/Season 01/Show.S01E01-thumb.jpg'
+		]);
+
+		const folderSpy = vi
+			.spyOn(NamingService.prototype, 'generateSeriesFolderName')
+			.mockReturnValue('Show (2018)');
+		const fileSpy = vi
+			.spyOn(NamingService.prototype, 'generateEpisodeFileName')
+			.mockReturnValue('Show (2018) - S01E01 - Pilot.mkv');
+
+		try {
+			const result = await new RenamePreviewService().executeRenames([file1]);
+
+			expect(result.succeeded).toBe(1);
+			expect(filesUnder('/lib/Show (2018)')).toEqual([
+				'/lib/Show (2018)/Season 01/Show (2018) - S01E01 - Pilot-thumb.jpg',
+				'/lib/Show (2018)/Season 01/Show (2018) - S01E01 - Pilot.en.hi.srt',
+				'/lib/Show (2018)/Season 01/Show (2018) - S01E01 - Pilot.mkv'
+			]);
+			const row = db.select().from(schema.subtitles).where(eq(schema.subtitles.id, rowId)).get();
+			expect(row?.relativePath).toBe('Show (2018) - S01E01 - Pilot.en.hi.srt');
+		} finally {
+			folderSpy.mockRestore();
+			fileSpy.mockRestore();
+			await db.delete(schema.subtitles).where(eq(schema.subtitles.id, rowId));
+			await db.delete(schema.renameHistory).where(eq(schema.renameHistory.fileId, file1));
+			await db.delete(schema.episodeFiles).where(eq(schema.episodeFiles.id, file1));
+			await db.delete(schema.episodes).where(eq(schema.episodes.id, ep1));
+			await db.delete(schema.series).where(eq(schema.series.id, seriesId));
+			await db.delete(schema.rootFolders).where(eq(schema.rootFolders.id, rootFolderId));
+		}
 	});
 });
 
