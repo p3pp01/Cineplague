@@ -177,7 +177,8 @@
 							e.preventDefault();
 							movieExpanded = true;
 						}}
-						aria-label="Show full stats"><ChevronDown class="h-3.5 w-3.5 sm:h-3 sm:w-3" /></button
+						aria-label={m.dashboard_stats_showFull()}
+						><ChevronDown class="h-3.5 w-3.5 sm:h-3 sm:w-3" /></button
 					>
 				{:else if movieExpanded}
 					<button
@@ -186,7 +187,8 @@
 							e.preventDefault();
 							movieExpanded = false;
 						}}
-						aria-label="Collapse stats"><ChevronUp class="h-3.5 w-3.5 sm:h-3 sm:w-3" /></button
+						aria-label={m.dashboard_stats_collapse()}
+						><ChevronUp class="h-3.5 w-3.5 sm:h-3 sm:w-3" /></button
 					>
 				{/if}
 			</div>
@@ -229,7 +231,8 @@
 							e.preventDefault();
 							episodeExpanded = true;
 						}}
-						aria-label="Show full stats"><ChevronDown class="h-3.5 w-3.5 sm:h-3 sm:w-3" /></button
+						aria-label={m.dashboard_stats_showFull()}
+						><ChevronDown class="h-3.5 w-3.5 sm:h-3 sm:w-3" /></button
 					>
 				{:else if episodeExpanded}
 					<button
@@ -238,7 +241,8 @@
 							e.preventDefault();
 							episodeExpanded = false;
 						}}
-						aria-label="Collapse stats"><ChevronUp class="h-3.5 w-3.5 sm:h-3 sm:w-3" /></button
+						aria-label={m.dashboard_stats_collapse()}
+						><ChevronUp class="h-3.5 w-3.5 sm:h-3 sm:w-3" /></button
 					>
 				{/if}
 			</div>
@@ -403,7 +407,7 @@
 				<span class="text-xl font-bold whitespace-nowrap"
 					>{formatBytes(stats.storage.totalBytes)}</span
 				>
-				<span class="text-sm text-base-content/60">Storage</span>
+				<span class="text-sm text-base-content/60">{m.dashboard_stats_storage()}</span>
 			</div>
 			<div class="relative flex min-w-0 items-start">
 				<span
@@ -450,7 +454,7 @@
 							e.preventDefault();
 							storageExpanded = true;
 						}}
-						aria-label="Show full storage breakdown"
+						aria-label={m.dashboard_stats_showStorageBreakdown()}
 						><ChevronDown class="h-3.5 w-3.5 sm:h-3 sm:w-3" /></button
 					>
 				{:else if storageExpanded}
@@ -460,7 +464,7 @@
 							e.preventDefault();
 							storageExpanded = false;
 						}}
-						aria-label="Collapse storage breakdown"
+						aria-label={m.dashboard_stats_collapseStorageBreakdown()}
 						><ChevronUp class="h-3.5 w-3.5 sm:h-3 sm:w-3" /></button
 					>
 				{/if}

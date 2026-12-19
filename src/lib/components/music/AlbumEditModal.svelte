@@ -103,11 +103,11 @@
 			<span class="mb-1 text-sm font-medium">{m.music_typeLabel()}</span>
 			<select class="select-bordered select w-full" bind:value={primaryType} disabled={saving}>
 				<option value="">-</option>
-				<option value="Album">Album</option>
+				<option value="Album">{m.music_albumLabel()}</option>
 				<option value="EP">EP</option>
-				<option value="Single">Single</option>
-				<option value="Broadcast">Broadcast</option>
-				<option value="Other">Other</option>
+				<option value="Single">{m.smartlists_music_releaseTypeSingle()}</option>
+				<option value="Broadcast">{m.music_releaseType_broadcast()}</option>
+				<option value="Other">{m.music_groupOther()}</option>
 			</select>
 		</label>
 
