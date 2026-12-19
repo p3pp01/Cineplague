@@ -7,6 +7,11 @@ import { join, dirname } from 'node:path';
 import { libraryMediaEvents } from '#lib/server/library/LibraryMediaEvents.js';
 import { deletePhysicalFile } from '#lib/server/downloadClients/import/FileTransfer.js';
 import { getFileManagementSettings } from '#lib/server/settings/file-management.js';
+import {
+	deleteSubtitleRows,
+	findSidecarSubtitleRowIds,
+	removeVideoSidecars
+} from '#lib/server/library/sidecar/delete-video-sidecars.js';
 import { createChildLogger } from '#lib/logging/index.js';
 
 const logger = createChildLogger({ module: 'LibraryMovieFilesApi', logDomain: 'scans' });
@@ -46,11 +51,16 @@ export const DELETE: RequestHandler = async ({ params }) => {
 			);
 		}
 
+		// Subtitle rows that point at this video's own sidecars.
+		let sidecarSubtitleIds: string[] = [];
+
 		// Delete (or recycle) file from disk
 		if (file.rootFolderPath && file.moviePath && file.relativePath) {
 			const fullPath = join(file.rootFolderPath, file.moviePath, file.relativePath);
+			sidecarSubtitleIds = await findSidecarSubtitleRowIds(fullPath, { movieId });
+			let recycleEnabled = false;
 			try {
-				const { recycleEnabled } = await getFileManagementSettings();
+				({ recycleEnabled } = await getFileManagementSettings());
 				await deletePhysicalFile(fullPath, recycleEnabled, file.rootFolderPath);
 				logger.debug(
 					{ fullPath, recycleEnabled },
@@ -59,6 +69,12 @@ export const DELETE: RequestHandler = async ({ params }) => {
 			} catch {
 				logger.warn({ fullPath }, '[API] Could not delete movie file from disk');
 			}
+
+			// Remove (or recycle) the video's own sidecars: subtitles, -thumb, .nfo.
+			await removeVideoSidecars(fullPath, {
+				recycleEnabled,
+				rootFolderPath: file.rootFolderPath
+			});
 
 			// Try to remove empty parent directories up to movie folder
 			const movieFolder = join(file.rootFolderPath, file.moviePath);
@@ -75,6 +91,7 @@ export const DELETE: RequestHandler = async ({ params }) => {
 
 		// Delete file record from database
 		await db.delete(movieFiles).where(eq(movieFiles.id, fileId));
+		await deleteSubtitleRows(sidecarSubtitleIds);
 
 		// Check if movie has any remaining files and update hasFile flag
 		const remainingFiles = await db

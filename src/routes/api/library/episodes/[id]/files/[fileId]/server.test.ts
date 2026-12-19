@@ -9,6 +9,7 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -32,6 +33,11 @@ vi.mock('#lib/server/db/index.js', () => ({
 
 vi.mock('#lib/server/library/LibraryMediaEvents.js', () => ({
 	libraryMediaEvents: { emitLibraryDataChanged: vi.fn() }
+}));
+
+const fileManagement = vi.hoisted(() => ({ recycleEnabled: false }));
+vi.mock('#lib/server/settings/file-management.js', () => ({
+	getFileManagementSettings: vi.fn(async () => ({ ...fileManagement }))
 }));
 
 const { DELETE } = await import('./+server');
@@ -140,6 +146,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+	fileManagement.recycleEnabled = false;
 	const db = testDb.db;
 	await db.delete(subtitles);
 	await db.delete(episodeFiles);
@@ -174,5 +181,35 @@ describe('DELETE /api/library/episodes/[id]/files/[fileId]', () => {
 
 		expect(await readdir(join(root, 'Show (2018)'))).toEqual([]);
 		expect(await testDb.db.select().from(subtitles)).toEqual([]);
+	});
+	it('moves the video and its sidecars to the recycle bin when it is enabled', async () => {
+		fileManagement.recycleEnabled = true;
+
+		const response = await DELETE({ params: { id: EP1, fileId: FILE1 } } as never);
+		expect(response.status).toBe(200);
+
+		const trash = join(root, '.trash', 'Show (2018)', 'Season 01');
+		expect((await readdir(trash)).sort()).toEqual(
+			[
+				`${STEM1}.mkv`,
+				`${STEM1}.nfo`,
+				`${STEM1}.it.srt`,
+				`${STEM1}.en.ass`,
+				`${STEM1}.en.hi.srt`,
+				`${STEM1}-thumb.jpg`
+			].sort()
+		);
+		expect(existsSync(join(root, 'Show (2018)', 'Season 01', `${STEM1}.mkv`))).toBe(false);
+		expect((await readdir(join(root, 'Show (2018)', 'Season 01'))).sort()).toEqual(
+			[`${STEM2}-thumb.jpg`, `${STEM2}.it.srt`, `${STEM2}.mkv`].sort()
+		);
+		const rows = await testDb.db.select({ id: subtitles.id }).from(subtitles);
+		expect(rows.map((row) => row.id)).toEqual(['sub-2-it']);
+	});
+
+	it('deletes the files outright when the recycle bin is disabled', async () => {
+		await DELETE({ params: { id: EP1, fileId: FILE1 } } as never);
+
+		expect(existsSync(join(root, '.trash'))).toBe(false);
 	});
 });
