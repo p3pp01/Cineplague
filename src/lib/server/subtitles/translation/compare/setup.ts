@@ -290,6 +290,22 @@ export function targetLanguages(): string[] {
 	return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([lang]) => lang);
 }
 
+const MODEL_PREFIXES: Array<[TranslationBackendKind, string]> = [
+	['anthropic', 'claude-'],
+	['openai', 'gpt-'],
+	['google', 'gemini-']
+];
+
+/** Priced models by service. */
+export function knownModels(): Partial<Record<TranslationBackendKind, string[]>> {
+	const out: Partial<Record<TranslationBackendKind, string[]>> = {};
+	for (const model of Object.keys(MODEL_PRICES)) {
+		const kind = MODEL_PREFIXES.find(([, prefix]) => model.startsWith(prefix))?.[0];
+		if (kind) (out[kind] ??= []).push(model);
+	}
+	return out;
+}
+
 export async function comparisonSetup(targetLanguage?: string): Promise<ComparisonSetup> {
 	const languages = targetLanguages();
 	const target = baseLanguage(targetLanguage) || languages[0] || 'en';
@@ -303,6 +319,7 @@ export async function comparisonSetup(targetLanguage?: string): Promise<Comparis
 		targetLanguage: target,
 		targetLanguages: languages.includes(target) ? languages : [target, ...languages],
 		suggestedTitles: suggestTitles(candidates),
+		knownModels: knownModels(),
 		suggestedJudges: suggestJudges(
 			views,
 			contestants.map((b) => b.kind)

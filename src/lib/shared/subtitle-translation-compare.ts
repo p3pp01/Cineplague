@@ -232,6 +232,8 @@ export interface ComparisonSetup {
 	targetLanguages: string[];
 	suggestedTitles: ComparisonTitleCandidate[];
 	suggestedJudges: ComparisonModelInput[];
+	/** Models in the price list, by service, for the model field's suggestions. */
+	knownModels: Partial<Record<TranslationBackendKind, string[]>>;
 }
 
 /** Human label of a contestant or judge: "Name · model (effort)". */

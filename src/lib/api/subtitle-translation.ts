@@ -9,6 +9,14 @@ import type {
 	TranslationQueueResponse,
 	TranslationScope
 } from '#lib/types/subtitle-translation.js';
+import type {
+	ComparisonEstimate,
+	ComparisonInput,
+	ComparisonListItem,
+	ComparisonSetup,
+	ComparisonTitleCandidate,
+	ComparisonView
+} from '#lib/shared/subtitle-translation-compare.js';
 import { apiDelete, apiGet, apiPost, apiPut } from './client.js';
 
 const BASE = '/api/subtitles/translation';
@@ -69,4 +77,54 @@ export function cancelSubtitleTranslationJob(id: string) {
 
 export function retrySubtitleTranslationJob(id: string) {
 	return apiPost<{ result: string }>(`${BASE}/jobs/${encodeURIComponent(id)}/retry`);
+}
+
+// --- Compare models ------------------------------------------------------
+
+const COMPARE = `${BASE}/compare`;
+
+export function getComparisonSetup(target?: string) {
+	return apiGet<{ setup: ComparisonSetup }>(`${COMPARE}/setup`, target ? { target } : undefined);
+}
+
+export function searchComparisonTitles(target: string, query: string) {
+	return apiGet<{ candidates: ComparisonTitleCandidate[] }>(`${COMPARE}/candidates`, {
+		target,
+		...(query.trim() ? { q: query.trim() } : {})
+	});
+}
+
+export function estimateComparison(input: ComparisonInput) {
+	return apiPost<{ estimate: ComparisonEstimate }>(`${COMPARE}/estimate`, input);
+}
+
+export function startComparison(input: ComparisonInput) {
+	return apiPost<{ comparison: ComparisonView }>(COMPARE, input);
+}
+
+export function listComparisons(limit = 50) {
+	return apiGet<{ comparisons: ComparisonListItem[] }>(COMPARE, { limit: String(limit) });
+}
+
+export function getComparison(id: string) {
+	return apiGet<{ comparison: ComparisonView }>(`${COMPARE}/${encodeURIComponent(id)}`);
+}
+
+export function deleteComparison(id: string) {
+	return apiDelete(`${COMPARE}/${encodeURIComponent(id)}`);
+}
+
+export function cancelComparison(id: string) {
+	return apiPost<{ result: string }>(`${COMPARE}/${encodeURIComponent(id)}/cancel`);
+}
+
+export function useComparisonModelAsDefault(id: string, contestant: string) {
+	return apiPost<{ backend: TranslationBackendView }>(
+		`${COMPARE}/${encodeURIComponent(id)}/use-default`,
+		{ contestant }
+	);
+}
+
+export function comparisonOutputUrl(id: string, outputId: string): string {
+	return `${COMPARE}/${encodeURIComponent(id)}/outputs/${encodeURIComponent(outputId)}`;
 }

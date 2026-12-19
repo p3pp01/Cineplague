@@ -9,6 +9,7 @@
 		Pencil,
 		Plus,
 		Plug,
+		Scale,
 		Trash2
 	} from '@lucide/svelte';
 	import type { PageData } from './$types';
@@ -223,6 +224,13 @@
 		>
 			<ListChecks class="h-4 w-4" />
 			{m.settings_subtitleTranslation_jobsLink()}
+		</a>
+		<a
+			class="btn w-full gap-2 btn-ghost btn-sm sm:w-auto"
+			href={resolvePath('/settings/integrations/subtitle-translation/compare')}
+		>
+			<Scale class="h-4 w-4" />
+			{m.settings_subtitleTranslation_compare_link()}
 		</a>
 	{/snippet}
 
