@@ -7507,5 +7507,9 @@
 	"settings_subtitleTranslation_compare_errorMajor": "schwer",
 	"settings_subtitleTranslation_compare_errorMinor": "leicht",
 	"settings_subtitleTranslation_compare_notFound": "Test nicht gefunden.",
-	"settings_subtitleTranslation_compare_seconds": "{seconds} s"
+	"settings_subtitleTranslation_compare_seconds": "{seconds} s",
+	"library_subtitleTranslation_sourceEmbedded": "im Video",
+	"library_subtitleTranslation_sourceDefaultTrack": "Standardspur",
+	"library_subtitleTranslation_sourceSynced": "synchronisiert",
+	"library_subtitleTranslation_sourceNotChecked": "Timing nicht geprüft"
 }

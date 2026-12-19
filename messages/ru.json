@@ -7507,5 +7507,9 @@
 	"settings_subtitleTranslation_compare_errorMajor": "серьёзная",
 	"settings_subtitleTranslation_compare_errorMinor": "мелкая",
 	"settings_subtitleTranslation_compare_notFound": "Тест не найден.",
-	"settings_subtitleTranslation_compare_seconds": "{seconds} с"
+	"settings_subtitleTranslation_compare_seconds": "{seconds} с",
+	"library_subtitleTranslation_sourceEmbedded": "внутри видео",
+	"library_subtitleTranslation_sourceDefaultTrack": "дорожка по умолчанию",
+	"library_subtitleTranslation_sourceSynced": "синхронизировано",
+	"library_subtitleTranslation_sourceNotChecked": "тайминг не проверен"
 }
