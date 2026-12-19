@@ -13,6 +13,7 @@
  *   DB transaction; on failure the previous file state is restored.
  */
 
+import { siblingTempPath } from '../temp-path.js';
 import { db } from '#lib/server/db/index.js';
 import {
 	subtitles,
@@ -439,7 +440,7 @@ export class SubtitleDownloadService {
 		if (!path || !existsSync(path)) throw new Error('Subtitle file not found');
 		const finalPath = await resolveDestructivePathWithinBase(dirname(path), basename(path));
 		if (!finalPath) throw new Error('Refusing to replace a retargeted subtitle symlink');
-		const tempPath = join(dirname(finalPath), `.${basename(finalPath)}.${randomUUID()}.tmp`);
+		const tempPath = siblingTempPath(finalPath);
 		try {
 			await writeFile(tempPath, content);
 			await rename(tempPath, finalPath);
@@ -750,7 +751,7 @@ export class SubtitleDownloadService {
 		if (!finalPath) {
 			throw new Error('Refusing destructive subtitle operation on a symlink or outside path');
 		}
-		const tempPath = join(dirname(finalPath), `.${subtitleFileName}.${randomUUID()}.tmp`);
+		const tempPath = siblingTempPath(finalPath);
 
 		// Check for existing subtitle to upgrade/replace.
 		const existingSubtitle = await this.findExistingSubtitle(

@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fsPromises from 'node:fs/promises';
+import { basename } from 'node:path';
 import { createTestDb, destroyTestDb, type TestDatabase } from '../../../../test/db-helper';
 import {
 	movieFiles,
@@ -531,6 +532,25 @@ describe('SubtitleDownloadService', () => {
 
 		const result = await service.downloadForMovie(movieId, buildSearchResult());
 		expect(result.path.endsWith('.srt')).toBe(true);
+	});
+
+	it('saves next to a video whose name leaves no room for a long temporary name', async () => {
+		const movieId = await seedMovie();
+		// 207 bytes, as a real anime release: the sidecar fits 255, name + UUID would not.
+		const base =
+			"Show (2026) - S01E02 - 002 - Savior Tan The Seven Mysteries of the Academy and the Council's Night Patrol Komaro Is Here! [WEB-DL-1080p][8bit][x265][AAC 2.0]-ToonsHub".padEnd(
+				207,
+				'x'
+			);
+		await testDb.db.update(movieFiles).set({ relativePath: `${base}.mkv` });
+		const service = SubtitleDownloadService.getInstance();
+
+		const result = await service.downloadForMovie(movieId, buildSearchResult());
+
+		expect(Buffer.byteLength(basename(result.path))).toBeLessThanOrEqual(255);
+		expect(basename(result.path).startsWith(base)).toBe(true);
+		const entries = await fsPromises.readdir(`${ROOT_PATH}/Test Movie (2024)`);
+		expect(entries.filter((name) => name.endsWith('.tmp'))).toHaveLength(0);
 	});
 
 	it('cleans up the temp file and leaves no partial sidecar when the atomic rename fails', async () => {

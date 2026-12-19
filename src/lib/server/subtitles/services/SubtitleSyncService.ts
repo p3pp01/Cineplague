@@ -8,8 +8,8 @@
  * This replaces the previous implementation that shelled out to the alass-cli binary.
  */
 
+import { siblingTempPath } from '../temp-path.js';
 import { existsSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
 import { rename, unlink } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { db } from '#lib/server/db/index.js';
@@ -374,7 +374,7 @@ export class SubtitleSyncService {
 						)) ?? undefined)
 					: undefined;
 
-			const outputPath = `${safeSubtitlePath}.${randomUUID()}.sync.tmp`;
+			const outputPath = siblingTempPath(safeSubtitlePath, 'sync.tmp');
 
 			logger.debug(
 				{
