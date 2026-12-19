@@ -10,8 +10,8 @@
 	let isOpen = $state(false);
 
 	const currentThemeLabel = $derived.by(() => {
-		const current = theme.current ?? 'system';
-		return current.charAt(0).toUpperCase() + current.slice(1);
+		const current = (theme.current ?? 'system').replace('-', ' ');
+		return current.replace(/\b\w/g, (c) => c.toUpperCase());
 	});
 
 	// The account preference rides the same per-user preferences table as
@@ -78,7 +78,7 @@
 					class:active={theme.current === t}
 					onclick={() => handleThemeChange(t)}
 				>
-					<span>{t}</span>
+					<span>{t.replace('-', ' ')}</span>
 					{#if theme.current === t}
 						<Check class="h-4 w-4 text-success" />
 					{/if}

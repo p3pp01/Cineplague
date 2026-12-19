@@ -4,7 +4,7 @@ import type { Theme } from './themes';
 const THEME_KEY = 'theme';
 
 class ThemeStore {
-	current = $state<Theme>('dark');
+	current = $state<Theme>('cineplague-dark');
 
 	constructor() {
 		if (browser) {
@@ -18,11 +18,11 @@ class ThemeStore {
 				this.current = stored;
 				this.apply(stored);
 			} else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-				this.current = 'dark';
-				this.apply('dark');
+				this.current = 'cineplague-dark';
+				this.apply('cineplague-dark');
 			} else {
-				this.current = 'light';
-				this.apply('light');
+				this.current = 'cineplague-light';
+				this.apply('cineplague-light');
 			}
 		}
 	}

@@ -1,4 +1,6 @@
 export const themes = [
+	'cineplague-light',
+	'cineplague-dark',
 	'light',
 	'dark',
 	'cupcake',
