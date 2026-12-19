@@ -6,6 +6,9 @@ import type {
 	TranslationEstimateResponse,
 	TranslationJobStatus,
 	TranslationJobView,
+	TranslationMemoryEdit,
+	TranslationMemoryEntry,
+	TranslationMemoryResponse,
 	TranslationQueueResponse,
 	TranslationScope
 } from '#lib/types/subtitle-translation.js';
@@ -17,7 +20,7 @@ import type {
 	ComparisonTitleCandidate,
 	ComparisonView
 } from '#lib/shared/subtitle-translation-compare.js';
-import { apiDelete, apiGet, apiPost, apiPut } from './client.js';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from './client.js';
 
 const BASE = '/api/subtitles/translation';
 
@@ -127,4 +130,50 @@ export function useComparisonModelAsDefault(id: string, contestant: string) {
 
 export function comparisonOutputUrl(id: string, outputId: string): string {
 	return `${COMPARE}/${encodeURIComponent(id)}/outputs/${encodeURIComponent(outputId)}`;
+}
+
+function memoryUrl(scopeType: 'series' | 'movie', scopeId: string): string {
+	return `${BASE}/memory/${scopeType}/${encodeURIComponent(scopeId)}`;
+}
+
+export function getTranslationMemory(
+	scopeType: 'series' | 'movie',
+	scopeId: string,
+	language?: string
+) {
+	return apiGet<TranslationMemoryResponse>(
+		memoryUrl(scopeType, scopeId),
+		language ? { language } : undefined
+	);
+}
+
+export function saveTranslationMemoryEntry(
+	scopeType: 'series' | 'movie',
+	scopeId: string,
+	language: string,
+	entry: TranslationMemoryEdit,
+	id?: string
+) {
+	return apiPost<{ entry: TranslationMemoryEntry }>(memoryUrl(scopeType, scopeId), {
+		language,
+		entry,
+		...(id ? { id } : {})
+	});
+}
+
+export function lockTranslationMemoryEntry(
+	scopeType: 'series' | 'movie',
+	scopeId: string,
+	id: string,
+	locked: boolean
+) {
+	return apiPatch(memoryUrl(scopeType, scopeId), { id, locked });
+}
+
+export function deleteTranslationMemoryEntry(
+	scopeType: 'series' | 'movie',
+	scopeId: string,
+	id: string
+) {
+	return apiDelete(`${memoryUrl(scopeType, scopeId)}?id=${encodeURIComponent(id)}`);
 }

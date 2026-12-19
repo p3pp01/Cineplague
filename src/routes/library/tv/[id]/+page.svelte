@@ -1894,6 +1894,9 @@
 		onSubtitleTranslate={isAdminUser && !isStreamerProfile
 			? handleSubtitleTranslateSeries
 			: undefined}
+		onTranslationMemory={isAdminUser && !isStreamerProfile
+			? () => void goto(resolvePath(`/library/tv/${series.id}/translation-memory`))
+			: undefined}
 		onImport={handleImport}
 		onEdit={handleEdit}
 		onDelete={handleDelete}
@@ -2072,6 +2075,7 @@
 	open={translateContext !== null}
 	scope={translateContext?.scope ?? null}
 	title={translateContext?.title ?? ''}
+	memoryHref={`/library/tv/${series.id}/translation-memory`}
 	onClose={() => (translateContext = null)}
 />
 

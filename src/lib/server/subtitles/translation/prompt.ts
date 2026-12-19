@@ -102,11 +102,20 @@ function honorificsRule(policy: TranslationOptions['honorifics']): string {
 	}
 }
 
+/** Series memory that goes into a job's context besides the glossary. */
+export interface ContextMemory {
+	/** The user's style notes for the series or film. */
+	notes?: string[];
+	/** Summaries of the previous episodes, oldest first. */
+	previousEpisodes?: Array<{ label: string; summary: string }>;
+}
+
 export function buildContextPrompt(
 	title: TitleContext,
 	options: TranslationOptions,
 	glossary: GlossaryEntry[],
-	characters: CharacterEntry[] = []
+	characters: CharacterEntry[] = [],
+	memory: ContextMemory = {}
 ): string {
 	const parts: string[] = [];
 	parts.push(
@@ -128,6 +137,18 @@ export function buildContextPrompt(
 	if (title.episodeOverview) t.push(`Episode synopsis: ${title.episodeOverview}`);
 	if (title.characters?.length) t.push(`Known characters: ${title.characters.join(', ')}`);
 	parts.push(`About the work:\n${t.join('\n')}`);
+	if (memory.previousEpisodes?.length) {
+		parts.push(
+			`Previous episodes (background for continuity, do not translate):\n${memory.previousEpisodes
+				.map((e) => `- ${e.label}: ${e.summary}`)
+				.join('\n')}`
+		);
+	}
+	if (memory.notes?.length) {
+		parts.push(
+			`Style notes from the viewer (follow them):\n${memory.notes.map((n) => `- ${n}`).join('\n')}`
+		);
+	}
 	if (characters.length) {
 		parts.push(
 			`Character sheet (name: grammatical gender — note). Use it for agreement and register:\n${formatCharacters(characters)}`

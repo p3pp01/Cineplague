@@ -636,7 +636,7 @@
 <ConfirmationModal
 	open={confirmDeleteOpen}
 	title={isDeleteTargetProwlarr || isDeleteTargetJackett
-		? m.settings_indexers_removeFromCinephageTitle()
+		? m.settings_indexers_removeFromCineplagueTitle()
 		: m.ui_modal_deleteTitle()}
 	messagePrefix={isDeleteTargetProwlarr || isDeleteTargetJackett
 		? m.settings_indexers_removeConfirmPrefix()

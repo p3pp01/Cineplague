@@ -274,7 +274,7 @@
 				onclick={() => onEdit(indexer)}
 				disabled={reorderMode || indexer.isBuiltIn}
 				title={indexer.isBuiltIn
-					? m.settings_indexers_managedByCinephage()
+					? m.settings_indexers_managedByCineplague()
 					: m.settings_indexers_edit()}
 			>
 				<Settings class="h-4 w-4" />

@@ -85,6 +85,48 @@ export const translationScopeSchema = z
 
 export type TranslationScope = z.infer<typeof translationScopeSchema>;
 
+const languageSchema = z
+	.string()
+	.trim()
+	.min(2)
+	.max(35)
+	.regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/);
+
+/** A user edit of the series or film memory (§ 11.5). */
+export const memoryEditSchema = z.discriminatedUnion('kind', [
+	z.object({
+		kind: z.literal('character'),
+		name: z.string().trim().min(1).max(60),
+		gender: z.enum(['female', 'male', 'group', 'unknown']),
+		aliases: z.array(z.string().trim().min(1).max(60)).max(8),
+		note: z.string().trim().max(160)
+	}),
+	z.object({
+		kind: z.literal('term'),
+		source: z.string().trim().min(1).max(100),
+		target: z.string().trim().min(1).max(100),
+		termKind: z.enum(['name', 'place', 'term', 'other']),
+		note: z.string().trim().max(200)
+	}),
+	z.object({ kind: z.literal('note'), text: z.string().trim().min(1).max(500) }),
+	z.object({
+		kind: z.literal('summary'),
+		episodeId: z.string().min(1),
+		text: z.string().trim().min(1).max(1500)
+	})
+]);
+
+export const memorySaveSchema = z.object({
+	language: languageSchema,
+	/** The entry to change; without it a new one is added. */
+	id: z.string().min(1).optional(),
+	entry: memoryEditSchema
+});
+
+export const memoryLockSchema = z.object({ id: z.string().min(1), locked: z.boolean() });
+
+export const memoryLanguageSchema = languageSchema;
+
 /** The movie or episodes of a scope; a season or series in watching order, files only. */
 export function ownersForScope(scope: TranslationScope): TranslationOwner[] {
 	if (scope.movieId) return [{ movieId: scope.movieId }];

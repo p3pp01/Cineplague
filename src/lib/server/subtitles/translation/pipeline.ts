@@ -21,8 +21,10 @@ import {
 	buildContextPrompt,
 	buildSystemPrompt,
 	RESPONSE_SCHEMA,
+	type ContextMemory,
 	type ModelResponse
 } from './prompt.js';
+import { summarizeEpisode } from './summary.js';
 import { buildBatches, buildGroups } from './segment.js';
 import { checkBatch } from './validate.js';
 import { wrapDialogue } from './wrap.js';
@@ -50,6 +52,10 @@ export interface TranslateDocumentInput {
 	/** Used only for items the main backend refuses. */
 	fallback?: TranslationBackend;
 	glossary?: GlossaryEntry[];
+	/** Style notes and previous episodes from the series memory. */
+	memory?: ContextMemory;
+	/** Write the episode summary for the next episodes once the episode is translated. */
+	summarizeEpisode?: boolean;
 	/** Known character sheet (series memory); the character pass extends it. */
 	characters?: CharacterEntry[];
 	/** Price of a backend's model when it differs from the built-in table (user override). */
@@ -74,7 +80,7 @@ export type PipelineEvent =
 	| { type: 'failed'; ids: string[]; reason: string }
 	| { type: 'characters'; count: number; error?: string }
 	| { type: 'start'; lines: number; batches: number }
-	| { type: 'phase'; phase: 'characters' | 'dialogue' | 'signs' }
+	| { type: 'phase'; phase: 'characters' | 'dialogue' | 'signs' | 'summary' }
 	| { type: 'scene'; summary: string };
 
 export interface TranslateDocumentStats {
@@ -108,6 +114,8 @@ export interface TranslateDocumentResult {
 	/** Character sheet used for this document (known entries plus new ones). */
 	characters: CharacterEntry[];
 	summaries: string[];
+	/** 5–8 sentences for the next episodes; null when not asked for or the call failed. */
+	episodeSummary: string | null;
 	usage: TokenUsage;
 	costUsd: number | null;
 	servedBy: string[];
@@ -413,7 +421,13 @@ export async function translateDocument(
 			});
 		}
 	}
-	context = buildContextPrompt(input.title, options, input.glossary ?? [], characters);
+	context = buildContextPrompt(
+		input.title,
+		options,
+		input.glossary ?? [],
+		characters,
+		input.memory
+	);
 
 	// Dialogue in order (each batch sees the story so far), then signs and songs.
 	let done = 0;
@@ -468,6 +482,21 @@ export async function translateDocument(
 
 	const ok = failedDialogue.length === 0;
 	const firstFailure = [...failed.values()][0];
+
+	// Episode summary for the next episodes, only for a usable translation.
+	let episodeSummary: string | null = null;
+	if (ok && input.summarizeEpisode && summaries.length) {
+		input.onEvent?.({ type: 'phase', phase: 'summary' });
+		try {
+			stats.calls++;
+			const answer = await summarizeEpisode(backend, input.title, summaries, input.signal);
+			account(backend, answer.result);
+			episodeSummary = answer.summary || null;
+		} catch (err) {
+			if (input.signal?.aborted) throw err;
+			// The summary helps the next episodes but is not required.
+		}
+	}
 	return {
 		ok,
 		output: recomposeDocument(doc, texts),
@@ -480,6 +509,7 @@ export async function translateDocument(
 		learnedTerms,
 		characters,
 		summaries,
+		episodeSummary,
 		usage,
 		costUsd: cost,
 		servedBy: [...servedBy],
