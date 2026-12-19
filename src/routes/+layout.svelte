@@ -638,7 +638,9 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" type="image/png" href={withBase('/logo.png')} />
+	<link rel="icon" type="image/png" sizes="64x64" href={withBase('/favicon.png')} />
+	<link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
+	<link rel="apple-touch-icon" href={withBase('/logo.png')} />
 </svelte:head>
 
 {#if useFocusedLayout}

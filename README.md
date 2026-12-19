@@ -171,7 +171,7 @@ The usual setup is five apps that each own a slice of the same problem, wired to
 
 ## Screenshots
 
-These come from Cinephage. Cineplague looks the same, plus the new pages listed above. The interface still shows the Cinephage name and logo: only the project is called Cineplague.
+These come from Cinephage. Cineplague looks the same, plus the new pages listed above. In the interface the app still calls itself Cinephage, but it shows the Cineplague logo and favicon.
 
 <p align="center">
   <img src="screenshots/dashboard.webp" alt="Dashboard with library totals, quick actions, recently added movies and TV, and recent history" width="100%">
