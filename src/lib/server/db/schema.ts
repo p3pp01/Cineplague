@@ -1461,6 +1461,8 @@ export const subtitleTranslationJobs = sqliteTable(
 		sourceStreamIndex: integer('source_stream_index'),
 		sourceLanguage: text('source_language').notNull(),
 		sourceHash: text('source_hash'),
+		/** "Retranslate": the AI subtitle this job replaces. */
+		replaceSubtitleId: text('replace_subtitle_id'),
 		/** queued | running | completed | superseded | needs_attention | failed | cancelled */
 		status: text('status').notNull().default('queued'),
 		/** manual | scheduled */

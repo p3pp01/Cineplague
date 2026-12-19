@@ -7526,5 +7526,10 @@
 	"library_subtitleTranslation_sourceEmbedded": "inside the video",
 	"library_subtitleTranslation_sourceDefaultTrack": "default track",
 	"library_subtitleTranslation_sourceSynced": "synced",
-	"library_subtitleTranslation_sourceNotChecked": "timing not checked"
+	"library_subtitleTranslation_sourceNotChecked": "timing not checked",
+	"library_subtitleTranslation_skipAiTranslated": "Already translated with AI",
+	"library_subtitleTranslation_retranslate": "Retranslate the AI subtitles",
+	"library_subtitleTranslation_retranslateHint": "{count} subtitle(s) here were translated with AI. Translate them again, for example from another source: the new translation replaces the old one.",
+	"library_subtitleTranslation_retranslateReplacing": "{count} AI subtitle(s) will be replaced by the new translation.",
+	"settings_subtitleTranslation_jobRetranslation": "Retranslation"
 }

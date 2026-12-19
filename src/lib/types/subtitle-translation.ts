@@ -88,6 +88,8 @@ export interface TranslationJobView {
 	requirementKey: string;
 	targetLanguage: string;
 	sourceLanguage: string;
+	/** Set on a retranslation: the AI subtitle it replaces. */
+	replaceSubtitleId: string | null;
 	status: TranslationJobStatus;
 	trigger: 'manual' | 'scheduled';
 	attempt: number;
@@ -135,13 +137,24 @@ export interface TranslationJobResultSummary {
 }
 
 /** What to translate: one movie, one episode, a season or a whole series. */
-export type TranslationScope =
+export type TranslationScope = (
 	| { movieId: string; requirementKey?: string; sourceSubtitleId?: string }
 	| { episodeId: string; requirementKey?: string; sourceSubtitleId?: string }
-	| { seriesId: string; seasonNumber?: number; requirementKey?: string };
+	| { seriesId: string; seasonNumber?: number; requirementKey?: string }
+) & {
+	/** Also translate again what only an AI translation covers, replacing it. */
+	retranslate?: boolean;
+};
 
 export type TranslationSkipReason =
-	'no_backend' | 'not_allowed' | 'forced' | 'no_source' | 'source_unreadable' | 'already_active';
+	| 'no_backend'
+	| 'not_allowed'
+	| 'forced'
+	| 'no_source'
+	| 'source_unreadable'
+	| 'already_active'
+	/** Covered only by an AI translation: the dialog offers to retranslate it. */
+	| 'ai_translated';
 
 export interface TranslationSourceView {
 	/** `sidecar`: a subtitle file; `embedded`: a text track inside the video. */
@@ -170,6 +183,8 @@ export interface TranslationPlanItemView {
 	estimate: { units: number; groups: number; characters: number; costUsd: number | null } | null;
 	skip?: TranslationSkipReason;
 	activeJobId?: string;
+	/** The AI subtitle a retranslation replaces. */
+	replaceSubtitleId?: string;
 }
 
 export interface TranslationEstimateResponse {

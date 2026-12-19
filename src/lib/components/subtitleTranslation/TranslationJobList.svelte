@@ -395,6 +395,11 @@
 					<span class="text-xs text-base-content/60">
 						{job.sourceLanguage.toUpperCase()} → {job.targetLanguage.toUpperCase()}
 					</span>
+					{#if job.replaceSubtitleId}
+						<span class="badge badge-ghost badge-sm"
+							>{m.settings_subtitleTranslation_jobRetranslation()}</span
+						>
+					{/if}
 					{#if job.status === 'running' && job.progressDetail}
 						<span class="text-xs text-info">{phaseLabels[job.progressDetail.phase]()}</span>
 					{/if}

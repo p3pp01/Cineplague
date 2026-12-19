@@ -32,11 +32,15 @@
 	let error = $state<string | null>(null);
 	let plan = $state<TranslationEstimateResponse | null>(null);
 	let sourceSubtitleId = $state<string | null>(null);
+	let retranslate = $state(false);
 	let requestId = 0;
 
 	const single = $derived(scope !== null && !('seriesId' in scope));
 	const ready = $derived(plan?.items.filter((i) => !i.skip) ?? []);
-	const skipped = $derived(plan?.items.filter((i) => i.skip) ?? []);
+	// What only an AI translation covers is offered by the retranslate switch, not listed as skipped.
+	const skipped = $derived(plan?.items.filter((i) => i.skip && i.skip !== 'ai_translated') ?? []);
+	const aiTranslated = $derived(plan?.items.filter((i) => i.skip === 'ai_translated').length ?? 0);
+	const replacing = $derived(ready.filter((i) => i.replaceSubtitleId).length);
 	const alternatives = $derived(
 		single && ready.length === 1 ? ready[0].alternatives : ([] as TranslationSourceView[])
 	);
@@ -52,13 +56,15 @@
 		forced: m.library_subtitleTranslation_skipForced,
 		no_source: m.library_subtitleTranslation_skipNoSource,
 		source_unreadable: m.library_subtitleTranslation_skipSourceUnreadable,
-		already_active: m.library_subtitleTranslation_skipAlreadyActive
+		already_active: m.library_subtitleTranslation_skipAlreadyActive,
+		ai_translated: m.library_subtitleTranslation_skipAiTranslated
 	};
 
 	function effectiveScope(): TranslationScope | null {
 		if (!scope) return null;
-		if ('seriesId' in scope || !sourceSubtitleId) return scope;
-		return { ...scope, sourceSubtitleId };
+		const withRetranslate: TranslationScope = retranslate ? { ...scope, retranslate } : scope;
+		if ('seriesId' in scope || !sourceSubtitleId) return withRetranslate;
+		return { ...withRetranslate, sourceSubtitleId } as TranslationScope;
 	}
 
 	async function estimate() {
@@ -83,6 +89,7 @@
 	$effect(() => {
 		if (open && scope) {
 			sourceSubtitleId = null;
+			retranslate = false;
 			plan = null;
 			void estimate();
 		}
@@ -90,6 +97,12 @@
 
 	function chooseSource(id: string) {
 		sourceSubtitleId = id;
+		void estimate();
+	}
+
+	function setRetranslate(value: boolean) {
+		retranslate = value;
+		sourceSubtitleId = null;
 		void estimate();
 	}
 
@@ -192,6 +205,26 @@
 				<p class="text-xs text-base-content/50">{m.library_subtitleTranslation_estimateNote()}</p>
 			{:else}
 				<p>{m.library_subtitleTranslation_nothing()}</p>
+			{/if}
+
+			{#if aiTranslated > 0 || retranslate}
+				<label class="flex cursor-pointer items-start gap-2 rounded-md border border-base-300 p-2">
+					<input
+						type="checkbox"
+						class="checkbox mt-0.5 checkbox-sm"
+						checked={retranslate}
+						disabled={loading}
+						onchange={(e) => setRetranslate(e.currentTarget.checked)}
+					/>
+					<span>
+						<span class="font-medium">{m.library_subtitleTranslation_retranslate()}</span>
+						<span class="block text-xs text-base-content/60">
+							{retranslate
+								? m.library_subtitleTranslation_retranslateReplacing({ count: replacing })
+								: m.library_subtitleTranslation_retranslateHint({ count: aiTranslated })}
+						</span>
+					</span>
+				</label>
 			{/if}
 
 			{#if skipCounts.length > 0}
