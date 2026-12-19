@@ -13,6 +13,8 @@
 		Languages
 	} from '@lucide/svelte';
 	import EpisodeRow from './EpisodeRow.svelte';
+	import AiTranslationBadge from '#lib/components/subtitleTranslation/AiTranslationBadge.svelte';
+	import type { TranslationJobView } from '#lib/types/subtitle-translation.js';
 	import AutoSearchStatus from './AutoSearchStatus.svelte';
 	import { formatBytes, todayDateString } from '#lib/utils/format.js';
 	import { calculateEpisodeStats } from '#lib/utils/episode-stats.svelte.js';
@@ -103,6 +105,8 @@
 		subtitleAutoSearchingSeason?: boolean;
 		subtitleSyncingId?: string | null;
 		subtitleDeletingId?: string | null;
+		/** Active AI translation jobs per episode id. */
+		aiTranslationJobs?: Map<string, TranslationJobView[]>;
 		onToggleOpen?: (seasonId: string) => void;
 		onSeasonMonitorToggle?: (seasonId: string, newValue: boolean) => void;
 		onEpisodeMonitorToggle?: (episodeId: string, newValue: boolean) => void;
@@ -143,6 +147,7 @@
 		subtitleAutoSearchingSeason = false,
 		subtitleSyncingId = null,
 		subtitleDeletingId = null,
+		aiTranslationJobs = new Map(),
 		onToggleOpen,
 		onSeasonMonitorToggle,
 		onEpisodeMonitorToggle,
@@ -175,6 +180,10 @@
 	const downloadedCount = $derived(episodeStats.downloaded);
 	const totalCount = $derived(episodeStats.totalAired);
 	const percentComplete = $derived(episodeStats.percentComplete);
+	/** Active AI translation jobs of this season's episodes. */
+	const seasonTranslationJobs = $derived(
+		season.episodes.flatMap((episode) => aiTranslationJobs.get(episode.id) ?? [])
+	);
 
 	// Calculate cumulative season file size
 	const seasonSize = $derived(season.episodes.reduce((sum, ep) => sum + (ep.file?.size ?? 0), 0));
@@ -321,6 +330,9 @@
 								<Captions size={12} />
 								{subtitleCoverage.covered}/{subtitleCoverage.total}
 							</span>
+						{/if}
+						{#if seasonTranslationJobs.length}
+							<AiTranslationBadge jobs={seasonTranslationJobs} summary link={false} />
 						{/if}
 					</div>
 				</div>
@@ -483,6 +495,7 @@
 									subtitleAutoSearching={subtitleAutoSearchingEpisodes.has(episode.id)}
 									{subtitleSyncingId}
 									{subtitleDeletingId}
+									aiTranslationJobs={aiTranslationJobs.get(episode.id) ?? []}
 									onMonitorToggle={onEpisodeMonitorToggle}
 									onSearch={onEpisodeSearch}
 									onAutoSearch={onAutoSearchEpisode}

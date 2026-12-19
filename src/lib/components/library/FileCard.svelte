@@ -5,6 +5,8 @@
 	import QualityBadge from './QualityBadge.svelte';
 	import MediaInfoPopover from './MediaInfoPopover.svelte';
 	import SubtitleRequirementBadge from './SubtitleRequirementBadge.svelte';
+	import AiTranslationBadge from '#lib/components/subtitleTranslation/AiTranslationBadge.svelte';
+	import type { TranslationJobView } from '#lib/types/subtitle-translation.js';
 	import { SubtitleDisplay } from '#lib/components/subtitles/index.js';
 	import type { SubtitleRequirementProgress } from '#lib/utils/subtitle-status-display.js';
 	import {
@@ -46,6 +48,8 @@
 		onSubtitleAutoSearch?: () => void;
 		autoSearching?: boolean;
 		onSubtitleTranslate?: () => void;
+		/** AI translation jobs of this movie still to finish. */
+		aiTranslationJobs?: TranslationJobView[];
 	}
 
 	let {
@@ -58,7 +62,8 @@
 		onSubtitleSearch,
 		onSubtitleAutoSearch,
 		autoSearching = false,
-		onSubtitleTranslate
+		onSubtitleTranslate,
+		aiTranslationJobs = []
 	}: Props = $props();
 
 	// Combine external subtitles with embedded subtitles from mediaInfo
@@ -229,6 +234,9 @@
 			{#if subtitleProgress}
 				<SubtitleRequirementBadge progress={subtitleProgress} size="sm" showCutoff={true} />
 			{/if}
+			{#if aiTranslationJobs.length}
+				<AiTranslationBadge jobs={aiTranslationJobs} size="sm" />
+			{/if}
 		</div>
 		{#if !readOnly && (onSubtitleSearch || onSubtitleAutoSearch || onSubtitleTranslate)}
 			<div class="flex flex-wrap items-center gap-1">
@@ -260,6 +268,7 @@
 				{#if onSubtitleTranslate}
 					<button
 						class="btn gap-1 btn-ghost btn-xs"
+						class:text-primary={aiTranslationJobs.length > 0}
 						onclick={onSubtitleTranslate}
 						title={m.library_subtitleTranslation_action()}
 					>

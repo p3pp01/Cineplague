@@ -433,9 +433,11 @@ describe('runTranslationJob', () => {
 
 	function deps(overrides: Record<string, unknown> = {}) {
 		const saved: Array<{ content: string; input: unknown }> = [];
+		const notified: unknown[] = [];
 		const statuses = [missing, missing];
 		return {
 			saved,
+			notified,
 			deps: {
 				jobs: service,
 				backends: () => [backendRow] as never,
@@ -475,6 +477,7 @@ describe('runTranslationJob', () => {
 				translate: async () => result(),
 				coverage: () => ({ aiSubtitleIds: [], hasOther: false }),
 				deleteSubtitle: async () => {},
+				notifyLibrary: (scope: unknown) => notified.push(scope),
 				...overrides
 			}
 		};
@@ -487,8 +490,9 @@ describe('runTranslationJob', () => {
 
 	it('translates, marks and saves, then remembers the characters', async () => {
 		const job = claimed();
-		const { saved, deps: d } = deps();
+		const { saved, notified, deps: d } = deps();
 		expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+		expect(notified).toEqual([{ scopeType: 'series', scopeId: 'series-1' }]);
 		expect(saved[0].content).toContain('; Cinephage-AI-Translation: v1 source=en');
 		expect(saved[0].content).toContain('Ciao');
 		expect(saved[0].input).toMatchObject({

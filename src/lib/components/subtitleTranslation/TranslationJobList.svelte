@@ -20,6 +20,7 @@
 		listSubtitleTranslationJobs,
 		retrySubtitleTranslationJob
 	} from '#lib/api/subtitle-translation.js';
+	import { translationPhaseLabel } from './translation-labels.js';
 	import type {
 		TranslationJobStatus,
 		TranslationJobView,
@@ -137,18 +138,6 @@
 		cancelled: 'badge-ghost'
 	};
 
-	const phaseLabels: Record<TranslationPhase, () => string> = {
-		preparing: m.activity_translations_phasePreparing,
-		sync: m.activity_translations_phaseSync,
-		characters: m.activity_translations_phaseCharacters,
-		dialogue: m.activity_translations_phaseDialogue,
-		shorten: m.activity_translations_phaseShorten,
-		signs: m.activity_translations_phaseSigns,
-		summary: m.activity_translations_phaseSummary,
-		saving: m.activity_translations_phaseSaving,
-		finished: m.activity_translations_phaseFinished
-	};
-
 	function money(value: number | null | undefined): string {
 		if (value === null || value === undefined) return '?';
 		return value < 0.01 ? value.toFixed(3) : value.toFixed(2);
@@ -212,7 +201,7 @@
 	function logText(entry: TranslationLogEntry): string {
 		switch (entry.type) {
 			case 'phase':
-				return m.activity_translations_logPhase({ phase: phaseLabels[entry.phase]() });
+				return m.activity_translations_logPhase({ phase: translationPhaseLabel(entry.phase) });
 			case 'characters':
 				return entry.error
 					? m.activity_translations_logCharactersError({ error: entry.error })
@@ -290,7 +279,7 @@
 						{:else}
 							<Circle size={14} />
 						{/if}
-						{phaseLabels[phase]()}
+						{translationPhaseLabel(phase)}
 					</li>
 				{/each}
 			</ol>
@@ -460,7 +449,7 @@
 						>
 					{/if}
 					{#if job.status === 'running' && job.progressDetail}
-						<span class="text-xs text-info">{phaseLabels[job.progressDetail.phase]()}</span>
+						<span class="text-xs text-info">{translationPhaseLabel(job.progressDetail.phase)}</span>
 					{/if}
 				</div>
 				<div class="mt-1 flex flex-wrap gap-x-3 pl-8 text-xs text-base-content/60">

@@ -8,6 +8,7 @@
  */
 
 import { createChildLogger } from '#lib/logging/index.js';
+import { libraryMediaEvents } from '#lib/server/library/LibraryMediaEvents.js';
 import { requirementKey, type SubtitleRequirement } from '#lib/shared/language-profile.js';
 import {
 	getSubtitleDownloadService,
@@ -69,6 +70,8 @@ export interface RunTranslationJobDeps {
 	deleteSubtitle: (subtitleId: string) => Promise<void>;
 	/** Re-time a sidecar subtitle in place against its video (and record it). */
 	syncSource: (subtitleId: string) => Promise<SubtitleSyncResult>;
+	/** Tell open movie and series pages that the title's subtitles changed. */
+	notifyLibrary: (scope: { scopeType: 'series' | 'movie'; scopeId: string }) => void;
 }
 
 function defaultDeps(): RunTranslationJobDeps {
@@ -86,7 +89,11 @@ function defaultDeps(): RunTranslationJobDeps {
 		translate: translateDocument,
 		coverage: requirementCoverage,
 		deleteSubtitle: (subtitleId) => getSubtitleDownloadService().delete(subtitleId, false),
-		syncSource: (subtitleId) => getSubtitleSyncService().syncSubtitle(subtitleId)
+		syncSource: (subtitleId) => getSubtitleSyncService().syncSubtitle(subtitleId),
+		notifyLibrary: (scope) =>
+			scope.scopeType === 'movie'
+				? libraryMediaEvents.emitMovieUpdated(scope.scopeId)
+				: libraryMediaEvents.emitSeriesUpdated(scope.scopeId)
 	};
 }
 
@@ -464,6 +471,13 @@ export async function runTranslationJob(
 				{ jobId: job.id, error: error instanceof Error ? error.message : String(error) },
 				'[SubtitleTranslation] Could not save the series memory'
 			);
+		}
+
+		// Pages open on the title show the new subtitle without a reload.
+		try {
+			deps.notifyLibrary(title.scope);
+		} catch {
+			// Only a display refresh: the subtitle is saved either way.
 		}
 
 		jobs.markCompleted(job.id, {
