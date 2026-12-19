@@ -21,7 +21,8 @@ import type { SubtitleDownloadResult, SubtitleStatus, SubtitleSyncResult } from 
 import { estimateTranslation } from '../estimate.js';
 import { translateDocument, type TranslateDocumentResult } from '../pipeline.js';
 import type { BackendKind, TranslationBackend } from '../backends/types.js';
-import type { TranslatableFormat } from '../types.js';
+import { emptyUsage, type TranslatableFormat } from '../types.js';
+import { createHash } from 'node:crypto';
 import {
 	activeBackends,
 	backendFromRow,
@@ -166,6 +167,34 @@ interface SourceSyncSummary {
 	outcome: SourceSyncOutcome;
 	offsetMs: number;
 	reference?: SubtitleSyncResult['referenceSource'];
+}
+
+/**
+ * Where a translated file waits when it could not be saved (disk full, a
+ * name too long): with the job's cached calls, keyed by the exact source
+ * text, so the retry only saves it instead of paying for it again.
+ */
+function keptOutputKey(text: string, format: string, job: TranslationJob): string {
+	const hash = createHash('sha256')
+		.update(`${format}\0${job.targetLanguage}\0${job.isHearingImpaired ? 1 : 0}\0${text}`)
+		.digest('hex');
+	return `output:${hash}`;
+}
+
+function packResult(result: TranslateDocumentResult): unknown {
+	return { ...result, unitTranslations: [...result.unitTranslations] };
+}
+
+function unpackResult(value: unknown): TranslateDocumentResult | null {
+	if (!value || typeof value !== 'object') return null;
+	const r = value as Omit<TranslateDocumentResult, 'unitTranslations'> & {
+		unitTranslations?: unknown;
+	};
+	if (!r.ok || typeof r.output !== 'string') return null;
+	const entries = Array.isArray(r.unitTranslations)
+		? (r.unitTranslations as [string, string][])
+		: [];
+	return { ...r, unitTranslations: new Map(entries) };
 }
 
 /** Notes for the hearing impaired removed from the source; null when none were. */
@@ -317,124 +346,138 @@ export async function runTranslationJob(
 			}
 		}
 
-		const settings = getTranslationSettings();
-		const translationOptions = translationOptionsFor(
-			settings,
-			source.candidate.language,
-			job.targetLanguage
-		);
-		const mainPrice = priceFor(main);
-		const reviewRow = deps.reviewer(settings);
-		const estimate = estimateTranslation({
-			text: sourceText,
-			format: source.candidate.format,
-			options: translationOptions,
-			model: main.model,
-			kind: main.kind as BackendKind,
-			price: mainPrice,
-			reviewer: reviewerEstimate(reviewRow)
-		});
-		jobs.setRunInfo(job.id, {
-			backendId: main.id,
-			model: main.model,
-			estimatedCostUsd: estimate.costUsd
-		});
+		const scope = { ...title.scope, targetLanguage: job.targetLanguage };
+		// Series memory (§ 8.2–8.3): the glossary terms found in this source.
+		const glossary = loadGlossary(scope, sourceText);
 
-		// Spending caps (§ 11.1). A manual job was confirmed by the user after
-		// seeing the estimate, so only the monthly budget stops it.
-		const alreadySpent = spent() ?? 0;
-		const remaining =
-			estimate.costUsd === null ? null : Math.max(0, estimate.costUsd - alreadySpent);
-		if (
-			job.trigger !== 'manual' &&
-			settings.maxCostPerJobUsd !== null &&
-			estimate.costUsd !== null &&
-			estimate.costUsd > settings.maxCostPerJobUsd
-		) {
-			jobs.markNeedsAttention(
-				job.id,
-				`Estimated cost $${estimate.costUsd.toFixed(2)} is over the per-job cap of $${settings.maxCostPerJobUsd.toFixed(2)}`
+		// The translation of an earlier attempt that failed only while saving.
+		const outputKey = keptOutputKey(sourceText, source.candidate.format, job);
+		const kept = unpackResult(jobs.getCachedCall(job.id, outputKey)?.output);
+		let result: TranslateDocumentResult;
+		if (kept) {
+			result = kept;
+			recorder.resumed();
+		} else {
+			const settings = getTranslationSettings();
+			const translationOptions = translationOptionsFor(
+				settings,
+				source.candidate.language,
+				job.targetLanguage
 			);
-			return 'needs_attention';
-		}
-		if (settings.monthlyBudgetUsd !== null && remaining !== null) {
-			const month = jobs.monthSpendUsd();
-			if (month + remaining > settings.monthlyBudgetUsd) {
+			const mainPrice = priceFor(main);
+			const reviewRow = deps.reviewer(settings);
+			const estimate = estimateTranslation({
+				text: sourceText,
+				format: source.candidate.format,
+				options: translationOptions,
+				model: main.model,
+				kind: main.kind as BackendKind,
+				price: mainPrice,
+				reviewer: reviewerEstimate(reviewRow)
+			});
+			jobs.setRunInfo(job.id, {
+				backendId: main.id,
+				model: main.model,
+				estimatedCostUsd: estimate.costUsd
+			});
+
+			// Spending caps (§ 11.1). A manual job was confirmed by the user after
+			// seeing the estimate, so only the monthly budget stops it.
+			const alreadySpent = spent() ?? 0;
+			const remaining =
+				estimate.costUsd === null ? null : Math.max(0, estimate.costUsd - alreadySpent);
+			if (
+				job.trigger !== 'manual' &&
+				settings.maxCostPerJobUsd !== null &&
+				estimate.costUsd !== null &&
+				estimate.costUsd > settings.maxCostPerJobUsd
+			) {
 				jobs.markNeedsAttention(
 					job.id,
-					`${BUDGET_ATTENTION_PREFIX} ($${settings.monthlyBudgetUsd.toFixed(2)}) would be exceeded: spent $${month.toFixed(2)}, this job about $${remaining.toFixed(2)}`
+					`Estimated cost $${estimate.costUsd.toFixed(2)} is over the per-job cap of $${settings.maxCostPerJobUsd.toFixed(2)}`
 				);
 				return 'needs_attention';
 			}
-		}
-
-		const backend = withCallCache(deps.createBackend(main), job.id, jobs, mainPrice);
-		const fallback = fallbackRow
-			? withCallCache(deps.createBackend(fallbackRow), job.id, jobs, priceFor(fallbackRow))
-			: undefined;
-		const prices = new Map<TranslationBackend, ReturnType<typeof priceFor>>([[backend, mainPrice]]);
-		if (fallback && fallbackRow) prices.set(fallback, priceFor(fallbackRow));
-		const reviewer = reviewRow
-			? withCallCache(deps.createBackend(reviewRow), job.id, jobs, priceFor(reviewRow))
-			: undefined;
-		if (reviewer && reviewRow) prices.set(reviewer, priceFor(reviewRow));
-
-		const scope = { ...title.scope, targetLanguage: job.targetLanguage };
-		// Series memory (§ 8.2–8.3): the glossary terms found in this source,
-		// the user's style notes and what happened in the previous episodes.
-		const glossary = loadGlossary(scope, sourceText);
-		const memory = {
-			notes: loadNotes(scope),
-			previousEpisodes: job.episodeId ? loadPreviousSummaries(scope, job.episodeId) : []
-		};
-		const controller = new AbortController();
-		const abortFromOutside = () => controller.abort(options.signal?.reason);
-		options.signal?.addEventListener('abort', abortFromOutside, { once: true });
-		const checkCancel = () => {
-			if (!controller.signal.aborted && jobs.isCancelRequested(job.id)) {
-				controller.abort(new Error('Cancelled'));
+			if (settings.monthlyBudgetUsd !== null && remaining !== null) {
+				const month = jobs.monthSpendUsd();
+				if (month + remaining > settings.monthlyBudgetUsd) {
+					jobs.markNeedsAttention(
+						job.id,
+						`${BUDGET_ATTENTION_PREFIX} ($${settings.monthlyBudgetUsd.toFixed(2)}) would be exceeded: spent $${month.toFixed(2)}, this job about $${remaining.toFixed(2)}`
+					);
+					return 'needs_attention';
+				}
 			}
-		};
 
-		let result: TranslateDocumentResult;
-		try {
-			result = await deps.translate({
-				text: sourceText,
-				format: source.candidate.format,
-				title: title.title,
-				options: translationOptions,
-				backend,
-				fallback,
-				reviewer,
-				characters: loadCharacters(scope),
-				glossary,
-				memory,
-				summarizeEpisode: Boolean(job.episodeId),
-				priceOf: (b) => prices.get(b) ?? null,
-				signal: controller.signal,
-				onProgress: (done, total) => {
-					jobs.setProgress(job.id, done, total, spent());
-					recorder.batches(done, total);
-					checkCancel();
-				},
-				onEvent: (event) => recorder.event(event)
-			});
-		} finally {
-			options.signal?.removeEventListener('abort', abortFromOutside);
-		}
+			const backend = withCallCache(deps.createBackend(main), job.id, jobs, mainPrice);
+			const fallback = fallbackRow
+				? withCallCache(deps.createBackend(fallbackRow), job.id, jobs, priceFor(fallbackRow))
+				: undefined;
+			const prices = new Map<TranslationBackend, ReturnType<typeof priceFor>>([
+				[backend, mainPrice]
+			]);
+			if (fallback && fallbackRow) prices.set(fallback, priceFor(fallbackRow));
+			const reviewer = reviewRow
+				? withCallCache(deps.createBackend(reviewRow), job.id, jobs, priceFor(reviewRow))
+				: undefined;
+			if (reviewer && reviewRow) prices.set(reviewer, priceFor(reviewRow));
 
-		if (jobs.isCancelRequested(job.id)) {
-			jobs.markCancelled(job.id);
-			return 'cancelled';
-		}
-		if (controller.signal.aborted) {
-			// Shutdown or timeout: back to the queue; finished calls are cached.
-			const reason = controller.signal.reason;
-			return jobs.markFailedAttempt(
-				job.id,
-				reason instanceof Error ? reason.message : 'Stopped',
-				spent()
-			);
+			// The user's style notes and what happened in the previous episodes.
+			const memory = {
+				notes: loadNotes(scope),
+				previousEpisodes: job.episodeId ? loadPreviousSummaries(scope, job.episodeId) : []
+			};
+			const controller = new AbortController();
+			const abortFromOutside = () => controller.abort(options.signal?.reason);
+			options.signal?.addEventListener('abort', abortFromOutside, { once: true });
+			const checkCancel = () => {
+				if (!controller.signal.aborted && jobs.isCancelRequested(job.id)) {
+					controller.abort(new Error('Cancelled'));
+				}
+			};
+
+			try {
+				result = await deps.translate({
+					text: sourceText,
+					format: source.candidate.format,
+					title: title.title,
+					options: translationOptions,
+					backend,
+					fallback,
+					reviewer,
+					characters: loadCharacters(scope),
+					glossary,
+					memory,
+					summarizeEpisode: Boolean(job.episodeId),
+					priceOf: (b) => prices.get(b) ?? null,
+					signal: controller.signal,
+					onProgress: (done, total) => {
+						jobs.setProgress(job.id, done, total, spent());
+						recorder.batches(done, total);
+						checkCancel();
+					},
+					onEvent: (event) => recorder.event(event)
+				});
+			} finally {
+				options.signal?.removeEventListener('abort', abortFromOutside);
+			}
+
+			if (jobs.isCancelRequested(job.id)) {
+				jobs.markCancelled(job.id);
+				return 'cancelled';
+			}
+			if (controller.signal.aborted) {
+				// Shutdown or timeout: back to the queue; finished calls are cached.
+				const reason = controller.signal.reason;
+				return jobs.markFailedAttempt(
+					job.id,
+					reason instanceof Error ? reason.message : 'Stopped',
+					spent()
+				);
+			}
+			if (result.ok && result.output !== null) {
+				jobs.saveCachedCall(job.id, outputKey, 'output', packResult(result), emptyUsage(), 0);
+			}
 		}
 
 		recorder.phase('saving');

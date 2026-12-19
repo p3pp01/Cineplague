@@ -261,6 +261,8 @@
 				return entry.outcome === 'unchanged'
 					? m.activity_translations_logSyncUnchanged()
 					: m.activity_translations_logSyncFailed({ error: entry.error ?? '?' });
+			case 'resumed':
+				return m.activity_translations_logResumed();
 			case 'hearingImpaired':
 				return m.activity_translations_logHearingImpaired({
 					changed: entry.changed,

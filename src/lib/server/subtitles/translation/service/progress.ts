@@ -113,6 +113,12 @@ export class TranslationProgressRecorder {
 		this.save();
 	}
 
+	/** The translation of an earlier attempt is reused: only saving is left. */
+	resumed(): void {
+		this.log({ at: this.now().toISOString(), type: 'resumed' });
+		this.save(true);
+	}
+
 	/** Notes for the hearing impaired removed from the source before translating. */
 	hearingImpaired(entry: { changed: number; removed: number }): void {
 		this.log({ at: this.now().toISOString(), type: 'hearingImpaired', ...entry });

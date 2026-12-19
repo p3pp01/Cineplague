@@ -24,6 +24,8 @@ export type TranslationLogEntry =
 	| { at: string; type: 'refusal'; reason: string; items: number; backend: string }
 	| { at: string; type: 'failed'; lines: number; reason: string }
 	| { at: string; type: 'shortened'; lines: number; shortened: number }
+	/** An earlier attempt's translation, saved again without new model calls. */
+	| { at: string; type: 'resumed' }
 	| {
 			at: string;
 			type: 'hearingImpaired';

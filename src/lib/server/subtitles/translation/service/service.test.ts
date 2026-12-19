@@ -546,6 +546,35 @@ describe('runTranslationJob', () => {
 		expect(phases).toEqual(['preparing', 'characters', 'dialogue', 'saving', 'finished']);
 	});
 
+	it('saves the kept translation on the next attempt without calling the model again', async () => {
+		const job = claimed();
+		let calls = 0;
+		const translate = async () => {
+			calls++;
+			return result();
+		};
+		const failing = deps({
+			translate,
+			save: async () => {
+				throw new Error('ENAMETOOLONG: name too long');
+			}
+		});
+		expect(await runTranslationJob(job, { deps: failing.deps as never })).toBe('retry_scheduled');
+
+		clock = new Date(clock.getTime() + 60 * 60_000);
+		const retry = service.claimNext()!;
+		expect(retry.id).toBe(job.id);
+		const working = deps({ translate });
+		expect(await runTranslationJob(retry, { deps: working.deps as never })).toBe('completed');
+		expect(calls).toBe(1);
+		expect(working.saved[0].content).toContain('Ciao');
+		expect(working.saved[0].content).toContain('; Cinephage-AI-Translation: v1');
+		const done = service.getJob(job.id)!;
+		expect(done.progressDetail!.log).toContainEqual(expect.objectContaining({ type: 'resumed' }));
+		// The kept file is not a model call: it costs nothing.
+		expect(service.jobSpendUsd(job.id)).toBe(0);
+	});
+
 	describe('notes for the hearing impaired', () => {
 		const hiAss =
 			ass +
