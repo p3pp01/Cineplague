@@ -27,6 +27,7 @@ import {
 	verifySchemaIntegrity,
 	applyMigration,
 	ensureColumn,
+	columnExists,
 	BETTER_AUTH_TABLE_DEFINITIONS
 } from './migration-helpers.js';
 /**
@@ -1024,6 +1025,7 @@ const TABLE_DEFINITIONS: string[] = [
 		"source_language" text NOT NULL,
 		"source_hash" text,
 		"replace_subtitle_id" text,
+		"notified_at" text,
 		"status" text DEFAULT 'queued' NOT NULL,
 		"trigger" text NOT NULL,
 		"priority" integer DEFAULT 0 NOT NULL,
@@ -2201,6 +2203,15 @@ function ensureUnversionedColumns(sqlite: Database.Database): void {
 		'replace_subtitle_id',
 		'"replace_subtitle_id" text'
 	);
+	if (!columnExists(sqlite, 'subtitle_translation_jobs', 'notified_at')) {
+		ensureColumn(sqlite, 'subtitle_translation_jobs', 'notified_at', '"notified_at" text');
+		// Jobs that ended before notifications existed are not announced now.
+		sqlite
+			.prepare(
+				`UPDATE "subtitle_translation_jobs" SET "notified_at" = "completed_at" WHERE "completed_at" IS NOT NULL`
+			)
+			.run();
+	}
 	ensureColumn(
 		sqlite,
 		'language_profiles',

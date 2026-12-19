@@ -362,4 +362,67 @@ describe('SubtitleScannerService scanMovieSubtitles movie-file linking', () => {
 		const history = await testDb.db.select().from(subtitleHistory);
 		expect(history.filter((h) => h.action === 'deleted')).toHaveLength(1);
 	});
+
+	it('recognises an AI translation by the marker in its header', async () => {
+		await seedRootFolderAndMovie();
+		await seedMovieFile('movie-file-1080p', 'Movie.2024.1080p.mkv');
+		const mediaDir = `${ROOT_PATH}/Test Movie (2024)`;
+		await fsPromises.mkdir(mediaDir, { recursive: true });
+		const plain = '[Script Info]\nScriptType: v4.00+\n\n[Events]\nDialogue: 0,a,b\n';
+		await fsPromises.writeFile(`${mediaDir}/Movie.2024.1080p.en.ass`, plain);
+		await fsPromises.writeFile(
+			`${mediaDir}/Movie.2024.1080p.it.ass`,
+			plain.replace(
+				'[Script Info]\n',
+				'[Script Info]\n; Cinephage-AI-Translation: v1 source=en job=job-7 model=gpt-6.1-terra\n'
+			)
+		);
+
+		const service = SubtitleScannerService.getInstance();
+		await service.scanMovieSubtitles(MOVIE_ID);
+
+		const rows = await testDb.db.select().from(subtitles);
+		const italian = rows.find((r) => r.language === 'it');
+		const english = rows.find((r) => r.language === 'en');
+		expect(italian).toMatchObject({
+			origin: 'ai_translation',
+			translationJobId: 'job-7',
+			providerSubtitleId: 'job:job-7'
+		});
+		expect(english?.origin ?? null).toBeNull();
+	});
+
+	it('marks an already registered sidecar once its AI marker is seen', async () => {
+		await seedRootFolderAndMovie();
+		await seedMovieFile('movie-file-1080p', 'Movie.2024.1080p.mkv');
+		const mediaDir = `${ROOT_PATH}/Test Movie (2024)`;
+		await fsPromises.mkdir(mediaDir, { recursive: true });
+		const path = `${mediaDir}/Movie.2024.1080p.it.ass`;
+		await fsPromises.writeFile(
+			path,
+			'[Script Info]\n; Cinephage-AI-Translation: v1 source=en job=job-8 model=m\n'
+		);
+		await testDb.db.insert(subtitles).values({
+			id: 'sub-it',
+			movieId: MOVIE_ID,
+			movieFileId: 'movie-file-1080p',
+			relativePath: 'Movie.2024.1080p.it.ass',
+			language: 'it',
+			isForced: false,
+			isHearingImpaired: false,
+			format: 'ass',
+			size: (await fsPromises.stat(path)).size
+		});
+
+		const service = SubtitleScannerService.getInstance();
+		const result = await service.scanMovieSubtitles(MOVIE_ID);
+
+		expect(result.updated).toBe(1);
+		const [row] = await testDb.db.select().from(subtitles);
+		expect(row).toMatchObject({
+			id: 'sub-it',
+			origin: 'ai_translation',
+			translationJobId: 'job-8'
+		});
+	});
 });

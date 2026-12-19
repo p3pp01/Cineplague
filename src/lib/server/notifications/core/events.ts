@@ -21,6 +21,8 @@ export const NOTIFICATION_EVENTS = [
 	'health_issue',
 	'low_disk_space',
 	'search_attention',
+	'subtitle_translation_completed',
+	'subtitle_translation_attention',
 	'test'
 ] as const;
 
@@ -109,6 +111,28 @@ export interface NotificationAttentionRef {
 }
 
 /**
+ * AI subtitle translations of one movie or series, once nothing is left in
+ * the queue for it; or the monthly budget reached (`reason: 'budget'`).
+ */
+export interface NotificationTranslationRef {
+	reason?: 'budget' | null;
+	/** Subtitles written. */
+	translated: number;
+	/** Jobs that stopped and need the user. */
+	attention: number;
+	/** Jobs that ended without writing because a subtitle arrived meanwhile. */
+	skipped: number;
+	/** Target languages, e.g. ['it']. */
+	languages: string[];
+	costUsd?: number | null;
+	/** Monthly budget and spending, for `reason: 'budget'`. */
+	budgetUsd?: number | null;
+	spentUsd?: number | null;
+	/** Distinct reasons the jobs needing attention stopped (first few). */
+	errors?: string[];
+}
+
+/**
  * Everything an agent can be told about an event. Providers receive only the
  * rendered message; the payload is kept for the delivery log and for agents
  * that need structured data (the generic webhook).
@@ -131,6 +155,8 @@ export interface NotificationPayload {
 	disk?: NotificationDiskRef;
 	/** Present for `search_attention`. */
 	attention?: NotificationAttentionRef;
+	/** Present for `subtitle_translation_completed` and `subtitle_translation_attention`. */
+	translation?: NotificationTranslationRef;
 	/** Deep link into the app (absolute URL when a base URL is configured). */
 	link?: string | null;
 	/** Caller-supplied one-line summary, appended to the rendered body. */

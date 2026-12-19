@@ -7090,6 +7090,8 @@
 	"notifications_event_health_issue": "Health issue",
 	"notifications_event_low_disk_space": "Low disk space",
 	"notifications_event_search_attention": "Search needs attention",
+	"notifications_event_subtitle_translation_completed": "AI subtitle translations finished",
+	"notifications_event_subtitle_translation_attention": "AI subtitle translation needs attention",
 	"notifications_lowDiskTitle": "Low disk space alert",
 	"notifications_lowDiskThreshold": "Threshold (GB)",
 	"notifications_lowDiskHelp": "Root folders are checked hourly. A Low disk space notification is sent once when free space drops below this value, and again only after it has recovered. 0 turns the check off.",

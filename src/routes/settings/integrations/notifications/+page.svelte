@@ -128,7 +128,11 @@
 		notifications_event_download_failed: m.notifications_event_download_failed,
 		notifications_event_health_issue: m.notifications_event_health_issue,
 		notifications_event_low_disk_space: m.notifications_event_low_disk_space,
-		notifications_event_search_attention: m.notifications_event_search_attention
+		notifications_event_search_attention: m.notifications_event_search_attention,
+		notifications_event_subtitle_translation_completed:
+			m.notifications_event_subtitle_translation_completed,
+		notifications_event_subtitle_translation_attention:
+			m.notifications_event_subtitle_translation_attention
 	};
 
 	function msg(key: string, fallback = ''): string {

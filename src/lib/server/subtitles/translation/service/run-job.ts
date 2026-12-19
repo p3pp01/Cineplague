@@ -31,7 +31,11 @@ import {
 	type TranslationBackendRow
 } from './backends-store.js';
 import { withCallCache } from './cached-backend.js';
-import { subtitleTranslationJobService, type TranslationJob } from './jobs.js';
+import {
+	BUDGET_ATTENTION_PREFIX,
+	subtitleTranslationJobService,
+	type TranslationJob
+} from './jobs.js';
 import {
 	loadCharacters,
 	loadGlossary,
@@ -45,6 +49,7 @@ import { getTranslationSettings, translationOptionsFor } from './settings.js';
 import { loadJobSource, type LoadedTranslationSource } from './source.js';
 import { loadTitleContext } from './title-context.js';
 import { TranslationProgressRecorder } from './progress.js';
+import { AI_TRANSLATION_MARKER } from '../marker.js';
 import { onlyAiCovers, requirementCoverage, type RequirementCoverage } from './retranslate.js';
 import {
 	emptyTranslationProgress,
@@ -53,7 +58,7 @@ import {
 
 const logger = createChildLogger({ module: 'SubtitleTranslation', logDomain: 'subtitles' });
 
-export const AI_TRANSLATION_MARKER = 'Cinephage-AI-Translation';
+export { AI_TRANSLATION_MARKER };
 
 /** Seams for tests; the defaults are the real services. */
 export interface RunTranslationJobDeps {
@@ -128,7 +133,8 @@ export function addTranslationMarker(
 ): string {
 	if (format !== 'ass' && format !== 'ssa') return text;
 	const marker = `; ${AI_TRANSLATION_MARKER}: v1 source=${info.sourceLanguage} job=${info.jobId} model=${info.model}`;
-	const match = /^\[Script Info\][^\S\r\n]*(\r?\n)/im.exec(text);
+	// A leading BOM sits before `[Script Info]` on the first line.
+	const match = /^\ufeff?\[Script Info\][^\S\r\n]*(\r?\n)/im.exec(text);
 	if (!match) return text;
 	const at = match.index + match[0].length;
 	return text.slice(0, at) + marker + match[1] + text.slice(at);
@@ -329,7 +335,7 @@ export async function runTranslationJob(
 			if (month + remaining > settings.monthlyBudgetUsd) {
 				jobs.markNeedsAttention(
 					job.id,
-					`This month's AI translation budget ($${settings.monthlyBudgetUsd.toFixed(2)}) would be exceeded: spent $${month.toFixed(2)}, this job about $${remaining.toFixed(2)}`
+					`${BUDGET_ATTENTION_PREFIX} ($${settings.monthlyBudgetUsd.toFixed(2)}) would be exceeded: spent $${month.toFixed(2)}, this job about $${remaining.toFixed(2)}`
 				);
 				return 'needs_attention';
 			}
