@@ -1,18 +1,20 @@
 /**
  * Which existing subtitle a translation starts from (plan § 6).
  *
- * Sources are subtitle rows of other languages whose file exists. Embedded
- * text tracks reach this list too, once the embedded-track extraction has
- * written them out as sidecars; image tracks (OCR) are not sources yet.
+ * Sources are subtitle rows of other languages whose file exists, and the
+ * text tracks inside the video (embedded-source.ts). "Signs and Songs" and
+ * forced tracks are not sources; image tracks (OCR) are not sources yet.
  *
  * Ranking, first criterion first:
  * 1. language: the configured order (default English, then the title's
  *    original language), then any other language;
- * 2. certain timing: a file that was synced beats one that never was;
+ * 2. certain timing: a track inside the video, or a file that was synced,
+ *    beats a file that never was (a sidecar from another release drifts);
  * 3. accessibility consistent with the requirement: HI for prefer-hi, plain
  *    otherwise (strict requirements only accept a matching source);
  * 4. format: ASS (styles, signs) before the others;
- * 5. score: hash match, then the higher match score.
+ * 5. score: hash match, then the higher match score;
+ * 6. the video's default track before the others.
  */
 
 import { createHash } from 'node:crypto';
@@ -23,10 +25,26 @@ import { subtitles } from '#lib/server/db/schema.js';
 import type { SubtitleRequirement } from '#lib/shared/language-profile.js';
 import { decodeToUtf8 } from '../../encoding.js';
 import { resolveStoredSubtitlePaths } from '../../subtitle-paths.js';
+import type { EmbeddedSubtitleTrack } from '../../sync/embedded-tracks.js';
 import type { TranslatableFormat } from '../types.js';
+import {
+	probeSubtitleTracks,
+	readEmbeddedTrack,
+	sourceTracks,
+	videoFileFor,
+	type VideoFile
+} from './embedded-source.js';
 
 export interface TranslationSourceCandidate {
+	/** `sidecar`: a subtitle row; `embedded`: a text track inside the video. */
+	kind: 'sidecar' | 'embedded';
+	/** The subtitle row id, or `embedded:<stream index>` for a track inside the video. */
 	subtitleId: string;
+	/** Stream index of an embedded track. */
+	streamIndex: number | null;
+	/** Track title of an embedded track, e.g. "Full Subs (Tomo/Mabby)". */
+	trackTitle: string | null;
+	isDefault: boolean;
 	language: string;
 	format: TranslatableFormat;
 	isForced: boolean;
@@ -102,7 +120,8 @@ export function rankSource(
 		candidate.isHearingImpaired === wantsHearingImpaired(requirement) ? 0 : 1,
 		candidate.format === 'ass' || candidate.format === 'ssa' ? 0 : 1,
 		candidate.isHashMatch ? 0 : 1,
-		-(candidate.matchScore ?? 0)
+		-(candidate.matchScore ?? 0),
+		candidate.isDefault ? 0 : 1
 	];
 }
 
@@ -118,7 +137,11 @@ type SubtitleRow = typeof subtitles.$inferSelect;
 
 function toCandidate(row: SubtitleRow, path: string): TranslationSourceCandidate {
 	return {
+		kind: 'sidecar',
 		subtitleId: row.id,
+		streamIndex: null,
+		trackTitle: null,
+		isDefault: false,
 		language: row.language,
 		format: row.format as TranslatableFormat,
 		isForced: Boolean(row.isForced),
@@ -132,14 +155,47 @@ function toCandidate(row: SubtitleRow, path: string): TranslationSourceCandidate
 	};
 }
 
+export const EMBEDDED_ID_PREFIX = 'embedded:';
+
+function embeddedCandidate(
+	track: EmbeddedSubtitleTrack,
+	video: VideoFile
+): Omit<TranslationSourceCandidate, 'path'> & { path: string } {
+	return {
+		kind: 'embedded',
+		subtitleId: `${EMBEDDED_ID_PREFIX}${track.index}`,
+		streamIndex: track.index,
+		trackTitle: track.title ?? null,
+		isDefault: Boolean(track.isDefault),
+		language: track.language,
+		format: ASS_TRACK_CODECS.has(track.codec) ? 'ass' : 'srt',
+		isForced: track.forced,
+		isHearingImpaired: track.hearingImpaired,
+		// The video's own timing.
+		wasSynced: true,
+		syncOffset: 0,
+		matchScore: null,
+		isHashMatch: true,
+		movieFileId: video.movieFileId,
+		path: video.path
+	};
+}
+
+const ASS_TRACK_CODECS = new Set(['ass', 'ssa']);
+
 /**
  * Usable sources for a movie or an episode and a missing requirement, best
- * first. Only files that exist on disk are listed.
+ * first: subtitle files that exist on disk and the video's own text tracks.
  */
 export async function listSourceCandidates(
 	owner: { movieId?: string | null; episodeId?: string | null },
 	requirement: SubtitleRequirement,
-	options: { sourceLanguages: string[]; originalLanguage?: string | null }
+	options: {
+		sourceLanguages: string[];
+		originalLanguage?: string | null;
+		/** Leave out the video's tracks (tests, or when the file must not be read). */
+		embedded?: boolean;
+	}
 ): Promise<TranslationSourceCandidate[]> {
 	const rows = db
 		.select()
@@ -160,9 +216,7 @@ export async function listSourceCandidates(
 			Boolean(row.isForced) === forcedWanted &&
 			accessibilityAllows(requirement, Boolean(row.isHearingImpaired))
 	);
-	if (usable.length === 0) return [];
-
-	const paths = await resolveStoredSubtitlePaths(usable);
+	const paths = usable.length ? await resolveStoredSubtitlePaths(usable) : new Map();
 	const order = sourceLanguageOrder(options.sourceLanguages, options.originalLanguage, target);
 	const candidates: TranslationSourceCandidate[] = [];
 	for (const row of usable) {
@@ -175,6 +229,17 @@ export async function listSourceCandidates(
 			continue;
 		}
 		candidates.push(toCandidate(row, path));
+	}
+	if (options.embedded !== false && !forcedWanted) {
+		const video = await videoFileFor(owner);
+		if (video) {
+			for (const track of sourceTracks(await probeSubtitleTracks(video))) {
+				const lang = baseLanguage(track.language);
+				if (!lang || lang === 'und' || lang === target) continue;
+				if (!accessibilityAllows(requirement, track.hearingImpaired)) continue;
+				candidates.push(embeddedCandidate(track, video));
+			}
+		}
 	}
 	return candidates
 		.map((c) => ({ c, rank: rankSource(c, requirement, order) }))
@@ -189,6 +254,15 @@ export function hashSourceText(text: string): string {
 export async function loadSource(
 	candidate: TranslationSourceCandidate
 ): Promise<LoadedTranslationSource> {
+	if (candidate.kind === 'embedded') {
+		const read = await readEmbeddedTrack(
+			{ path: candidate.path, movieFileId: candidate.movieFileId, subtitleLanguages: null },
+			candidate.streamIndex ?? -1
+		);
+		if (!read) throw new Error('The subtitle track inside the video cannot be read');
+		const loaded = { ...candidate, format: read.format };
+		return { candidate: loaded, text: read.text, hash: hashSourceText(read.text) };
+	}
 	const text = decodeToUtf8(await readFile(candidate.path));
 	return { candidate, text, hash: hashSourceText(text) };
 }
@@ -201,6 +275,32 @@ export async function loadSourceById(subtitleId: string): Promise<LoadedTranslat
 	if (!path) return null;
 	try {
 		return await loadSource(toCandidate(row, path));
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * A job's source, read again: its subtitle row, or its track inside the
+ * video. Null when the row, the file or the track is gone.
+ */
+export async function loadJobSource(job: {
+	movieId: string | null;
+	episodeId: string | null;
+	sourceKind: string;
+	sourceSubtitleId: string | null;
+	sourceStreamIndex: number | null;
+}): Promise<LoadedTranslationSource | null> {
+	if (job.sourceKind !== 'embedded') {
+		return job.sourceSubtitleId ? loadSourceById(job.sourceSubtitleId) : null;
+	}
+	if (job.sourceStreamIndex === null) return null;
+	const video = await videoFileFor(job);
+	if (!video) return null;
+	const track = (await probeSubtitleTracks(video)).find((t) => t.index === job.sourceStreamIndex);
+	if (!track || track.kind !== 'text') return null;
+	try {
+		return await loadSource(embeddedCandidate(track, video));
 	} catch {
 		return null;
 	}

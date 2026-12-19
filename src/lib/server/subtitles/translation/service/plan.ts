@@ -166,12 +166,20 @@ export function enqueuePlan(
 			targetLanguage: item.requirement.tag,
 			isForced: false,
 			isHearingImpaired: item.source.isHearingImpaired,
-			source: {
-				kind: 'sidecar',
-				subtitleId: item.source.subtitleId,
-				language: item.source.language,
-				hash: item.loaded.hash
-			},
+			source:
+				item.source.kind === 'embedded'
+					? {
+							kind: 'embedded',
+							streamIndex: item.source.streamIndex,
+							language: item.source.language,
+							hash: item.loaded.hash
+						}
+					: {
+							kind: 'sidecar',
+							subtitleId: item.source.subtitleId,
+							language: item.source.language,
+							hash: item.loaded.hash
+						},
 			trigger,
 			priorityBoost,
 			estimatedCostUsd: item.estimate?.costUsd ?? null

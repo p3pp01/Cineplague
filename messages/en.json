@@ -7522,5 +7522,9 @@
 	"settings_subtitleTranslation_compare_errorMajor": "major",
 	"settings_subtitleTranslation_compare_errorMinor": "minor",
 	"settings_subtitleTranslation_compare_notFound": "Test not found.",
-	"settings_subtitleTranslation_compare_seconds": "{seconds} s"
+	"settings_subtitleTranslation_compare_seconds": "{seconds} s",
+	"library_subtitleTranslation_sourceEmbedded": "inside the video",
+	"library_subtitleTranslation_sourceDefaultTrack": "default track",
+	"library_subtitleTranslation_sourceSynced": "synced",
+	"library_subtitleTranslation_sourceNotChecked": "timing not checked"
 }
