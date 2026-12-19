@@ -145,7 +145,7 @@
 			return;
 		}
 		const text = [
-			`# Cinephage logs - ${diagnostics.logs.scopeDescription}`,
+			`# Cineplague logs - ${diagnostics.logs.scopeDescription}`,
 			...diagnostics.logs.entries.map(logLine)
 		].join('\n');
 		await copy(text, m.bugreport_copyLogsDone());

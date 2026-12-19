@@ -72,7 +72,9 @@ export const translationScopeSchema = z
 		seasonNumber: z.number().int().min(0).optional(),
 		requirementKey: z.string().min(1).optional(),
 		/** Only for a single movie or episode. */
-		sourceSubtitleId: z.string().min(1).optional()
+		sourceSubtitleId: z.string().min(1).optional(),
+		/** Also translate again what only an AI translation covers, replacing it. */
+		retranslate: z.boolean().optional()
 	})
 	.refine((s) => [s.movieId, s.episodeId, s.seriesId].filter(Boolean).length === 1, {
 		message: 'Give exactly one of movieId, episodeId and seriesId'
@@ -126,7 +128,8 @@ export async function planScope(scope: TranslationScope): Promise<TranslationSco
 		items.push(
 			...(await planTranslation(owner, {
 				onlyRequirementKey: scope.requirementKey,
-				sourceSubtitleId: scope.sourceSubtitleId
+				sourceSubtitleId: scope.sourceSubtitleId,
+				aiTranslated: scope.retranslate ? 'retranslate' : 'skip'
 			}))
 		);
 	}

@@ -13,7 +13,7 @@ import { basename, join } from 'node:path';
 
 /** User-facing reason stored on the queue row and the history record. */
 export const ARCHIVE_ONLY_IMPORT_ERROR =
-	'The release only contains archives (RAR/ZIP/7z), which Cinephage does not extract. ' +
+	'The release only contains archives (RAR/ZIP/7z), which Cineplague does not extract. ' +
 	'Grab another release, or extract it and use Manual Import.';
 
 /** `.rar`, `.zip`, `.7z`, RAR volumes `.r00`-`.r999`, and split parts `.001`. */

@@ -841,7 +841,7 @@
 	}
 </script>
 
-<svelte:head><title>{m.nav_music()} · Cinephage</title></svelte:head>
+<svelte:head><title>{m.nav_music()} · Cineplague</title></svelte:head>
 <svelte:window onkeydown={selection.handleKeydown} />
 
 <div class="min-h-screen bg-base-100 pb-20">

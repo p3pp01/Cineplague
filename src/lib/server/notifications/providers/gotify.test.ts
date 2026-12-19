@@ -95,11 +95,11 @@ describe('gotify agent', () => {
 
 		await gotifyAgent.test(
 			{ serverUrl: 'https://gotify.example.com', token: 't' },
-			{ ...message, event: 'test', title: 'Cinephage test notification' }
+			{ ...message, event: 'test', title: 'Cineplague test notification' }
 		);
 
 		const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-		expect(body.title).toBe('Cinephage test notification');
+		expect(body.title).toBe('Cineplague test notification');
 	});
 
 	it('stores the app token as a secret', () => {

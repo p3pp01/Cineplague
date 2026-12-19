@@ -69,7 +69,7 @@ describe('renderNotification', () => {
 	it('builds a canned test message', () => {
 		const message = renderTestNotification();
 		expect(message.event).toBe('test');
-		expect(message.title).toBe('Cinephage test notification');
+		expect(message.title).toBe('Cineplague test notification');
 		expect(message.body).toContain('test notification');
 	});
 });

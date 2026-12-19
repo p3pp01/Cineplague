@@ -218,7 +218,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		if (lineup.length === 0) {
 			logger.debug('[EPG XML] No channels in lineup');
 			return new Response(
-				'<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="Cinephage"></tv>',
+				'<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="Cineplague"></tv>',
 				{
 					status: 200,
 					headers: {
@@ -251,7 +251,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		// Build XMLTV document
 		const xmlLines: string[] = [
 			'<?xml version="1.0" encoding="UTF-8"?>',
-			'<tv generator-info-name="Cinephage" generator-info-url="https://github.com/cinephage">'
+			'<tv generator-info-name="Cineplague" generator-info-url="https://github.com/p3pp01/Cineplague">'
 		];
 
 		// Add channel definitions

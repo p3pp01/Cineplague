@@ -462,7 +462,7 @@ export const smtpAgent: NotificationAgent = {
 			key: 'from',
 			labelKey: 'notifications_field_smtpFrom',
 			type: 'text',
-			placeholder: 'Cinephage <cinephage@example.com>',
+			placeholder: 'Cineplague <cineplague@example.com>',
 			helpKey: 'notifications_help_smtpFrom'
 		},
 		{

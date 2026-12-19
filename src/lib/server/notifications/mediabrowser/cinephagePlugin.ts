@@ -148,7 +148,7 @@ export async function installCinephagePlugin(
 
 	if (!build) {
 		throw new CinephagePluginError(
-			'This Cinephage build does not include the Jellyfin plugin package.',
+			'This Cineplague build does not include the Jellyfin plugin package.',
 			503
 		);
 	}

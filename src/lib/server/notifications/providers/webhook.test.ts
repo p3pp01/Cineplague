@@ -80,7 +80,7 @@ describe('webhook agent', () => {
 			{
 				...message,
 				event: 'test',
-				title: 'Cinephage test notification'
+				title: 'Cineplague test notification'
 			}
 		);
 

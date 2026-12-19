@@ -89,7 +89,7 @@ describe('telegram agent', () => {
 
 		expect(text.length).toBeLessThanOrEqual(4096);
 		expect(text.startsWith('<b>Imported: Arrival (2016)</b>')).toBe(true);
-		expect(text).toContain('Open in Cinephage</a>');
+		expect(text).toContain('Open in Cineplague</a>');
 	});
 
 	it('reports a non-2xx answer as a failed delivery with the status', async () => {
@@ -139,11 +139,11 @@ describe('telegram agent', () => {
 		await telegramAgent.test(config, {
 			...message,
 			event: 'test',
-			title: 'Cinephage test notification'
+			title: 'Cineplague test notification'
 		});
 
 		const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-		expect(body.text).toContain('Cinephage test notification');
+		expect(body.text).toContain('Cineplague test notification');
 	});
 
 	it('stores the bot token as a secret', () => {

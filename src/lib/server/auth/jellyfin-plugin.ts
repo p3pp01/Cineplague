@@ -176,7 +176,7 @@ export const jellyfinAuth = () =>
 						throw refuse(
 							'CONFLICT',
 							IDENTITY_ERROR_CODES.ambiguous,
-							'This Jellyfin account is linked to more than one Cinephage account.'
+							'This Jellyfin account is linked to more than one Cineplague account.'
 						);
 					} else {
 						const resolution = await resolveIdentity({
@@ -210,7 +210,7 @@ export const jellyfinAuth = () =>
 								throw refuse(
 									'FORBIDDEN',
 									IDENTITY_ERROR_CODES.notLinked,
-									'This Jellyfin account is not linked to a Cinephage account.'
+									'This Jellyfin account is not linked to a Cineplague account.'
 								);
 							case 'link-required':
 							case 'account-unavailable':

@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug to help us improve Cinephage
+description: Report a bug to help us improve Cineplague
 title: '[Bug]: '
 labels: ['Type: Bug']
 body:
@@ -15,14 +15,14 @@ body:
       options:
         - label: I have searched existing issues to ensure this bug has not already been reported
           required: true
-        - label: I am using the latest version of Cinephage
+        - label: I am using the latest version of Cineplague
           required: false
 
   - type: dropdown
     id: area
     attributes:
       label: Affected Area
-      description: Which part of Cinephage is affected?
+      description: Which part of Cineplague is affected?
       options:
         - UI/Frontend
         - API/Backend
@@ -120,7 +120,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Cinephage Version
+      label: Cineplague Version
       description: Version number or commit hash
       placeholder: 'e.g., 0.1.0 or abc1234'
     validations:

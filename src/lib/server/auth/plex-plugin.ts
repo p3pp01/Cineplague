@@ -170,7 +170,7 @@ export const plexAuth = () =>
 							throw refuse(
 								'FORBIDDEN',
 								IDENTITY_ERROR_CODES.notLinked,
-								'This Plex account is not linked to a Cinephage account.'
+								'This Plex account is not linked to a Cineplague account.'
 							);
 						case 'account-unavailable':
 							throw refuse(
@@ -182,7 +182,7 @@ export const plexAuth = () =>
 							throw refuse(
 								'CONFLICT',
 								IDENTITY_ERROR_CODES.ambiguous,
-								'This Plex account is linked to more than one Cinephage account.'
+								'This Plex account is linked to more than one Cineplague account.'
 							);
 						case 'server-error':
 							throw refuse('BAD_GATEWAY', IDENTITY_ERROR_CODES.upstream, 'Could not reach Plex.');

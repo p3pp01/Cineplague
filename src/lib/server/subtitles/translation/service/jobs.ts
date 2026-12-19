@@ -48,6 +48,8 @@ export interface EnqueueTranslationJobInput {
 	/** Added to the trigger priority (e.g. to keep a series in watching order). */
 	priorityBoost?: number;
 	estimatedCostUsd?: number | null;
+	/** "Retranslate": the AI subtitle the result replaces. */
+	replaceSubtitleId?: string | null;
 }
 
 export interface EnqueueTranslationJobResult {
@@ -118,6 +120,7 @@ export class SubtitleTranslationJobService {
 					sourceStreamIndex: input.source.streamIndex ?? null,
 					sourceLanguage: input.source.language,
 					sourceHash: input.source.hash,
+					replaceSubtitleId: input.replaceSubtitleId ?? null,
 					status: 'queued',
 					trigger: input.trigger,
 					priority: TRANSLATION_JOB_PRIORITY[input.trigger] + (input.priorityBoost ?? 0),

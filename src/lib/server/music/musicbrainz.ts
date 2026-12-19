@@ -36,7 +36,7 @@ export const COMPILATION_SECONDARY = [
  * MusicBrainz blocks generic agents and asks for a contact URL, so the agent
  * is a constant here rather than the app's configurable one.
  */
-const USER_AGENT = 'Cinephage/0.1.0 ( https://github.com/Cinephage/Cinephage )';
+const USER_AGENT = 'Cineplague/0.1.0 ( https://github.com/p3pp01/Cineplague )';
 
 /**
  * The budget is per source address, not per process.

@@ -1018,6 +1018,7 @@ const TABLE_DEFINITIONS: string[] = [
 		"source_stream_index" integer,
 		"source_language" text NOT NULL,
 		"source_hash" text,
+		"replace_subtitle_id" text,
 		"status" text DEFAULT 'queued' NOT NULL,
 		"trigger" text NOT NULL,
 		"priority" integer DEFAULT 0 NOT NULL,
@@ -2189,6 +2190,12 @@ function ensureUnversionedColumns(sqlite: Database.Database): void {
 	ensureColumn(sqlite, 'subtitles', 'source_subtitle_id', '"source_subtitle_id" text');
 	ensureColumn(sqlite, 'subtitles', 'translation_job_id', '"translation_job_id" text');
 	ensureColumn(sqlite, 'subtitle_translation_jobs', 'progress_detail', '"progress_detail" text');
+	ensureColumn(
+		sqlite,
+		'subtitle_translation_jobs',
+		'replace_subtitle_id',
+		'"replace_subtitle_id" text'
+	);
 	ensureColumn(
 		sqlite,
 		'language_profiles',

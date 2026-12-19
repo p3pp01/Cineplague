@@ -193,7 +193,7 @@ describe('smtp agent', () => {
 
 		const result = await smtpAgent.test(
 			{ ...plainConfig(server.port), username: 'bob', password: 'secret' },
-			{ ...message, event: 'test', title: 'Cinephage test notification' }
+			{ ...message, event: 'test', title: 'Cineplague test notification' }
 		);
 
 		expect(result).toEqual({ ok: true });

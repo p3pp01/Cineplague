@@ -43,7 +43,7 @@ async function post(config: AgentConfig, message: RenderedNotification): Promise
 	});
 	if (message.url) {
 		form.set('url', message.url);
-		form.set('url_title', 'Open Cinephage');
+		form.set('url_title', 'Open Cineplague');
 	}
 	const sound = stringField(config, 'sound');
 	if (sound) form.set('sound', sound);

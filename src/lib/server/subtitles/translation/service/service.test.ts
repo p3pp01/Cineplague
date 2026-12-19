@@ -37,6 +37,7 @@ const { addTranslationMarker, parseRequirementKey, runTranslationJob } =
 	await import('./run-job.js');
 const { castCharacters } = await import('./title-context.js');
 const { isPartialTrack, sourceTracks } = await import('./embedded-source.js');
+const { coverageOf, onlyAiCovers } = await import('./retranslate.js');
 const { loadCharacters, saveCharacters, upsertCharacterByUser } = await import('./memory.js');
 const { estimateTranslation } = await import('../estimate.js');
 const { updateTranslationSettings } = await import('./settings.js');
@@ -60,7 +61,11 @@ function addMovie(): string {
 
 function enqueue(
 	movieId: string,
-	overrides: Partial<{ hash: string; trigger: 'manual' | 'scheduled' }> = {}
+	overrides: Partial<{
+		hash: string;
+		trigger: 'manual' | 'scheduled';
+		replaceSubtitleId: string;
+	}> = {}
 ) {
 	return service.enqueue({
 		movieId,
@@ -69,7 +74,8 @@ function enqueue(
 		isForced: false,
 		isHearingImpaired: false,
 		source: { kind: 'sidecar', subtitleId: 'sub-en', language: 'en', hash: overrides.hash ?? 'h1' },
-		trigger: overrides.trigger ?? 'manual'
+		trigger: overrides.trigger ?? 'manual',
+		replaceSubtitleId: overrides.replaceSubtitleId ?? null
 	});
 }
 
@@ -467,6 +473,8 @@ describe('runTranslationJob', () => {
 					return { subtitleId: 'new-sub' } as never;
 				},
 				translate: async () => result(),
+				coverage: () => ({ aiSubtitleIds: [], hasOther: false }),
+				deleteSubtitle: async () => {},
 				...overrides
 			}
 		};
@@ -575,6 +583,61 @@ describe('runTranslationJob', () => {
 		expect(await runTranslationJob(job, { deps: d as never })).toBe('superseded');
 	});
 
+	it('retranslates a requirement only an AI subtitle covers, replacing it', async () => {
+		enqueue(addMovie(), { replaceSubtitleId: 'ai-old' });
+		const job = service.claimNext()!;
+		const deleteSubtitle = vi.fn(async () => {});
+		const { saved, deps: d } = deps({
+			subtitleStatus: async () => satisfied,
+			coverage: () => ({ aiSubtitleIds: ['ai-old'], hasOther: false }),
+			save: async (content: Buffer, input: unknown) => {
+				saved.push({ content: content.toString('utf8'), input });
+				return { subtitleId: 'new-sub', replacedSubtitleId: 'ai-old' } as never;
+			},
+			deleteSubtitle
+		});
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+		expect(saved).toHaveLength(1);
+		expect(deleteSubtitle).not.toHaveBeenCalled();
+	});
+
+	it('removes the replaced AI subtitle when the new one has another name', async () => {
+		enqueue(addMovie(), { replaceSubtitleId: 'ai-old' });
+		const job = service.claimNext()!;
+		const deleteSubtitle = vi.fn(async () => {});
+		const { deps: d } = deps({
+			subtitleStatus: async () => satisfied,
+			coverage: () => ({ aiSubtitleIds: ['ai-old'], hasOther: false }),
+			deleteSubtitle
+		});
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+		expect(deleteSubtitle).toHaveBeenCalledWith('ai-old');
+	});
+
+	it('does not retranslate once a subtitle not from AI covers the language', async () => {
+		enqueue(addMovie(), { replaceSubtitleId: 'ai-old' });
+		const job = service.claimNext()!;
+		const translate = vi.fn();
+		const { deps: d } = deps({
+			subtitleStatus: async () => satisfied,
+			coverage: () => ({ aiSubtitleIds: ['ai-old'], hasOther: true }),
+			translate
+		});
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('superseded');
+		expect(translate).not.toHaveBeenCalled();
+	});
+
+	it('does not retranslate when the AI subtitle to replace is gone', async () => {
+		enqueue(addMovie(), { replaceSubtitleId: 'ai-old' });
+		const job = service.claimNext()!;
+		const { saved, deps: d } = deps({
+			subtitleStatus: async () => satisfied,
+			coverage: () => ({ aiSubtitleIds: ['ai-other'], hasOther: false })
+		});
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('superseded');
+		expect(saved).toHaveLength(0);
+	});
+
 	it('stops a scheduled job over the per-job cap, but not a manual one', async () => {
 		updateTranslationSettings({ maxCostPerJobUsd: 0 });
 		const scheduled = claimed('scheduled');
@@ -627,6 +690,41 @@ describe('runTranslationJob', () => {
 		const job = claimed();
 		const { deps: d } = deps({ backends: () => [] });
 		expect(await runTranslationJob(job, { deps: d as never })).toBe('needs_attention');
+	});
+});
+
+describe('retranslation', () => {
+	const requirement = { tag: 'it', variant: 'regular' as const, accessibility: 'any' as const };
+	const row = (id: string, extra: Record<string, unknown> = {}) => ({
+		id,
+		language: 'it',
+		isForced: false,
+		isHearingImpaired: false,
+		format: 'srt',
+		origin: 'ai_translation' as string | null,
+		...extra
+	});
+
+	it('tells AI subtitles from the others and ignores embedded or other languages', () => {
+		const coverage = coverageOf(
+			[
+				row('ai-1'),
+				row('emb', { format: 'embedded', origin: null }),
+				row('en', { language: 'en', origin: null })
+			],
+			requirement
+		);
+		expect(coverage).toEqual({ aiSubtitleIds: ['ai-1'], hasOther: false });
+		expect(onlyAiCovers(coverage)).toBe(true);
+		const mixed = coverageOf([row('ai-1'), row('real', { origin: null })], requirement);
+		expect(mixed).toEqual({ aiSubtitleIds: ['ai-1'], hasOther: true });
+		expect(onlyAiCovers(mixed)).toBe(false);
+		expect(onlyAiCovers(coverageOf([], requirement))).toBe(false);
+	});
+
+	it('stores the AI subtitle a job replaces', () => {
+		const { jobId } = enqueue(addMovie(), { replaceSubtitleId: 'ai-old' });
+		expect(service.getJob(jobId)!.replaceSubtitleId).toBe('ai-old');
 	});
 });
 

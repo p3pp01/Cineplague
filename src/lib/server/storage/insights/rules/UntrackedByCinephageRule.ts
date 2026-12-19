@@ -61,8 +61,8 @@ export class UntrackedByCinephageRule implements StorageInsightRule {
 				type: this.type,
 				severity: 'info',
 				scope: 'global',
-				title: `Items on media server not tracked by Cinephage`,
-				summary: `${serverOnlyCount} item${serverOnlyCount === 1 ? '' : 's'}${breakdown} ${serverOnlyCount === 1 ? 'is' : 'are'} on your media server${serverOnlyCount === 1 ? '' : 's'} but Cinephage has no local file for ${serverOnlyCount === 1 ? 'it' : 'them'}.`,
+				title: `Items on media server not tracked by Cineplague`,
+				summary: `${serverOnlyCount} item${serverOnlyCount === 1 ? '' : 's'}${breakdown} ${serverOnlyCount === 1 ? 'is' : 'are'} on your media server${serverOnlyCount === 1 ? '' : 's'} but Cineplague has no local file for ${serverOnlyCount === 1 ? 'it' : 'them'}.`,
 				itemCount: serverOnlyCount
 			}
 		];

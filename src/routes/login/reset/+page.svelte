@@ -35,7 +35,7 @@
 			<div class="mb-6 space-y-2 text-center">
 				<img
 					src={withBase('/logo.png')}
-					alt="Cinephage"
+					alt="Cineplague"
 					class="mx-auto h-20 w-20 rounded-2xl object-contain"
 				/>
 				<h1 class="text-3xl font-bold">{m.passwordReset_resetTitle()}</h1>

@@ -10,7 +10,7 @@
 	import { ensureVersionPrefix } from '#lib/version.js';
 	import * as m from '#lib/paraglide/messages.js';
 
-	const GITHUB_URL = 'https://github.com/Cinephage/Cinephage';
+	const GITHUB_URL = 'https://github.com/p3pp01/Cineplague';
 	const DISCORD_URL = 'https://discord.gg/scGCBTSWEt';
 
 	let { data } = $props();
@@ -276,7 +276,7 @@
 			<div class="mb-6 space-y-2 text-center">
 				<img
 					src={withBase('/logo.png')}
-					alt="Cinephage"
+					alt="Cineplague"
 					class="mx-auto h-20 w-20 rounded-2xl object-contain"
 				/>
 				<h1 class="text-3xl font-bold">{m.login_welcomeBack()}</h1>

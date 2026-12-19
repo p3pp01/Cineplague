@@ -138,7 +138,7 @@ export async function issueSession(
 	if (!user) {
 		throw new APIError('FORBIDDEN', {
 			code: 'IDENTITY_NOT_LINKED',
-			message: 'This identity is not linked to a Cinephage account.'
+			message: 'This identity is not linked to a Cineplague account.'
 		});
 	}
 

@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping expand Cinephage's indexer support! Please provide as much detail as possible.
+        Thanks for helping expand Cineplague's indexer support! Please provide as much detail as possible.
 
   - type: checkboxes
     id: checklist

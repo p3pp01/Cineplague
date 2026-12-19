@@ -33,6 +33,7 @@ import { getTranslationSettings, translationOptionsFor } from './settings.js';
 import { loadJobSource, type LoadedTranslationSource } from './source.js';
 import { loadTitleContext } from './title-context.js';
 import { TranslationProgressRecorder } from './progress.js';
+import { onlyAiCovers, requirementCoverage, type RequirementCoverage } from './retranslate.js';
 import { emptyTranslationProgress } from '#lib/shared/subtitle-translation-progress.js';
 
 const logger = createChildLogger({ module: 'SubtitleTranslation', logDomain: 'subtitles' });
@@ -49,6 +50,11 @@ export interface RunTranslationJobDeps {
 	subtitleStatus: (owner: { movieId?: string; episodeId?: string }) => Promise<SubtitleStatus>;
 	save: (content: Buffer, input: SaveTranslatedSubtitleInput) => Promise<SubtitleDownloadResult>;
 	translate: typeof translateDocument;
+	coverage: (
+		owner: { movieId?: string; episodeId?: string },
+		requirement: SubtitleRequirement
+	) => RequirementCoverage;
+	deleteSubtitle: (subtitleId: string) => Promise<void>;
 }
 
 function defaultDeps(): RunTranslationJobDeps {
@@ -63,7 +69,9 @@ function defaultDeps(): RunTranslationJobDeps {
 				? getLanguageProfileService().getMovieSubtitleStatus(owner.movieId)
 				: getLanguageProfileService().getEpisodeSubtitleStatus(owner.episodeId!),
 		save: (content, input) => getSubtitleDownloadService().saveTranslated(content, input),
-		translate: translateDocument
+		translate: translateDocument,
+		coverage: requirementCoverage,
+		deleteSubtitle: (subtitleId) => getSubtitleDownloadService().delete(subtitleId, false)
 	};
 }
 
@@ -101,6 +109,22 @@ export function addTranslationMarker(
 
 function stillMissing(status: SubtitleStatus, key: string): boolean {
 	return status.missing.some((r) => requirementKey(r) === key);
+}
+
+/**
+ * Whether the job still has work: its requirement is missing or, for a
+ * retranslation, still met only by AI subtitles, the one to replace among them.
+ */
+async function stillToDo(
+	job: TranslationJob,
+	requirement: SubtitleRequirement,
+	owner: { movieId?: string; episodeId?: string },
+	deps: RunTranslationJobDeps
+): Promise<boolean> {
+	if (stillMissing(await deps.subtitleStatus(owner), job.requirementKey)) return true;
+	if (!job.replaceSubtitleId) return false;
+	const coverage = deps.coverage(owner, requirement);
+	return onlyAiCovers(coverage) && coverage.aiSubtitleIds.includes(job.replaceSubtitleId);
 }
 
 function summary(result: TranslateDocumentResult): Record<string, unknown> {
@@ -150,8 +174,14 @@ export async function runTranslationJob(
 			return 'needs_attention';
 		}
 
-		if (!stillMissing(await deps.subtitleStatus(owner), job.requirementKey)) {
-			jobs.markSuperseded(job.id, 'The subtitle is no longer missing', spent());
+		if (!(await stillToDo(job, requirement, owner, deps))) {
+			jobs.markSuperseded(
+				job.id,
+				job.replaceSubtitleId
+					? 'The AI subtitle to replace is gone or another subtitle now covers the language'
+					: 'The subtitle is no longer missing',
+				spent()
+			);
 			return 'superseded';
 		}
 
@@ -284,7 +314,7 @@ export async function runTranslationJob(
 		}
 
 		// § 5.3: a real subtitle may have arrived while the job ran.
-		if (!stillMissing(await deps.subtitleStatus(owner), job.requirementKey)) {
+		if (!(await stillToDo(job, requirement, owner, deps))) {
 			jobs.markSuperseded(job.id, 'A subtitle arrived while translating', spent());
 			return 'superseded';
 		}
@@ -314,6 +344,28 @@ export async function runTranslationJob(
 				return 'superseded';
 			}
 			throw error;
+		}
+
+		// The new file usually takes the old one's place; when its name differs
+		// (other HI flag), the old AI subtitle goes, so only one is left.
+		if (
+			job.replaceSubtitleId &&
+			saved.subtitleId !== job.replaceSubtitleId &&
+			saved.replacedSubtitleId !== job.replaceSubtitleId &&
+			deps.coverage(owner, requirement).aiSubtitleIds.includes(job.replaceSubtitleId)
+		) {
+			try {
+				await deps.deleteSubtitle(job.replaceSubtitleId);
+			} catch (error) {
+				logger.warn(
+					{
+						jobId: job.id,
+						subtitleId: job.replaceSubtitleId,
+						error: error instanceof Error ? error.message : String(error)
+					},
+					'[SubtitleTranslation] Could not remove the replaced AI subtitle'
+				);
+			}
 		}
 
 		try {

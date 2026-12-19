@@ -155,7 +155,7 @@
 	}
 </script>
 
-<svelte:head><title>{group.title} · Cinephage</title></svelte:head>
+<svelte:head><title>{group.title} · Cineplague</title></svelte:head>
 
 <div class="w-full px-4 pt-4 pb-20 md:px-6 lg:px-8">
 	<AlbumHero

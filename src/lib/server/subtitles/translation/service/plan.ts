@@ -24,11 +24,19 @@ import {
 	type TranslationSourceCandidate
 } from './source.js';
 import { loadTitleContext } from './title-context.js';
+import { onlyAiCovers, requirementCoverage } from './retranslate.js';
 
 export type TranslationOwner = { movieId: string } | { episodeId: string };
 
 export type TranslationSkipReason =
-	'no_backend' | 'not_allowed' | 'forced' | 'no_source' | 'source_unreadable' | 'already_active';
+	| 'no_backend'
+	| 'not_allowed'
+	| 'forced'
+	| 'no_source'
+	| 'source_unreadable'
+	| 'already_active'
+	/** Covered only by an AI translation; planned again with `aiTranslated: 'retranslate'`. */
+	| 'ai_translated';
 
 export interface TranslationPlanItem {
 	movieId?: string;
@@ -41,6 +49,8 @@ export interface TranslationPlanItem {
 	estimate: TranslationEstimate | null;
 	skip?: TranslationSkipReason;
 	activeJobId?: string;
+	/** The AI subtitle a retranslation replaces. */
+	replaceSubtitleId?: string;
 	/** Kept for enqueueing without reading the file twice. */
 	loaded?: LoadedTranslationSource;
 }
@@ -59,6 +69,10 @@ async function profileAllowsTranslation(profileId: string | undefined): Promise<
  * Plan for one movie or episode. With `onlyRequirementKey` (or
  * `onlyRequirementKeys`), only those requirements; with `sourceSubtitleId`,
  * that source instead of the best one.
+ *
+ * Requirements that only an AI translation covers are left out by default;
+ * `aiTranslated: 'skip'` lists them as skipped (so a dialog can offer to
+ * retranslate them) and `'retranslate'` plans them, to replace that subtitle.
  */
 export async function planTranslation(
 	owner: TranslationOwner,
@@ -66,6 +80,7 @@ export async function planTranslation(
 		onlyRequirementKey?: string;
 		onlyRequirementKeys?: readonly string[];
 		sourceSubtitleId?: string;
+		aiTranslated?: 'skip' | 'retranslate';
 	} = {}
 ): Promise<TranslationPlanItem[]> {
 	const profiles = getLanguageProfileService();
@@ -74,22 +89,45 @@ export async function planTranslation(
 		'movieId' in owner
 			? await profiles.getMovieSubtitleStatus(owner.movieId)
 			: await profiles.getEpisodeSubtitleStatus(owner.episodeId);
-	const missing = status.missing.filter((r) => {
-		const key = requirementKey(r);
-		if (options.onlyRequirementKey && key !== options.onlyRequirementKey) return false;
-		if (options.onlyRequirementKeys && !options.onlyRequirementKeys.includes(key)) return false;
-		return true;
-	});
-	if (missing.length === 0) return [];
+	const wanted = (key: string) =>
+		(!options.onlyRequirementKey || key === options.onlyRequirementKey) &&
+		(!options.onlyRequirementKeys || options.onlyRequirementKeys.includes(key));
+	const missing = status.missing.filter((r) => wanted(requirementKey(r)));
+	const effective =
+		missing.length > 0 || options.aiTranslated
+			? await profiles.getEffectiveSubtitleRequirements(ownerIds)
+			: null;
 
-	const effective = await profiles.getEffectiveSubtitleRequirements(ownerIds);
+	// Requirements met only by an AI translation, each AI subtitle once.
+	const aiCovered = new Map<string, string>();
+	if (options.aiTranslated) {
+		const missingKeys = new Set(status.missing.map((r) => requirementKey(r)));
+		const replacing = new Set<string>();
+		for (const requirement of effective?.requirements ?? []) {
+			const key = requirementKey(requirement);
+			if (missingKeys.has(key) || aiCovered.has(key) || !wanted(key)) continue;
+			if (requirement.variant === 'forced') continue;
+			const coverage = requirementCoverage(ownerIds, requirement);
+			if (!onlyAiCovers(coverage)) continue;
+			const replace = coverage.aiSubtitleIds.find((id) => !replacing.has(id));
+			if (!replace) continue;
+			replacing.add(replace);
+			aiCovered.set(key, replace);
+		}
+	}
+	const requirements = [
+		...missing,
+		...(effective?.requirements ?? []).filter((r) => aiCovered.has(requirementKey(r)))
+	];
+	if (requirements.length === 0) return [];
+
 	const allowed = await profileAllowsTranslation(effective?.profile?.id);
 	const settings = getTranslationSettings();
 	const [backend] = activeBackends();
 	const title = await loadTitleContext(ownerIds, { cast: false });
 
 	const items: TranslationPlanItem[] = [];
-	for (const requirement of missing) {
+	for (const requirement of requirements) {
 		const key = requirementKey(requirement);
 		const item: TranslationPlanItem = {
 			...ownerIds,
@@ -99,11 +137,17 @@ export async function planTranslation(
 			alternatives: [],
 			estimate: null
 		};
+		const replace = aiCovered.get(key);
+		if (replace) item.replaceSubtitleId = replace;
 		items.push(item);
 		const active = subtitleTranslationJobService.activeFor(ownerIds, key);
 		if (active) {
 			item.skip = 'already_active';
 			item.activeJobId = active.id;
+			continue;
+		}
+		if (replace && options.aiTranslated === 'skip') {
+			item.skip = 'ai_translated';
 			continue;
 		}
 		if (!backend) {
@@ -182,7 +226,8 @@ export function enqueuePlan(
 						},
 			trigger,
 			priorityBoost,
-			estimatedCostUsd: item.estimate?.costUsd ?? null
+			estimatedCostUsd: item.estimate?.costUsd ?? null,
+			replaceSubtitleId: item.replaceSubtitleId ?? null
 		});
 		results.push({ ...result, item });
 	}
