@@ -58,6 +58,8 @@ export interface EmbeddedSubtitleTrack {
 	forced: boolean;
 	hearingImpaired: boolean;
 	commentary: boolean;
+	/** The container's default subtitle track. */
+	isDefault?: boolean;
 	title?: string;
 }
 
@@ -89,6 +91,7 @@ function toTrack(stream: FFprobeStream): EmbeddedSubtitleTrack | null {
 		hearingImpaired:
 			stream.disposition?.hearing_impaired === 1 || /\b(sdh|cc|hi)\b/.test(titleText),
 		commentary: stream.disposition?.comment === 1 || /comment/.test(titleText),
+		isDefault: stream.disposition?.default === 1,
 		title
 	};
 }

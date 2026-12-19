@@ -7507,5 +7507,9 @@
 	"settings_subtitleTranslation_compare_errorMajor": "grave",
 	"settings_subtitleTranslation_compare_errorMinor": "leve",
 	"settings_subtitleTranslation_compare_notFound": "Prueba no encontrada.",
-	"settings_subtitleTranslation_compare_seconds": "{seconds} s"
+	"settings_subtitleTranslation_compare_seconds": "{seconds} s",
+	"library_subtitleTranslation_sourceEmbedded": "dentro del vídeo",
+	"library_subtitleTranslation_sourceDefaultTrack": "pista predeterminada",
+	"library_subtitleTranslation_sourceSynced": "sincronizado",
+	"library_subtitleTranslation_sourceNotChecked": "sincronía no comprobada"
 }

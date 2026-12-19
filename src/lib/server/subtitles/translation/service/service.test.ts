@@ -36,6 +36,7 @@ const { rankSource, sourceLanguageOrder, accessibilityAllows, baseLanguage } =
 const { addTranslationMarker, parseRequirementKey, runTranslationJob } =
 	await import('./run-job.js');
 const { castCharacters } = await import('./title-context.js');
+const { isPartialTrack, sourceTracks } = await import('./embedded-source.js');
 const { loadCharacters, saveCharacters, upsertCharacterByUser } = await import('./memory.js');
 const { estimateTranslation } = await import('../estimate.js');
 const { updateTranslationSettings } = await import('./settings.js');
@@ -196,7 +197,11 @@ describe('withCallCache', () => {
 describe('source choice', () => {
 	const requirement = { tag: 'it', variant: 'regular' as const, accessibility: 'any' as const };
 	const base: Omit<TranslationSourceCandidate, 'path'> = {
+		kind: 'sidecar',
 		subtitleId: 'x',
+		streamIndex: null,
+		trackTitle: null,
+		isDefault: false,
 		language: 'en',
 		format: 'srt',
 		isForced: false,
@@ -234,6 +239,64 @@ describe('source choice', () => {
 			})
 			.map((c) => c.id);
 		expect(sorted).toEqual(['en-synced', 'en-ass', 'en-srt', 'ja-ass', 'fr']);
+	});
+
+	it('puts a track inside the video before a sidecar whose timing was never checked', () => {
+		const order = ['en'];
+		const sidecar = rankSource({ ...base }, requirement, order);
+		const embedded = (isDefault: boolean, streamIndex: number) =>
+			rankSource(
+				{
+					...base,
+					kind: 'embedded',
+					subtitleId: `embedded:${streamIndex}`,
+					streamIndex,
+					format: 'ass',
+					wasSynced: true,
+					isHashMatch: true,
+					isDefault
+				},
+				requirement,
+				order
+			);
+		const ranked = [
+			{ id: 'sidecar', rank: sidecar },
+			{ id: 'track-3', rank: embedded(false, 3) },
+			{ id: 'track-5-default', rank: embedded(true, 5) }
+		]
+			.sort((a, b) => {
+				for (let i = 0; i < a.rank.length; i++)
+					if (a.rank[i] !== b.rank[i]) return a.rank[i] - b.rank[i];
+				return 0;
+			})
+			.map((c) => c.id);
+		expect(ranked).toEqual(['track-5-default', 'track-3', 'sidecar']);
+	});
+
+	it('does not take "Signs and Songs" or forced tracks as sources', () => {
+		const track = (index: number, title: string, extra: Record<string, unknown> = {}) => ({
+			index,
+			codec: 'ass',
+			kind: 'text' as const,
+			language: 'en',
+			forced: false,
+			hearingImpaired: false,
+			commentary: false,
+			title,
+			...extra
+		});
+		const tracks = [
+			track(3, 'Full Subs(KAA/man)'),
+			track(4, 'Signs and Songs(KAA/man)'),
+			track(5, 'Full Subs (Tomo/Mabby)', { isDefault: true }),
+			track(6, 'Signs & Songs'),
+			track(7, 'English', { forced: true }),
+			track(8, 'Commentary', { commentary: true }),
+			track(9, 'PGS', { kind: 'image' as const, codec: 'hdmv_pgs_subtitle' })
+		];
+		expect(sourceTracks(tracks).map((t) => t.index)).toEqual([3, 5]);
+		expect(isPartialTrack({ forced: false, title: 'Songs only' })).toBe(true);
+		expect(isPartialTrack({ forced: false, title: 'Dialogue' })).toBe(false);
 	});
 
 	it('only accepts a matching source for strict HI requirements', () => {
@@ -374,7 +437,11 @@ describe('runTranslationJob', () => {
 					({ config: { kind: 'openai', apiKey: '', model: 'gpt-6.1-terra' } }) as never,
 				loadSource: async () => ({
 					candidate: {
+						kind: 'sidecar' as const,
 						subtitleId: 'sub-en',
+						streamIndex: null,
+						trackTitle: null,
+						isDefault: false,
 						language: 'en',
 						format: 'ass' as const,
 						isForced: false,

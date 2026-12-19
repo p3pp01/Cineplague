@@ -117,8 +117,18 @@
 	function describeSource(source: TranslationSourceView): string {
 		const parts = [source.language.toUpperCase(), source.format.toUpperCase()];
 		if (source.isHearingImpaired) parts.push('HI');
-		if (source.wasSynced) parts.push('synced');
-		if (source.matchScore !== null) parts.push(`${source.matchScore}%`);
+		if (source.kind === 'embedded') {
+			parts.push(m.library_subtitleTranslation_sourceEmbedded());
+			if (source.trackTitle) parts.push(`"${source.trackTitle}"`);
+			if (source.isDefault) parts.push(m.library_subtitleTranslation_sourceDefaultTrack());
+		} else {
+			parts.push(
+				source.wasSynced
+					? m.library_subtitleTranslation_sourceSynced()
+					: m.library_subtitleTranslation_sourceNotChecked()
+			);
+			if (source.matchScore !== null) parts.push(`${source.matchScore}%`);
+		}
 		return parts.join(' · ');
 	}
 </script>
@@ -163,6 +173,10 @@
 							{/each}
 						</select>
 					</label>
+				{:else if ready.length === 1 && ready[0].source}
+					<p class="text-xs text-base-content/70">
+						{m.library_subtitleTranslation_source()}: {describeSource(ready[0].source)}
+					</p>
 				{/if}
 
 				<p class="font-medium">

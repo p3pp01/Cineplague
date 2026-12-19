@@ -144,7 +144,14 @@ export type TranslationSkipReason =
 	'no_backend' | 'not_allowed' | 'forced' | 'no_source' | 'source_unreadable' | 'already_active';
 
 export interface TranslationSourceView {
+	/** `sidecar`: a subtitle file; `embedded`: a text track inside the video. */
+	kind: 'sidecar' | 'embedded';
+	/** The subtitle id, or `embedded:<stream index>` for a track inside the video. */
 	subtitleId: string;
+	streamIndex: number | null;
+	/** Title of a track inside the video, e.g. "Full Subs (Tomo/Mabby)". */
+	trackTitle: string | null;
+	isDefault: boolean;
 	language: string;
 	format: string;
 	isForced: boolean;

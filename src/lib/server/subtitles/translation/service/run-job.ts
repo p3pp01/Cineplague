@@ -30,7 +30,7 @@ import { withCallCache } from './cached-backend.js';
 import { subtitleTranslationJobService, type TranslationJob } from './jobs.js';
 import { loadCharacters, saveCharacters } from './memory.js';
 import { getTranslationSettings, translationOptionsFor } from './settings.js';
-import { loadSourceById, type LoadedTranslationSource } from './source.js';
+import { loadJobSource, type LoadedTranslationSource } from './source.js';
 import { loadTitleContext } from './title-context.js';
 import { TranslationProgressRecorder } from './progress.js';
 import { emptyTranslationProgress } from '#lib/shared/subtitle-translation-progress.js';
@@ -44,7 +44,7 @@ export interface RunTranslationJobDeps {
 	jobs: typeof subtitleTranslationJobService;
 	backends: () => TranslationBackendRow[];
 	createBackend: (row: TranslationBackendRow) => TranslationBackend;
-	loadSource: (subtitleId: string) => Promise<LoadedTranslationSource | null>;
+	loadSource: (job: TranslationJob) => Promise<LoadedTranslationSource | null>;
 	loadTitle: typeof loadTitleContext;
 	subtitleStatus: (owner: { movieId?: string; episodeId?: string }) => Promise<SubtitleStatus>;
 	save: (content: Buffer, input: SaveTranslatedSubtitleInput) => Promise<SubtitleDownloadResult>;
@@ -56,7 +56,7 @@ function defaultDeps(): RunTranslationJobDeps {
 		jobs: subtitleTranslationJobService,
 		backends: activeBackends,
 		createBackend: (row) => backendFromRow(row),
-		loadSource: loadSourceById,
+		loadSource: loadJobSource,
 		loadTitle: loadTitleContext,
 		subtitleStatus: (owner) =>
 			owner.movieId
@@ -155,7 +155,7 @@ export async function runTranslationJob(
 			return 'superseded';
 		}
 
-		const source = job.sourceSubtitleId ? await deps.loadSource(job.sourceSubtitleId) : null;
+		const source = await deps.loadSource(job);
 		if (!source) {
 			jobs.markNeedsAttention(job.id, 'The source subtitle is gone');
 			return 'needs_attention';
@@ -304,7 +304,7 @@ export async function runTranslationJob(
 				isHearingImpaired: job.isHearingImpaired,
 				providerName: `AI translation (${main.name})`,
 				jobId: job.id,
-				sourceSubtitleId: source.candidate.subtitleId,
+				sourceSubtitleId: source.candidate.kind === 'sidecar' ? source.candidate.subtitleId : null,
 				sourceWasSynced: source.candidate.wasSynced,
 				sourceSyncOffset: source.candidate.syncOffset
 			});

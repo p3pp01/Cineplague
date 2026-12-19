@@ -162,7 +162,8 @@ function runFfmpeg(videoPath: string, args: string[]): Promise<Buffer> {
 	});
 }
 
-async function extractTextTrack(
+/** Copy a text track out of the video (ASS stays ASS, the rest becomes SRT). */
+export async function extractTextTrack(
 	videoPath: string,
 	track: EmbeddedSubtitleTrack
 ): Promise<EmbeddedExtraction | null> {
