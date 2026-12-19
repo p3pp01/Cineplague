@@ -286,6 +286,11 @@ export class SubtitleTranslationJobService {
 	}
 
 	/** Live phase, counters and event log (see TranslationProgressRecorder). */
+	/** Replace a finished job's result summary (e.g. after undoing its review). */
+	setResult(id: string, result: Record<string, unknown>): void {
+		this.update(id, { result });
+	}
+
 	setProgressDetail(id: string, detail: TranslationJobProgress): void {
 		this.update(id, { progressDetail: detail });
 	}

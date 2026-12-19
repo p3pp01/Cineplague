@@ -79,6 +79,8 @@ export interface SubtitleTranslationSettings {
 	maxLineChars: number;
 	shortenLongLines: boolean;
 	shortenThresholdPercent: number;
+	/** Backend reviewing the flagged batches; null means no review. */
+	reviewBackendId: string | null;
 	updatedAt?: string;
 }
 
@@ -133,6 +135,9 @@ export interface TranslationJobResultSummary {
 		/** Absent in jobs from before the shortening pass. */
 		longLines?: number;
 		shortened?: number;
+		/** Absent in jobs from before the review pass. */
+		reviewBatches?: number;
+		reviewCorrections?: number;
 	};
 	servedBy?: string[];
 	durationMs?: number;
@@ -147,6 +152,31 @@ export interface TranslationJobResultSummary {
 		offsetMs: number;
 		reference?: 'audio' | 'embedded' | 'subtitle';
 	} | null;
+	/** Review of the flagged batches; null or absent when no reviewer was set. */
+	review?: TranslationReviewSummary | null;
+}
+
+export type TranslationReviewCategory =
+	'accuracy' | 'fluency' | 'terminology' | 'register' | 'length';
+
+export interface TranslationReviewSummary {
+	model: string;
+	batches: number;
+	lines: number;
+	reasons: { repaired: number; glossary: number };
+	conflicts: Array<{ source: string; expected: string; proposed: string }>;
+	failed: number;
+	corrections: Array<{
+		unitIds: string[];
+		source: string;
+		before: string;
+		after: string;
+		category: TranslationReviewCategory;
+		note: string;
+	}>;
+	/** Set once the review was undone in the file. */
+	revertedAt?: string | null;
+	revertedLines?: number;
 }
 
 /** What to translate: one movie, one episode, a season or a whole series. */

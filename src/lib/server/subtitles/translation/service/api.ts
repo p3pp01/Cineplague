@@ -60,7 +60,8 @@ export const translationSettingsSchema = z
 		readingSpeedCps: z.number().int().min(8).max(40),
 		maxLineChars: z.number().int().min(20).max(80),
 		shortenLongLines: z.boolean(),
-		shortenThresholdPercent: z.number().int().min(0).max(200)
+		shortenThresholdPercent: z.number().int().min(0).max(200),
+		reviewBackendId: z.string().trim().min(1).max(100).nullable()
 	})
 	.partial()
 	.refine((s) => s.batchMin === undefined || s.batchMax === undefined || s.batchMin <= s.batchMax, {
@@ -213,6 +214,14 @@ export interface TranslationJobView extends TranslationJob {
 	href: string | null;
 }
 
+/** A job's result for the client: the raw lines kept to undo the review stay on the server. */
+function clientResult(result: TranslationJob['result']): TranslationJob['result'] {
+	const review = result?.review as { units?: unknown } | null | undefined;
+	if (!review?.units) return result;
+	const { units: _units, ...rest } = review;
+	return { ...result, review: rest };
+}
+
 export function describeTranslationJobs(jobs: TranslationJob[]): TranslationJobView[] {
 	const movieIds = [...new Set(jobs.map((j) => j.movieId).filter((id): id is string => !!id))];
 	const episodeIds = [...new Set(jobs.map((j) => j.episodeId).filter((id): id is string => !!id))];
@@ -245,6 +254,7 @@ export function describeTranslationJobs(jobs: TranslationJob[]): TranslationJobV
 			const movie = movieById.get(job.movieId);
 			return {
 				...job,
+				result: clientResult(job.result),
 				label: movie ? `${movie.title}${movie.year ? ` (${movie.year})` : ''}` : job.movieId,
 				href: movie ? `/library/movie/${movie.id}` : null
 			};
@@ -252,6 +262,7 @@ export function describeTranslationJobs(jobs: TranslationJob[]): TranslationJobV
 		const episode = job.episodeId ? episodeById.get(job.episodeId) : undefined;
 		return {
 			...job,
+			result: clientResult(job.result),
 			label: episode
 				? `${episode.seriesTitle} S${pad(episode.season)}E${pad(episode.episode)}`
 				: (job.episodeId ?? ''),

@@ -11,6 +11,7 @@ export type TranslationPhase =
 	| 'dialogue'
 	| 'shorten'
 	| 'signs'
+	| 'review'
 	| 'summary'
 	| 'saving'
 	| 'finished';
@@ -23,6 +24,16 @@ export type TranslationLogEntry =
 	| { at: string; type: 'refusal'; reason: string; items: number; backend: string }
 	| { at: string; type: 'failed'; lines: number; reason: string }
 	| { at: string; type: 'shortened'; lines: number; shortened: number }
+	| {
+			at: string;
+			type: 'reviewed';
+			/** Flagged batches sent to the reviewer, lines in them, corrections applied. */
+			batches: number;
+			lines: number;
+			corrections: number;
+			/** Review calls that failed or were refused (their batch stays as it was). */
+			failed: number;
+	  }
 	| {
 			at: string;
 			type: 'sync';

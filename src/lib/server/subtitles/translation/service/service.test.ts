@@ -441,6 +441,7 @@ describe('runTranslationJob', () => {
 			deps: {
 				jobs: service,
 				backends: () => [backendRow] as never,
+				reviewer: () => null,
 				createBackend: () =>
 					({ config: { kind: 'openai', apiKey: '', model: 'gpt-6.1-terra' } }) as never,
 				loadSource: async () => ({

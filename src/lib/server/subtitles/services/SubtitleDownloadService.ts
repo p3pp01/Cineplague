@@ -426,6 +426,33 @@ export class SubtitleDownloadService {
 		});
 	}
 
+	/**
+	 * Write new content over an AI translation already saved (undoing its
+	 * review): same file, atomic replace, media servers told. Only AI
+	 * subtitles are rewritten.
+	 */
+	async rewriteTranslated(subtitleId: string, content: Buffer): Promise<{ size: number }> {
+		const row = (await db.select().from(subtitles).where(eq(subtitles.id, subtitleId)).limit(1))[0];
+		if (!row) throw new Error(`Subtitle not found: ${subtitleId}`);
+		if (row.origin !== 'ai_translation') throw new Error('Only AI subtitles can be rewritten');
+		const path = await resolveStoredSubtitlePath(row);
+		if (!path || !existsSync(path)) throw new Error('Subtitle file not found');
+		const finalPath = await resolveDestructivePathWithinBase(dirname(path), basename(path));
+		if (!finalPath) throw new Error('Refusing to replace a retargeted subtitle symlink');
+		const tempPath = join(dirname(finalPath), `.${basename(finalPath)}.${randomUUID()}.tmp`);
+		try {
+			await writeFile(tempPath, content);
+			await rename(tempPath, finalPath);
+			await applyMediaFileMode(finalPath);
+		} catch (error) {
+			await this.safeUnlink(tempPath);
+			throw error;
+		}
+		await db.update(subtitles).set({ size: content.length }).where(eq(subtitles.id, subtitleId));
+		getMediaBrowserNotifier().queueUpdate(finalPath, 'Modified', 'upgrade');
+		return { size: content.length };
+	}
+
 	/** Root folder path, '' when there is none, null when it is read-only. */
 	private async writableRootPath(rootFolderId: string | null): Promise<string | null> {
 		if (!rootFolderId) return '';

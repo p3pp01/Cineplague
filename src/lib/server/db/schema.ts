@@ -1438,6 +1438,12 @@ export const subtitleTranslationSettings = sqliteTable('subtitle_translation_set
 	shortenLongLines: integer('shorten_long_lines', { mode: 'boolean' }).notNull().default(true),
 	/** A line is shortened when it exceeds its budget by more than this share. */
 	shortenThresholdPercent: integer('shorten_threshold_percent').notNull().default(15),
+	/**
+	 * Backend that reviews the batches the translation flagged (repairs,
+	 * glossary conflicts); null means no review. It may be a backend left off
+	 * for translating.
+	 */
+	reviewBackendId: text('review_backend_id'),
 	updatedAt: text('updated_at')
 		.notNull()
 		.$defaultFn(() => new Date().toISOString())

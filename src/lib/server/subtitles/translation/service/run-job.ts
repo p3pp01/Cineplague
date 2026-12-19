@@ -26,6 +26,8 @@ import {
 	activeBackends,
 	backendFromRow,
 	priceFor,
+	reviewerEstimate,
+	reviewerRow,
 	type TranslationBackendRow
 } from './backends-store.js';
 import { withCallCache } from './cached-backend.js';
@@ -57,6 +59,8 @@ export const AI_TRANSLATION_MARKER = 'Cinephage-AI-Translation';
 export interface RunTranslationJobDeps {
 	jobs: typeof subtitleTranslationJobService;
 	backends: () => TranslationBackendRow[];
+	/** Backend reviewing the flagged batches, or null when the review is off. */
+	reviewer: (settings: { reviewBackendId: string | null }) => TranslationBackendRow | null;
 	createBackend: (row: TranslationBackendRow) => TranslationBackend;
 	loadSource: (job: TranslationJob) => Promise<LoadedTranslationSource | null>;
 	loadTitle: typeof loadTitleContext;
@@ -78,6 +82,7 @@ function defaultDeps(): RunTranslationJobDeps {
 	return {
 		jobs: subtitleTranslationJobService,
 		backends: activeBackends,
+		reviewer: reviewerRow,
 		createBackend: (row) => backendFromRow(row),
 		loadSource: loadJobSource,
 		loadTitle: loadTitleContext,
@@ -162,6 +167,7 @@ function summary(
 ): Record<string, unknown> {
 	return {
 		sourceSync,
+		review: result.review,
 		stats: result.stats,
 		servedBy: result.servedBy,
 		durationMs: result.durationMs,
@@ -285,13 +291,15 @@ export async function runTranslationJob(
 			job.targetLanguage
 		);
 		const mainPrice = priceFor(main);
+		const reviewRow = deps.reviewer(settings);
 		const estimate = estimateTranslation({
 			text: source.text,
 			format: source.candidate.format,
 			options: translationOptions,
 			model: main.model,
 			kind: main.kind as BackendKind,
-			price: mainPrice
+			price: mainPrice,
+			reviewer: reviewerEstimate(reviewRow)
 		});
 		jobs.setRunInfo(job.id, {
 			backendId: main.id,
@@ -333,6 +341,10 @@ export async function runTranslationJob(
 			: undefined;
 		const prices = new Map<TranslationBackend, ReturnType<typeof priceFor>>([[backend, mainPrice]]);
 		if (fallback && fallbackRow) prices.set(fallback, priceFor(fallbackRow));
+		const reviewer = reviewRow
+			? withCallCache(deps.createBackend(reviewRow), job.id, jobs, priceFor(reviewRow))
+			: undefined;
+		if (reviewer && reviewRow) prices.set(reviewer, priceFor(reviewRow));
 
 		const scope = { ...title.scope, targetLanguage: job.targetLanguage };
 		// Series memory (§ 8.2–8.3): the glossary terms found in this source,
@@ -360,6 +372,7 @@ export async function runTranslationJob(
 				options: translationOptions,
 				backend,
 				fallback,
+				reviewer,
 				characters: loadCharacters(scope),
 				glossary,
 				memory,

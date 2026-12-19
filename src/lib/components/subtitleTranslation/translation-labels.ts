@@ -8,6 +8,7 @@ const PHASE_LABELS: Record<TranslationPhase, () => string> = {
 	dialogue: m.activity_translations_phaseDialogue,
 	shorten: m.activity_translations_phaseShorten,
 	signs: m.activity_translations_phaseSigns,
+	review: m.activity_translations_phaseReview,
 	summary: m.activity_translations_phaseSummary,
 	saving: m.activity_translations_phaseSaving,
 	finished: m.activity_translations_phaseFinished

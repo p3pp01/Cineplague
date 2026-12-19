@@ -229,7 +229,8 @@
 				readingSpeedCps: form.readingSpeedCps,
 				maxLineChars: form.maxLineChars,
 				shortenLongLines: form.shortenLongLines,
-				shortenThresholdPercent: form.shortenThresholdPercent
+				shortenThresholdPercent: form.shortenThresholdPercent,
+				reviewBackendId: form.reviewBackendId ?? null
 			});
 			form = { ...settings };
 			sourceLanguagesText = settings.sourceLanguages.join(', ');
@@ -465,6 +466,44 @@
 					description={m.settings_subtitleTranslation_shortenLongLinesHint()}
 				/>
 			</div>
+		</SettingsSection>
+
+		<SettingsSection title={m.settings_subtitleTranslation_reviewTitle()}>
+			<p class="mb-3 text-sm text-base-content/70">
+				{m.settings_subtitleTranslation_reviewHint()}
+			</p>
+			<label class="form-control w-full md:w-1/2">
+				<span class="label-text mb-1 text-sm">{m.settings_subtitleTranslation_reviewer()}</span>
+				<select
+					class="select-bordered select w-full select-sm"
+					value={form.reviewBackendId ?? ''}
+					onchange={(e) => (form.reviewBackendId = e.currentTarget.value || null)}
+				>
+					<option value="">{m.settings_subtitleTranslation_reviewerNone()}</option>
+					{#each backends as backend (backend.id)}
+						<option value={backend.id}>
+							{backend.enabled
+								? m.settings_subtitleTranslation_reviewerOption({
+										name: backend.name,
+										model: backend.model
+									})
+								: m.settings_subtitleTranslation_reviewerOptionDisabled({
+										name: backend.name,
+										model: backend.model
+									})}
+						</option>
+					{/each}
+				</select>
+			</label>
+			{#if form.reviewBackendId && form.reviewBackendId === enabledIds[0]}
+				<p class="mt-2 text-xs text-warning">
+					{m.settings_subtitleTranslation_reviewerSameAsMain()}
+				</p>
+			{:else if form.reviewBackendId && form.reviewBackendId === enabledIds[1]}
+				<p class="mt-2 text-xs text-base-content/60">
+					{m.settings_subtitleTranslation_reviewerAlsoFallback()}
+				</p>
+			{/if}
 		</SettingsSection>
 
 		<SettingsSection title={m.settings_subtitleTranslation_spendingTitle()}>

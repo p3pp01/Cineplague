@@ -9,8 +9,10 @@
 		Loader2,
 		RotateCcw,
 		Settings,
+		Undo2,
 		X
 	} from '@lucide/svelte';
+	import { ConfirmationModal } from '#lib/components/ui/modal/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { withBase } from '#lib/paths.js';
 	import { resolvePath } from '#lib/utils/routing.js';
@@ -18,14 +20,16 @@
 	import {
 		cancelSubtitleTranslationJob,
 		listSubtitleTranslationJobs,
-		retrySubtitleTranslationJob
+		retrySubtitleTranslationJob,
+		revertSubtitleTranslationReview
 	} from '#lib/api/subtitle-translation.js';
 	import { translationPhaseLabel } from './translation-labels.js';
 	import type {
 		TranslationJobStatus,
 		TranslationJobView,
 		TranslationLogEntry,
-		TranslationPhase
+		TranslationPhase,
+		TranslationReviewCategory
 	} from '#lib/types/subtitle-translation.js';
 
 	interface Props {
@@ -44,6 +48,7 @@
 		'dialogue',
 		'shorten',
 		'signs',
+		'review',
 		'summary',
 		'saving'
 	];
@@ -117,6 +122,34 @@
 			busyId = null;
 		}
 	}
+
+	/** Job whose review the user is about to undo. */
+	let revertTarget = $state<TranslationJobView | null>(null);
+
+	async function revertReview() {
+		const job = revertTarget;
+		if (!job) return;
+		busyId = job.id;
+		try {
+			const { reverted, skipped } = await revertSubtitleTranslationReview(job.id);
+			toasts.success(m.activity_translations_reviewRevertDone({ count: reverted }));
+			if (skipped) toasts.warning(m.activity_translations_reviewRevertSkipped({ count: skipped }));
+			await loadRecent();
+		} catch (e) {
+			toasts.error(e instanceof Error ? e.message : String(e));
+		} finally {
+			busyId = null;
+			revertTarget = null;
+		}
+	}
+
+	const reviewCategoryLabels: Record<TranslationReviewCategory, () => string> = {
+		accuracy: m.activity_translations_reviewCategoryAccuracy,
+		fluency: m.activity_translations_reviewCategoryFluency,
+		terminology: m.activity_translations_reviewCategoryTerminology,
+		register: m.activity_translations_reviewCategoryRegister,
+		length: m.activity_translations_reviewCategoryLength
+	};
 
 	const statusLabels: Record<TranslationJobStatus, () => string> = {
 		queued: m.settings_subtitleTranslation_statusQueued,
@@ -233,6 +266,17 @@
 					shortened: entry.shortened,
 					lines: entry.lines
 				});
+			case 'reviewed':
+				return entry.failed
+					? m.activity_translations_logReviewedWithFailures({
+							batches: entry.batches,
+							corrections: entry.corrections,
+							failed: entry.failed
+						})
+					: m.activity_translations_logReviewed({
+							batches: entry.batches,
+							corrections: entry.corrections
+						});
 		}
 	}
 
@@ -241,7 +285,8 @@
 		if (
 			entry.type === 'refusal' ||
 			(entry.type === 'characters' && entry.error) ||
-			(entry.type === 'sync' && entry.outcome !== 'synced')
+			(entry.type === 'sync' && entry.outcome !== 'synced') ||
+			(entry.type === 'reviewed' && entry.failed > 0)
 		) {
 			return 'text-warning';
 		}
@@ -390,6 +435,93 @@
 						<li>{m.activity_translations_servedBy({ models: result.servedBy.join(', ') })}</li>
 					{/if}
 				</ul>
+			</div>
+		{/if}
+
+		{#if result?.review && !ACTIVE.includes(job.status)}
+			{@const review = result.review}
+			<div>
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<div class="text-xs font-medium text-base-content/60">
+						{m.activity_translations_reviewTitle({ model: review.model })}
+					</div>
+					{#if review.corrections.length && !review.revertedAt && job.status === 'completed'}
+						<button
+							class="btn gap-1 btn-ghost btn-xs"
+							disabled={busyId === job.id}
+							onclick={() => (revertTarget = job)}
+						>
+							<Undo2 size={12} />
+							{m.activity_translations_reviewRevert()}
+						</button>
+					{/if}
+				</div>
+				<ul class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-base-content/70">
+					{#if review.batches === 0}
+						<li>{m.activity_translations_reviewNothingFlagged()}</li>
+					{:else}
+						<li>
+							{m.activity_translations_reviewSummary({
+								batches: review.batches,
+								lines: review.lines,
+								corrections: review.corrections.length
+							})}
+						</li>
+						{#if review.reasons.repaired}
+							<li>
+								{m.activity_translations_reviewReasonRepaired({ count: review.reasons.repaired })}
+							</li>
+						{/if}
+						{#if review.reasons.glossary}
+							<li>
+								{m.activity_translations_reviewReasonGlossary({ count: review.reasons.glossary })}
+							</li>
+						{/if}
+						{#if review.failed}
+							<li class="text-warning">
+								{m.activity_translations_reviewFailed({ count: review.failed })}
+							</li>
+						{/if}
+					{/if}
+				</ul>
+				{#if review.revertedAt}
+					<p class="mt-1 text-xs text-warning">
+						{m.activity_translations_reviewReverted({ count: review.revertedLines ?? 0 })}
+					</p>
+				{/if}
+				{#if review.conflicts.length}
+					<p class="mt-1 text-xs text-base-content/70">
+						{m.activity_translations_reviewConflicts({
+							terms: review.conflicts
+								.map((c) => `${c.source}: ${c.expected} (≠ ${c.proposed})`)
+								.join('; ')
+						})}
+					</p>
+				{/if}
+				{#if review.corrections.length}
+					<details class="mt-1">
+						<summary class="cursor-pointer text-xs text-base-content/70">
+							{m.activity_translations_reviewCorrections({ count: review.corrections.length })}
+						</summary>
+						<ul class="mt-2 max-h-80 space-y-2 overflow-y-auto text-xs">
+							{#each review.corrections as correction, i (i)}
+								<li class="rounded-box bg-base-200 px-3 py-2">
+									<div class="flex flex-wrap items-center gap-2">
+										<span class="badge badge-ghost badge-xs">
+											{reviewCategoryLabels[correction.category]?.() ?? correction.category}
+										</span>
+										<span class="text-base-content/50">{correction.source}</span>
+									</div>
+									<div class="mt-1 text-base-content/50 line-through">{correction.before}</div>
+									<div class="text-success">{correction.after}</div>
+									{#if correction.note}
+										<div class="mt-0.5 text-base-content/50 italic">{correction.note}</div>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					</details>
+				{/if}
 			</div>
 		{/if}
 
@@ -555,3 +687,16 @@
 		</section>
 	{/if}
 </div>
+
+<ConfirmationModal
+	open={revertTarget !== null}
+	title={m.activity_translations_reviewRevertTitle()}
+	message={m.activity_translations_reviewRevertMessage({
+		count: revertTarget?.result?.review?.corrections.length ?? 0
+	})}
+	confirmLabel={m.activity_translations_reviewRevert()}
+	confirmVariant="warning"
+	loading={busyId !== null && busyId === revertTarget?.id}
+	onConfirm={revertReview}
+	onCancel={() => (revertTarget = null)}
+/>

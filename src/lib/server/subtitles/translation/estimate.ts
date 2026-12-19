@@ -25,6 +25,16 @@ const OUTPUT_TOKENS_PER_CHAR: Record<BackendKind, number> = {
 	openai_compatible: 1.5
 };
 
+/**
+ * The review reads again only the flagged batches: in the first jobs 1–3
+ * batches out of ~11 needed a repair, so a third of the text is a generous
+ * guess. Each line goes in with its source and translation, and only the
+ * corrections come out (plus the reviewer's reasoning).
+ */
+const REVIEW_SHARE = 0.3;
+const REVIEW_INPUT_TOKENS_PER_CHAR = 4;
+const REVIEW_OUTPUT_TOKENS_PER_CHAR = 0.6;
+
 export interface TranslationEstimate {
 	units: number;
 	/** Distinct texts sent to the model, after deduplication. */
@@ -32,8 +42,10 @@ export interface TranslationEstimate {
 	characters: number;
 	inputTokens: number;
 	outputTokens: number;
-	/** Null when the model has no known price. */
+	/** Null when the model has no known price. Includes the review when there is a reviewer. */
 	costUsd: number | null;
+	/** Share of the review in `costUsd`; null without a reviewer or with an unknown price. */
+	reviewCostUsd: number | null;
 }
 
 export function estimateTranslation(input: {
@@ -43,6 +55,8 @@ export function estimateTranslation(input: {
 	model: string;
 	kind: BackendKind;
 	price?: ModelPrice | null;
+	/** Backend reviewing the flagged batches, when the review is on. */
+	reviewer?: { model: string; price?: ModelPrice | null } | null;
 }): TranslationEstimate {
 	const doc = parseSubtitleDocument(input.text, input.format);
 	classifyDocument(doc);
@@ -58,12 +72,31 @@ export function estimateTranslation(input: {
 		{ inputTokens, outputTokens, cachedInputTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 },
 		input.price ?? undefined
 	);
+	let reviewCostUsd: number | null = null;
+	if (input.reviewer) {
+		const reviewed = characters * REVIEW_SHARE;
+		reviewCostUsd = costOf(
+			input.reviewer.model,
+			{
+				inputTokens: Math.ceil(reviewed * REVIEW_INPUT_TOKENS_PER_CHAR),
+				outputTokens: Math.ceil(reviewed * REVIEW_OUTPUT_TOKENS_PER_CHAR),
+				cachedInputTokens: 0,
+				cacheWriteTokens: 0,
+				reasoningTokens: 0
+			},
+			input.reviewer.price ?? undefined
+		);
+	}
 	return {
 		units: doc.units.length,
 		groups: groups.length,
 		characters,
 		inputTokens,
 		outputTokens,
-		costUsd
+		costUsd:
+			costUsd === null || (input.reviewer && reviewCostUsd === null)
+				? null
+				: costUsd + (reviewCostUsd ?? 0),
+		reviewCostUsd
 	};
 }

@@ -8,6 +8,7 @@ import {
 	type SubtitleTranslationSettingsPatch
 } from '#lib/server/subtitles/translation/service/settings.js';
 import { translationSettingsSchema } from '#lib/server/subtitles/translation/service/api.js';
+import { getBackendRow } from '#lib/server/subtitles/translation/service/backends-store.js';
 
 /** GET /api/subtitles/translation/settings, with this month's spending. */
 export const GET: RequestHandler = async (event) => {
@@ -25,6 +26,9 @@ export const PUT: RequestHandler = async (event) => {
 	const authError = requireAdmin(event);
 	if (authError) return authError;
 	const patch = await parseBody(event.request, translationSettingsSchema);
+	if (patch.reviewBackendId && !getBackendRow(patch.reviewBackendId)) {
+		return Response.json({ error: 'The reviewer backend does not exist' }, { status: 400 });
+	}
 	return Response.json({
 		success: true,
 		settings: updateTranslationSettings(patch as SubtitleTranslationSettingsPatch)
