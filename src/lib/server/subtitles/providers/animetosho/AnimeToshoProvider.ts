@@ -190,24 +190,6 @@ export function trackFormat(format: string | null | undefined): SubtitleFormat |
 }
 
 /**
- * Anime naming `Title Season 2 - 05`, `Title 2nd Season - 05`, `Title S2 - 05`:
- * the season, then a dash and the zero-padded episode number. The shared
- * parser reads `Season 2 - 05` as a pack of seasons 2 to 5, so it is read
- * here first.
- */
-const SEASON_DASH_EPISODE_RE =
-	/(?:\bseason\s*(\d{1,2})|\b(\d{1,2})(?:st|nd|rd|th)\s+season|\bs(\d{1,2}))\s+-\s+(\d{2,4})(?:v\d)?(?=[\s.[(]|$)/i;
-
-export function seasonDashEpisode(title: string): { season: number; episode: number } | null {
-	const match = SEASON_DASH_EPISODE_RE.exec(title);
-	if (!match) return null;
-	return {
-		season: Number(match[1] ?? match[2] ?? match[3]),
-		episode: Number(match[4])
-	};
-}
-
-/**
  * How a release title relates to the wanted episode: `episode` names it
  * (`S02E05`, `- 05`), `batch` is a pack of the wanted season, null is anything
  * else. A movie search (no episode) takes every release.
@@ -218,10 +200,6 @@ export function classifyRelease(
 	episode: number | undefined
 ): 'episode' | 'batch' | null {
 	if (season === undefined || episode === undefined) return 'episode';
-	const dashed = seasonDashEpisode(title);
-	if (dashed) {
-		return dashed.season === season && dashed.episode === episode ? 'episode' : null;
-	}
 	const info = extractEpisode(title)?.info;
 	if (!info) return null;
 

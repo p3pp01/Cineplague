@@ -172,8 +172,10 @@ describe('classifyRelease', () => {
 			'episode'
 		);
 		expect(classifyRelease('[Group] Title S2 - 05 (1080p).mkv', 2, 5)).toBe('episode');
-		// A real range of seasons is still a pack.
+		// A season pack and a real range of seasons are still packs.
 		expect(classifyRelease('[DB] Yofukashi no Uta Season 2 [BD1080p]', 2, 5)).toBe('batch');
+		expect(classifyRelease('[DB] Yofukashi no Uta Season 1-3 [BD1080p]', 2, 5)).toBe('batch');
+		expect(classifyRelease('[DB] Yofukashi no Uta Season 1-3 [BD1080p]', 4, 5)).toBeNull();
 	});
 
 	it('takes every release for a movie', () => {
