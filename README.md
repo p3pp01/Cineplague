@@ -4,8 +4,8 @@
 
 <p align="center">
   <a href="https://github.com/Cinephage/Cinephage"><img src="https://img.shields.io/badge/fork%20of-Cinephage-ef4444?style=flat-square&labelColor=334155" alt="Fork of Cinephage"></a>&nbsp;
-  <a href="https://github.com/p3pp01/Cinephage/commits/main"><img src="https://img.shields.io/github/last-commit/p3pp01/Cinephage/main?style=flat-square&labelColor=334155&color=ef4444" alt="Last commit"></a>&nbsp;
-  <a href="https://github.com/p3pp01/Cinephage/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-ef4444?style=flat-square&labelColor=334155" alt="GPL-3.0 license"></a>
+  <a href="https://github.com/p3pp01/Cineplague/commits/main"><img src="https://img.shields.io/github/last-commit/p3pp01/Cineplague/main?style=flat-square&labelColor=334155&color=ef4444" alt="Last commit"></a>&nbsp;
+  <a href="https://github.com/p3pp01/Cineplague/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-ef4444?style=flat-square&labelColor=334155" alt="GPL-3.0 license"></a>
 </p>
 
 <p align="center">
@@ -79,7 +79,7 @@ These changes are on top of Cinephage's `dev` branch, which Cineplague follows.
 Cineplague has no published image: you build it from this repository. The container, database and port (`3000`) are the same as Cinephage's.
 
 ```bash
-git clone https://github.com/p3pp01/Cinephage.git cineplague
+git clone https://github.com/p3pp01/Cineplague.git cineplague
 cd cineplague
 cp .env.example .env
 ```
@@ -205,7 +205,7 @@ These come from Cinephage. Cineplague looks the same, plus the new pages listed 
 
 ## Reporting problems
 
-- **[GitHub Issues on this fork](https://github.com/p3pp01/Cinephage/issues)**: bugs and requests for Cineplague
+- **[GitHub Issues on this fork](https://github.com/p3pp01/Cineplague/issues)**: bugs and requests for Cineplague
 - Please don't take Cineplague problems to Cinephage's Discord or issue tracker. If you can reproduce a bug on plain Cinephage, report it [upstream](https://github.com/Cinephage/Cinephage/issues).
 - **[Security policy](SECURITY.md)**: how to report a vulnerability
 
