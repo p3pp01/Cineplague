@@ -173,7 +173,7 @@ The usual setup is five apps that each own a slice of the same problem, wired to
 
 ## Screenshots
 
-These come from Cinephage. Cineplague has the same layout, plus the new pages listed above, its own name and logo, and its own red-and-bone themes.
+Taken from a running Cineplague instance with the Cineplague Dark theme.
 
 <p align="center">
   <img src="screenshots/dashboard.webp" alt="Dashboard with library totals, quick actions, recently added movies and TV, and recent history" width="100%">
@@ -182,21 +182,27 @@ These come from Cinephage. Cineplague has the same layout, plus the new pages li
 </p>
 
 <p align="center">
-  <img src="screenshots/discover.webp" alt="Discover with a poster grid across movies and TV" width="100%">
+  <img src="screenshots/discover.webp" alt="Discover with a poster grid of Japanese movies and TV shows" width="100%">
   <br>
   <sub><b>Discover</b>: catalogue search with filters and smart lists</sub>
 </p>
 
 <p align="center">
-  <img src="screenshots/movie-detail.webp" alt="Movie detail page with monitoring status, quality, cast and where to watch" width="100%">
+  <img src="screenshots/search-queue.webp" alt="Activity, Searches tab: a table of search records with status, failures, quality profile, source and next attempt" width="100%">
   <br>
-  <sub><b>Movie details</b>: monitoring, quality, cast, availability and files in one place</sub>
+  <sub><b>Search queue</b>: every automatic search, its failures and when it runs again</sub>
 </p>
 
 <p align="center">
-  <img src="screenshots/music.webp" alt="Music library with album artwork and monitored status" width="100%">
+  <img src="screenshots/ai-translation-queue.webp" alt="Activity, Translations tab: finished AI translation jobs, one expanded with lines, time, cost, model calls and retries" width="100%">
   <br>
-  <sub><b>Music</b>: artist and album library built on MusicBrainz</sub>
+  <sub><b>AI translation queue</b>: running and finished jobs, with cost and model calls per job</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/ai-translation-settings.webp" alt="AI translation settings: AI backends, source languages, honorifics, signs and lyrics, spending caps" width="100%">
+  <br>
+  <sub><b>AI translation settings</b>: backends, translation options and a monthly budget</sub>
 </p>
 
 ## What it is not
