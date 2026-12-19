@@ -83,3 +83,31 @@ describe('episode patterns (#513 regressions)', () => {
 		expect(title).toBe('Mob Land');
 	});
 });
+
+// The full set of names lives in ../fixtures/anime-season-dash-titles.txt
+// (anime-season-dash-corpus.test.ts); these cover what the corpus does not.
+describe('anime "Season N - EE" episodes', () => {
+	it('reads "Season 2 - 05" as season 2 episode 5, not seasons 2-5', () => {
+		const match = extractEpisode(
+			'[LastLight] Yofukashi no Uta Season 2 - 05 [WebRip 1080p AV1 Multi-Subs Alicia].mkv'
+		);
+		expect(match?.info).toMatchObject({ season: 2, episodes: [5], isSeasonPack: false });
+		expect(match?.info.seasons).toBeUndefined();
+		expect(match?.matchedText).toBe('Season 2 - 05');
+	});
+
+	it('cuts the title before the season marker', () => {
+		expect(extractTitleBeforeEpisode('Yofukashi no Uta Season 2 - 05 [WebRip 1080p]')).toBe(
+			'Yofukashi no Uta'
+		);
+		expect(extractTitleBeforeEpisode('Sousou no Frieren 2nd Season - 05 [1080p]')).toBe(
+			'Sousou no Frieren'
+		);
+	});
+
+	it('leaves word-based season markers alone in movie mode', () => {
+		const match = extractEpisode('Open Season 2 - 05 1080p', { movieMode: true });
+		expect(match?.info.season).toBeUndefined();
+		expect(match?.info.episodes).toBeUndefined();
+	});
+});

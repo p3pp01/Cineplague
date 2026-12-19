@@ -1,0 +1,83 @@
+# Anime "Season N - EE" release names + expected parse results
+#
+# Fansub groups (LastLight, kikuri, Erai-raws, SubsPlease, ...) name single
+# episodes "Title Season 2 - 05", "Title 2nd Season - 05" or "Title S2 - 05".
+# The season range pattern used to read "Season 2 - 05" as a pack of
+# seasons 2-5, which hid the episode from episode and season searches and
+# let multi-season and complete-series pack searches grab it as a pack.
+#
+# The episode titles below are the shapes these groups publish (the first
+# ones are the names that exposed the bug); the pack titles are the range
+# shapes that must stay packs.
+#
+# A `# expect:` comment DIRECTLY AFTER a title declares the result:
+#
+#   # expect: episode season=2 ep=5    single episode 5 of season 2
+#   # expect: pack season=2            single-season pack
+#   # expect: pack seasons=1-3         multi-season pack covering 1..3
+#
+# anime-season-dash-corpus.test.ts (one folder up) checks every title both
+# through parseRelease (indexer results) and through extractEpisode on the
+# raw name (the AnimeTosho subtitle provider reads file names that way).
+
+# --- single episodes: "Season N - EE" ---
+[LastLight] Yofukashi no Uta Season 2 - 05 [WebRip 1080p AV1 Multi-Subs Alicia].mkv
+# expect: episode season=2 ep=5
+[LastLight] Yofukashi no Uta Season 2 - 05 [WebRip 1080p].mkv
+# expect: episode season=2 ep=5
+[kikuri] Title Season 2 - 05 (BD 1080p).mkv
+# expect: episode season=2 ep=5
+[LastLight] Yofukashi no Uta Season 2 - 12 [WebRip 1080p].mkv
+# expect: episode season=2 ep=12
+[LastLight] Yofukashi no Uta Season 1 - 01 [WebRip 1080p].mkv
+# expect: episode season=1 ep=1
+[Group] Title Season 2 - 05v2 [1080p].mkv
+# expect: episode season=2 ep=5
+[Group] Title Season 1 - 105 [1080p].mkv
+# expect: episode season=1 ep=105
+[Group] Title Season 2 - 05[1080p].mkv
+# expect: episode season=2 ep=5
+[Group] Title Season 2 - 05.mkv
+# expect: episode season=2 ep=5
+[Group] Title Season 2 – 05 (1080p).mkv
+# expect: episode season=2 ep=5
+
+# --- single episodes: "Nth Season - EE" ---
+[Erai-raws] Sousou no Frieren 2nd Season - 05 [1080p CR WEB-DL AVC AAC][MultiSub][42940134]
+# expect: episode season=2 ep=5
+[DB] Sousou no Frieren 2nd Season - 05 [1080p].mkv
+# expect: episode season=2 ep=5
+[Group] Oshi no Ko 3rd Season - 11v2 [1080p].mkv
+# expect: episode season=3 ep=11
+[Group] Title 1st Season - 03 [1080p].mkv
+# expect: episode season=1 ep=3
+
+# --- single episodes: "SN - EE" ---
+[Group] Title S2 - 05 (1080p).mkv
+# expect: episode season=2 ep=5
+[Group] Title S2 - 05.mkv
+# expect: episode season=2 ep=5
+[Group] Title S2 - 05[1080p].mkv
+# expect: episode season=2 ep=5
+
+# --- packs that must stay packs ---
+Title Season 1-3 1080p BluRay x264-GROUP
+# expect: pack seasons=1-3
+Title S01-S03 1080p BluRay x264-GROUP
+# expect: pack seasons=1-3
+Title S01-03 1080p BluRay x264-GROUP
+# expect: pack seasons=1-3
+Title Seasons 1 - 3 1080p WEB-DL
+# expect: pack seasons=1-3
+Title Season 1 - 3 1080p WEB-DL
+# expect: pack seasons=1-3
+Title Seasons 1 - 10 1080p WEB-DL
+# expect: pack seasons=1-10
+Title Season 1 - 10 Complete 1080p WEB-DL
+# expect: pack seasons=1-10
+Title Season 2 - 2024 1080p WEB-DL
+# expect: pack season=2
+[DB] Yofukashi no Uta Season 2 [BD1080p]
+# expect: pack season=2
+[Ironclad] Sousou no Frieren - S02 [WEB.1080p.AV1] | Frieren (Multi-Audio, Multi-Subs)
+# expect: pack season=2

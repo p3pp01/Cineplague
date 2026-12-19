@@ -202,6 +202,23 @@ const EPISODE_PATTERNS: EpisodePattern[] = [
 			return { seasons: [startSeason, endSeason], isSeasonPack: true };
 		}
 	},
+	// Fansub season + episode with the word form: "Season 2 - 05",
+	// "Season 2 - 05v2", "2nd Season - 11", "Season 1 - 105". The episode
+	// is written with 2-4 digits behind a spaced dash, which the season
+	// range pattern below would otherwise read as seasons 2-5. Real ranges
+	// stay with that pattern: a tight dash ("Season 1-3"), a one-digit end
+	// ("Season 1 - 3"), the plural "Seasons", a year ("Season 2 - 2024")
+	// or a pack word after the number ("Season 1 - 10 Complete").
+	{
+		pattern:
+			/(?:\bSeason[\s._]*(\d{1,2})|\b(\d{1,2})(?:st|nd|rd|th)[\s._]+Season)\s+[-–—]\s+(?!(?:19|20)\d{2}(?!\d))(\d{2,4})(?:v\d+)?(?=[\s(\[]|\.(?!\d)|$)(?![\s._-]*(?:complete|collection|box[\s._-]?set|pack)\b)/i,
+		skipInMovieMode: true,
+		extract: (match) => ({
+			season: parseInt(match[1] ?? match[2], 10),
+			episodes: [parseInt(match[3], 10)],
+			isSeasonPack: false
+		})
+	},
 	{
 		pattern:
 			/\bSeasons?[\s:._-]*(\d{1,2})\s*(?:[-–—]|to|through|thru)\s*(\d{1,2})(?:\s*(?:of|\/)\s*\d{1,2})?\b/i,
@@ -568,8 +585,10 @@ const EPISODE_PATTERNS: EpisodePattern[] = [
 	// Fansub/anime season+episode with dash notation: "S1 - 08", "S2 - 12v2"
 	// Must appear before the season-pack S\d pattern so "S1 - 08" is not
 	// consumed as a season-1 pack with a leftover " - 08" that can't be parsed.
+	// The episode may be followed directly by a bracket or a file extension
+	// ("S2 - 05[1080p]", "S2 - 05.mkv" in an unnormalised file name).
 	{
-		pattern: /\bS(\d{1,2})\s+-\s+(\d{2,4})(?:v\d+)?(?=[\s(]|$)/i,
+		pattern: /\bS(\d{1,2})\s+[-–—]\s+(\d{2,4})(?:v\d+)?(?=[\s(\[]|\.(?!\d)|$)/i,
 		extract: (match) => ({
 			season: parseInt(match[1], 10),
 			episodes: [parseInt(match[2], 10)],
