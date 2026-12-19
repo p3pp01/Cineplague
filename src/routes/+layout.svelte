@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { stripBase, withBase } from '#lib/paths.js';
+	import { LOGO_PATH } from '#lib/branding.js';
 	import './layout.css';
 	import { browser } from '$app/env';
-	import { goto, refreshAll } from '$app/navigation';
+	import { afterNavigate, goto, refreshAll } from '$app/navigation';
 	import type { ReadonlyURL } from '$app/state';
 	import { ThemeSelector, LanguageSelector, UserAvatar } from '#lib/components/ui/index.js';
 	import { NotificationBell } from '#lib/components/requests/index.js';
@@ -34,6 +35,7 @@
 		ChevronLeft,
 		ChevronRight,
 		ChevronDown,
+		ChevronUp,
 		Compass,
 		Library,
 		User,
@@ -52,8 +54,6 @@
 		FolderCog,
 		Ban,
 		Users,
-		Globe,
-		Palette,
 		Pin,
 		Inbox,
 		Bug
@@ -189,22 +189,35 @@
 		}
 	}
 
-	function openFooterDropdownOnExpand(type: 'language' | 'theme'): void {
-		layoutState.isSidebarExpanded = true;
-		const triggerId = type === 'language' ? 'sidebar-language-trigger' : 'sidebar-theme-trigger';
-		const tryOpen = (attempt = 0) => {
-			const trigger = document.getElementById(triggerId) as HTMLElement | null;
-			if (!trigger) {
-				if (attempt < 5) {
-					setTimeout(() => tryOpen(attempt + 1), 40);
-				}
-				return;
-			}
-			trigger.focus();
-			trigger.click();
-		};
-		setTimeout(() => tryOpen(), 60);
+	// Account panel at the bottom of the sidebar.
+	let isAccountMenuOpen = $state(false);
+
+	function closeAccountMenu(): void {
+		isAccountMenuOpen = false;
+		closeMobileDrawer();
 	}
+
+	function handleAccountMenuWindowClick(event: MouseEvent): void {
+		if (!isAccountMenuOpen) return;
+		const target = event.target as HTMLElement | null;
+		if (!target?.closest('.account-menu')) isAccountMenuOpen = false;
+	}
+
+	function handleAccountMenuKeydown(event: KeyboardEvent): void {
+		if (event.key === 'Escape') isAccountMenuOpen = false;
+	}
+
+	afterNavigate(() => {
+		isAccountMenuOpen = false;
+	});
+
+	const accountName = $derived(data.user?.displayUsername || data.user?.username || '?');
+	const accountAvatar = $derived(
+		(data.user?.image && withBase(data.user.image)) ??
+			(data.user?.mediaServerId
+				? withBase(`/api/user/media-server/avatar/${data.user.mediaServerId}`)
+				: null)
+	);
 
 	async function handleLogout(): Promise<void> {
 		if (isLoggingOut) return;
@@ -639,8 +652,10 @@
 <svelte:head>
 	<link rel="icon" type="image/png" sizes="64x64" href={withBase('/favicon.png')} />
 	<link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
-	<link rel="apple-touch-icon" href={withBase('/logo.png')} />
+	<link rel="apple-touch-icon" href={withBase(LOGO_PATH)} />
 </svelte:head>
+
+<svelte:window onclick={handleAccountMenuWindowClick} onkeydown={handleAccountMenuKeydown} />
 
 {#if useFocusedLayout}
 	{@render children()}
@@ -680,7 +695,7 @@
 					</label>
 				</div>
 				<div class="mx-2 flex min-w-0 flex-1 items-center gap-2 px-2">
-					<img src={withBase('/logo.png')} alt="" class="h-8 w-8 rounded" />
+					<img src={withBase(LOGO_PATH)} alt="" class="h-8 w-8 rounded" />
 					<div class="relative min-w-0">
 						<span class="block truncate pr-10 text-xl leading-tight font-bold"
 							>{m.common_appName()}</span
@@ -751,7 +766,7 @@
 				>
 					{#if layoutState.isSidebarExpanded}
 						<div class="flex min-w-0 items-center gap-2">
-							<img src={withBase('/logo.png')} alt="" class="h-7 w-7 rounded" />
+							<img src={withBase(LOGO_PATH)} alt="" class="h-7 w-7 rounded" />
 							<div class="relative min-w-0">
 								<span class="block truncate pr-10 text-xl leading-tight font-bold"
 									>{m.common_appName()}</span
@@ -768,7 +783,7 @@
 						<div class="relative -mr-1 -ml-3">
 							<div class="grid h-11 w-11 place-items-center rounded-lg bg-base-100/70">
 								<img
-									src={withBase('/logo.png')}
+									src={withBase(LOGO_PATH)}
 									alt={m.common_appName()}
 									class="h-9 w-9 rounded object-contain"
 								/>
@@ -828,7 +843,7 @@
 
 				<!-- Navigation -->
 				<div
-					class="min-h-0 grow overflow-y-auto"
+					class="sidebar-scroll min-h-0 grow overflow-x-hidden overflow-y-auto"
 					class:px-2={layoutState.isSidebarExpanded}
 					class:pl-2={!layoutState.isSidebarExpanded}
 					class:pr-0={!layoutState.isSidebarExpanded}
@@ -836,7 +851,7 @@
 					class:pt-1={!layoutState.isSidebarExpanded}
 				>
 					<ul
-						class="menu flex-nowrap gap-1 {layoutState.isSidebarExpanded
+						class="menu w-full flex-nowrap gap-1 {layoutState.isSidebarExpanded
 							? ''
 							: 'sidebar-collapsed-shell px-1 py-2'}"
 					>
@@ -952,198 +967,156 @@
 					</ul>
 				</div>
 
-				<!-- Sidebar Footer -->
-				<div class="border-t border-base-300 p-2">
-					{#if layoutState.isSidebarExpanded}
-						<div class="rounded-xl border border-base-300/70 bg-base-100/70 p-2 shadow-sm">
-							<div class="flex items-center justify-between px-2 pb-2">
-								<span class="text-xs tracking-wide text-base-content/50">{appVersion ?? ''}</span>
-								<div class="flex items-center gap-1.5">
-									<div class="flex items-center gap-0.5 lg:hidden">
-										{#if isAdminUser}
-											<button
-												type="button"
-												class="btn btn-ghost px-1 text-base-content/40 btn-xs hover:text-base-content/70"
-												title={m.bugreport_title()}
-												onclick={() => bugReport.openReport()}
-											>
-												<Bug class="h-3.5 w-3.5" />
-											</button>
-										{/if}
-										<a
-											href={GITHUB_URL}
-											target="_blank"
-											rel="noopener noreferrer"
-											class="btn btn-ghost px-1 text-base-content/40 btn-xs hover:text-base-content/70"
-											title="GitHub"
-										>
-											<svg
-												xmlns="http://www.w3.org/2000/svg"
-												class="h-3.5 w-3.5"
-												viewBox="0 0 24 24"
-												fill="currentColor"
-											>
-												<path
-													d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"
-												></path>
-											</svg>
-										</a>
-									</div>
-									<div class="hidden items-center lg:flex">
-										{#if layoutState.mobileSseStatus === 'connected'}
-											<span class="badge gap-1 badge-xs badge-success">
-												<Wifi class="h-3 w-3" />
-												{m.common_live()}
-											</span>
-										{:else if layoutState.mobileSseStatus === 'error'}
-											<span class="badge gap-1 badge-xs badge-warning">
-												<Loader2 class="h-3 w-3 animate-spin" />
-												{m.common_reconnecting()}
-											</span>
-										{:else if layoutState.mobileSseStatus === 'connecting'}
-											<span class="badge gap-1 badge-xs badge-info">
-												<Loader2 class="h-3 w-3 animate-spin" />
-												{m.common_connecting()}
-											</span>
-										{/if}
-									</div>
-								</div>
-							</div>
-							<div class="space-y-1 border-t border-base-300/70 pt-2">
-								<LanguageSelector
-									triggerId="sidebar-language-trigger"
-									class="dropdown-top w-full"
-									showLabel={true}
-								/>
-								<ThemeSelector
-									triggerId="sidebar-theme-trigger"
-									class="dropdown-top w-full"
-									showLabel={true}
-								/>
-							</div>
-							<div class="mt-2 border-t border-base-300/70 pt-2">
-								{#if data.user}
-									<a
-										href={resolvePath('/profile')}
-										class="mb-1 flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-base-200"
-										title={m.nav_profile()}
-										onclick={closeMobileDrawer}
-									>
-										<UserAvatar
-											name={data.user.displayUsername || data.user.username || '?'}
-											src={(data.user.image && withBase(data.user.image)) ??
-												(data.user.mediaServerId
-													? withBase(`/api/user/media-server/avatar/${data.user.mediaServerId}`)
-													: null)}
-										/>
-										<span class="min-w-0 flex-1">
-											<span class="block truncate text-sm font-medium">
-												{data.user.displayUsername || data.user.username}
-											</span>
-											{#if data.user.sidebarShowUsername && data.user.username}
-												<span class="block truncate text-xs text-base-content/50">
-													{data.user.username}
-												</span>
-											{/if}
-										</span>
-									</a>
-								{/if}
-								<div class="flex items-center gap-1">
-									<button
-										class="btn flex-1 justify-start btn-ghost text-error btn-sm hover:bg-error/10"
-										onclick={handleLogout}
-										disabled={isLoggingOut}
-										title={m.action_logout()}
-									>
-										{#if isLoggingOut}
-											<span class="loading loading-xs loading-spinner"></span>
-										{:else}
-											<LogOut class="h-4 w-4" />
-										{/if}
-										<span class="ml-2">{m.action_logout()}</span>
-									</button>
-									<div class="hidden items-center gap-0.5 lg:flex">
-										{#if isAdminUser}
-											<button
-												type="button"
-												class="btn btn-ghost px-2 text-base-content/40 btn-xs hover:text-base-content/70"
-												title={m.bugreport_title()}
-												onclick={() => bugReport.openReport()}
-											>
-												<Bug class="h-3.5 w-3.5" />
-											</button>
-										{/if}
-										<a
-											href={GITHUB_URL}
-											target="_blank"
-											rel="noopener noreferrer"
-											class="btn btn-ghost px-2 text-base-content/40 btn-xs hover:text-base-content/70"
-											title="GitHub"
-										>
-											<svg
-												xmlns="http://www.w3.org/2000/svg"
-												class="h-3.5 w-3.5"
-												viewBox="0 0 24 24"
-												fill="currentColor"
-											>
-												<path
-													d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"
-												></path>
-											</svg>
-										</a>
-									</div>
-								</div>
-							</div>
-						</div>
-					{:else}
+				<!-- Sidebar Footer: one compact account row; version, connection,
+				     language, theme, bug report, GitHub and sign-out live in the account
+				     panel it opens (upward when expanded, to the right when collapsed). -->
+				<div class="account-menu relative border-t border-base-300 p-2">
+					{#if isAccountMenuOpen}
 						<div
-							class="-mx-0.8 w-full rounded-xl border border-base-300/70 bg-base-100/70 p-2 shadow-sm"
+							class="absolute z-50 rounded-box border border-base-300 bg-base-100 p-2 shadow-xl {layoutState.isSidebarExpanded
+								? 'right-2 bottom-full left-2 mb-1'
+								: 'bottom-2 left-full ml-3 w-64'}"
 						>
-							<div class="flex flex-col items-center gap-1">
-								<button
-									class="btn w-full justify-center btn-ghost btn-sm"
-									title={m.ui_selectLanguage()}
-									onclick={() => openFooterDropdownOnExpand('language')}
+							{#if data.user}
+								<a
+									href={resolvePath('/profile')}
+									class="flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-base-200"
+									onclick={closeAccountMenu}
 								>
-									<Globe class="h-5 w-5" />
-								</button>
+									<UserAvatar name={accountName} src={accountAvatar} />
+									<span class="min-w-0 flex-1">
+										<span class="block truncate text-sm font-medium">{accountName}</span>
+										<span class="block truncate text-xs text-base-content/50"
+											>{m.nav_profile()}</span
+										>
+									</span>
+								</a>
+								<div class="my-1 border-t border-base-300/70"></div>
+							{/if}
+							<LanguageSelector
+								triggerId="sidebar-language-trigger"
+								class="dropdown-top w-full"
+								showLabel={true}
+							/>
+							<ThemeSelector
+								triggerId="sidebar-theme-trigger"
+								class="dropdown-top w-full"
+								showLabel={true}
+							/>
+							<div class="my-1 border-t border-base-300/70"></div>
+							<div
+								class="flex items-center justify-between gap-2 px-2 py-1 text-xs text-base-content/50"
+							>
+								<span class="truncate tracking-wide">{appVersion ?? ''}</span>
+								{#if layoutState.mobileSseStatus === 'connected'}
+									<span class="badge gap-1 badge-xs badge-success">
+										<Wifi class="h-3 w-3" />
+										{m.common_live()}
+									</span>
+								{:else if layoutState.mobileSseStatus === 'error'}
+									<span class="badge gap-1 badge-xs badge-warning">
+										<Loader2 class="h-3 w-3 animate-spin" />
+										{m.common_reconnecting()}
+									</span>
+								{:else if layoutState.mobileSseStatus === 'connecting'}
+									<span class="badge gap-1 badge-xs badge-info">
+										<Loader2 class="h-3 w-3 animate-spin" />
+										{m.common_connecting()}
+									</span>
+								{/if}
+							</div>
+							<div class="flex items-center gap-1">
 								<button
-									class="btn w-full justify-center btn-ghost btn-sm"
-									title={m.ui_selectTheme()}
-									onclick={() => openFooterDropdownOnExpand('theme')}
-								>
-									<Palette class="h-5 w-5" />
-								</button>
-								<button
-									class="btn w-full justify-center btn-ghost text-error btn-sm hover:bg-error/10"
+									class="btn flex-1 justify-start btn-ghost text-error btn-sm hover:bg-error/10"
 									onclick={handleLogout}
 									disabled={isLoggingOut}
-									title={m.action_logout()}
 								>
 									{#if isLoggingOut}
 										<span class="loading loading-xs loading-spinner"></span>
 									{:else}
 										<LogOut class="h-4 w-4" />
 									{/if}
+									<span class="ml-2">{m.action_logout()}</span>
 								</button>
-								{#if layoutState.mobileSseStatus}
-									{#if layoutState.mobileSseStatus === 'connected'}
-										<span class="badge gap-1 badge-xs badge-success">
-											<Wifi class="h-3 w-3" />
-										</span>
-									{:else if layoutState.mobileSseStatus === 'error'}
-										<span class="badge gap-1 badge-xs badge-warning">
-											<Loader2 class="h-3 w-3 animate-spin" />
-										</span>
-									{:else if layoutState.mobileSseStatus === 'connecting'}
-										<span class="badge gap-1 badge-xs badge-info">
-											<Loader2 class="h-3 w-3 animate-spin" />
-										</span>
-									{/if}
+								{#if isAdminUser}
+									<button
+										type="button"
+										class="btn btn-square btn-ghost text-base-content/50 btn-sm hover:text-base-content"
+										title={m.bugreport_title()}
+										aria-label={m.bugreport_title()}
+										onclick={() => {
+											closeAccountMenu();
+											bugReport.openReport();
+										}}
+									>
+										<Bug class="h-4 w-4" />
+									</button>
 								{/if}
+								<a
+									href={GITHUB_URL}
+									target="_blank"
+									rel="noopener noreferrer"
+									class="btn btn-square btn-ghost text-base-content/50 btn-sm hover:text-base-content"
+									title="GitHub"
+									aria-label="GitHub"
+								>
+									<svg
+										xmlns="http://www.w3.org/2000/svg"
+										class="h-4 w-4"
+										viewBox="0 0 24 24"
+										fill="currentColor"
+									>
+										<path
+											d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"
+										></path>
+									</svg>
+								</a>
 							</div>
 						</div>
 					{/if}
+					<button
+						type="button"
+						class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-base-100"
+						class:justify-center={!layoutState.isSidebarExpanded}
+						class:bg-base-100={isAccountMenuOpen}
+						aria-haspopup="menu"
+						aria-expanded={isAccountMenuOpen}
+						title={m.nav_profile()}
+						onclick={() => (isAccountMenuOpen = !isAccountMenuOpen)}
+					>
+						<span class="relative shrink-0">
+							{#if data.user}
+								<UserAvatar name={accountName} src={accountAvatar} />
+							{:else}
+								<Settings class="h-5 w-5" />
+							{/if}
+							{#if layoutState.mobileSseStatus}
+								<span
+									class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-base-200 {layoutState.mobileSseStatus ===
+									'connected'
+										? 'bg-success'
+										: layoutState.mobileSseStatus === 'error'
+											? 'bg-warning'
+											: 'bg-info'}"
+								></span>
+							{/if}
+						</span>
+						{#if layoutState.isSidebarExpanded}
+							<span class="min-w-0 flex-1 text-left">
+								<span class="block truncate text-sm font-medium">{accountName}</span>
+								{#if data.user?.sidebarShowUsername && data.user.username}
+									<span class="block truncate text-xs text-base-content/50"
+										>{data.user.username}</span
+									>
+								{/if}
+							</span>
+							<ChevronUp
+								class="h-4 w-4 shrink-0 text-base-content/50 transition-transform {isAccountMenuOpen
+									? 'rotate-180'
+									: ''}"
+							/>
+						{/if}
+					</button>
 				</div>
 			</aside>
 		</div>

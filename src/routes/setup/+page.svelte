@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { withBase } from '#lib/paths.js';
+	import { LOGO_PATH } from '#lib/branding.js';
 	import { resolvePath } from '#lib/utils/routing.js';
 	import { goto } from '$app/navigation';
 	import { User, Lock, CheckCircle, AlertCircle } from '@lucide/svelte';
@@ -163,7 +164,7 @@
 		<div class="card-body">
 			<div class="mb-2 text-center">
 				<img
-					src={withBase('/logo.png')}
+					src={withBase(LOGO_PATH)}
 					alt="Cineplague"
 					class="mx-auto h-20 w-20 rounded-2xl object-contain"
 				/>
