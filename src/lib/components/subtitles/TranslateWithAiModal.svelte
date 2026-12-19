@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { Languages, Loader2 } from '@lucide/svelte';
 	import { ModalWrapper, ModalHeader } from '#lib/components/ui/modal/index.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
@@ -88,10 +89,14 @@
 
 	$effect(() => {
 		if (open && scope) {
-			sourceSubtitleId = null;
-			retranslate = false;
-			plan = null;
-			void estimate();
+			// Only opening the dialog (or a new scope) resets it: the choices read
+			// by estimate() must not re-run this, or every choice would be undone.
+			untrack(() => {
+				sourceSubtitleId = null;
+				retranslate = false;
+				plan = null;
+				void estimate();
+			});
 		}
 	});
 

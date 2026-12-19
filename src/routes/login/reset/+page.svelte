@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { withBase } from '#lib/paths.js';
+	import { LOGO_PATH } from '#lib/branding.js';
 	import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '#lib/auth/password-policy.js';
 	import { AlertCircle, ArrowLeft, Eye, EyeOff, KeyRound, Lock } from '@lucide/svelte';
 	import * as m from '#lib/paraglide/messages.js';
@@ -34,7 +35,7 @@
 		<div class="card-body">
 			<div class="mb-6 space-y-2 text-center">
 				<img
-					src={withBase('/logo.png')}
+					src={withBase(LOGO_PATH)}
 					alt="Cineplague"
 					class="mx-auto h-20 w-20 rounded-2xl object-contain"
 				/>
