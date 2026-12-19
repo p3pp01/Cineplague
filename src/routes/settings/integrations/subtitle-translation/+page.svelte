@@ -19,6 +19,7 @@
 	import { toasts } from '#lib/stores/toast.svelte.js';
 	import { resolvePath } from '#lib/utils/routing.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		createTranslationBackend,
 		deleteTranslationBackend,
@@ -163,6 +164,42 @@
 	let maxCostText = $state(initial.maxCostPerJobUsd?.toString() ?? '');
 	let monthlyText = $state(initial.monthlyBudgetUsd?.toString() ?? '');
 	let savingSettings = $state(false);
+
+	// --- Spending meter ---------------------------------------------------
+
+	// Measured against the saved budget, the one the job queue enforces.
+	const monthSpend = $derived(data.monthSpendUsd);
+	const savedBudget = $derived(form.monthlyBudgetUsd);
+	// A budget of 0 lets no job start, so it counts as reached.
+	const budgetRatio = $derived(
+		savedBudget === null ? null : savedBudget > 0 ? monthSpend / savedBudget : 1
+	);
+	const budgetTone = $derived(
+		budgetRatio === null || budgetRatio < 0.8
+			? { bar: 'progress-primary', text: 'text-base-content/70' }
+			: budgetRatio < 1
+				? { bar: 'progress-warning', text: 'text-warning' }
+				: { bar: 'progress-error', text: 'text-error' }
+	);
+	const budgetPercent = $derived.by(() => {
+		if (budgetRatio === null) return '';
+		const percent = Math.round(budgetRatio * 100);
+		return percent === 0 && monthSpend > 0 ? '<1%' : `${percent}%`;
+	});
+	// monthSpendUsd() counts from the 1st of the month in UTC.
+	const budgetResetDate = $derived.by(() => {
+		const now = new Date();
+		const reset = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+		return new Intl.DateTimeFormat(getLocale(), {
+			day: 'numeric',
+			month: 'long',
+			timeZone: 'UTC'
+		}).format(reset);
+	});
+
+	function usd(value: number): string {
+		return `$${value.toFixed(2)}`;
+	}
 
 	function parseMoney(text: string): number | null {
 		const value = Number.parseFloat(text.replace(',', '.'));
@@ -374,12 +411,43 @@
 			</div>
 		</SettingsSection>
 
-		<SettingsSection
-			title={m.settings_subtitleTranslation_spendingTitle()}
-			description={m.settings_subtitleTranslation_monthSpend({
-				amount: data.monthSpendUsd.toFixed(2)
-			})}
-		>
+		<SettingsSection title={m.settings_subtitleTranslation_spendingTitle()}>
+			<div class="mb-4 rounded-box bg-base-200 p-4">
+				<div class="flex flex-wrap items-baseline justify-between gap-2">
+					<div class="flex flex-wrap items-baseline gap-x-2">
+						<span class="text-2xl font-semibold tabular-nums">{usd(monthSpend)}</span>
+						<span class="text-sm text-base-content/70">
+							{savedBudget === null
+								? m.settings_subtitleTranslation_budgetNone()
+								: m.settings_subtitleTranslation_budgetOf({ budget: usd(savedBudget) })}
+						</span>
+					</div>
+					{#if budgetRatio !== null}
+						<span class="text-sm font-medium tabular-nums {budgetTone.text}">{budgetPercent}</span>
+					{/if}
+				</div>
+				{#if budgetRatio !== null && savedBudget !== null}
+					<progress
+						class="progress mt-3 h-2 w-full {budgetTone.bar}"
+						value={Math.min(budgetRatio, 1) * 100}
+						max="100"
+						aria-label={m.settings_subtitleTranslation_budgetMeterLabel()}
+					></progress>
+				{/if}
+				<p class="mt-2 text-xs text-base-content/60">
+					{#if budgetRatio !== null && savedBudget !== null}
+						<span class={budgetRatio >= 1 ? 'font-medium text-error' : ''}>
+							{budgetRatio >= 1
+								? m.settings_subtitleTranslation_budgetReached()
+								: m.settings_subtitleTranslation_budgetLeft({
+										amount: usd(savedBudget - monthSpend)
+									})}
+						</span>
+						·
+					{/if}
+					{m.settings_subtitleTranslation_budgetResets({ date: budgetResetDate })}
+				</p>
+			</div>
 			<div class="grid gap-3 md:grid-cols-2">
 				<label class="form-control w-full">
 					<span class="label-text mb-1 text-sm"
