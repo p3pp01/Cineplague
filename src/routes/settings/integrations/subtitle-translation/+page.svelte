@@ -468,7 +468,7 @@
 		</SettingsSection>
 
 		<SettingsSection title={m.settings_subtitleTranslation_spendingTitle()}>
-			<div class="mb-4 rounded-box bg-base-200 p-4">
+			<div class="mb-4 rounded-box bg-base-300 p-4">
 				<div class="flex flex-wrap items-baseline justify-between gap-2">
 					<div class="flex flex-wrap items-baseline gap-x-2">
 						<span class="text-2xl font-semibold tabular-nums">{usd(monthSpend)}</span>
