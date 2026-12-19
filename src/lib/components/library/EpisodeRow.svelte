@@ -16,6 +16,7 @@
 		Loader2,
 		Captions,
 		CaptionsOff,
+		Languages,
 		Trash2
 	} from '@lucide/svelte';
 	import QualityBadge from './QualityBadge.svelte';
@@ -393,6 +394,16 @@
 							</ul>
 						</div>
 					{/if}
+					{#if !readOnly && onSubtitleTranslate && hasEpisodeFile}
+						<button
+							class="btn btn-square btn-ghost btn-sm"
+							onclick={() => onSubtitleTranslate(episode)}
+							title={m.library_subtitleTranslation_action()}
+							aria-label={m.library_subtitleTranslation_action()}
+						>
+							<Languages size={14} />
+						</button>
+					{/if}
 					{#if episode.file?.mediaInfo}
 						<div class="dropdown dropdown-end">
 							<div tabindex="0" role="button" class="btn btn-square btn-ghost btn-sm">
@@ -727,6 +738,17 @@
 						</li>
 					</ul>
 				</div>
+			{/if}
+
+			{#if !readOnly && onSubtitleTranslate && hasEpisodeFile}
+				<button
+					class="btn btn-ghost btn-xs"
+					onclick={() => onSubtitleTranslate(episode)}
+					title={m.library_subtitleTranslation_action()}
+					aria-label={m.library_subtitleTranslation_action()}
+				>
+					<Languages size={14} />
+				</button>
 			{/if}
 
 			<!-- File info -->

@@ -11,8 +11,8 @@
  *    denominator, e.g. "1 of 1".
  * 4. Badge text is screen-reader readable (role="status", not icon-only).
  */
-import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/svelte';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { render, screen, cleanup, fireEvent } from '@testing-library/svelte';
 import EpisodeRow from './EpisodeRow.svelte';
 import * as m from '#lib/paraglide/messages.js';
 
@@ -200,5 +200,34 @@ describe('EpisodeRow phone action touch targets', () => {
 		const trigger = container.querySelector('.sm\\:hidden [role="button"][title*="subtitle"]');
 		expect(trigger).not.toBeNull();
 		expect(trigger?.classList.contains('btn-sm')).toBe(true);
+	});
+});
+
+describe('EpisodeRow "Translate with AI" button', () => {
+	const translateSelector = `button[title="${m.library_subtitleTranslation_action()}"]`;
+
+	it('shows in both layouts and passes the episode to the handler', async () => {
+		const onSubtitleTranslate = vi.fn();
+		const episode = makeEpisode();
+		const { container } = renderRow(episode, { onSubtitleTranslate });
+		const buttons = container.querySelectorAll<HTMLButtonElement>(translateSelector);
+		// Phone cluster and desktop actions column.
+		expect(buttons.length).toBe(2);
+		expect(buttons[0].classList.contains('btn-sm')).toBe(true);
+		expect(buttons[1].classList.contains('btn-xs')).toBe(true);
+		await fireEvent.click(buttons[1]);
+		expect(onSubtitleTranslate).toHaveBeenCalledWith(episode);
+	});
+
+	it('is hidden without a file, without a handler, or read-only', () => {
+		const onSubtitleTranslate = vi.fn();
+		const noFile = renderRow(makeEpisode({ file: null, hasFile: false }), { onSubtitleTranslate });
+		expect(noFile.container.querySelectorAll(translateSelector).length).toBe(0);
+		cleanup();
+		const noHandler = renderRow(makeEpisode());
+		expect(noHandler.container.querySelectorAll(translateSelector).length).toBe(0);
+		cleanup();
+		const readOnly = renderRow(makeEpisode(), { onSubtitleTranslate, readOnly: true });
+		expect(readOnly.container.querySelectorAll(translateSelector).length).toBe(0);
 	});
 });
