@@ -96,6 +96,7 @@ import {
 	buildEpisodeNfo,
 	nfoPathFor
 } from '#lib/server/library/sidecar/NfoGenerator.js';
+import { removeDeletedVideoSidecars } from '#lib/server/library/sidecar/delete-video-sidecars.js';
 import {
 	downloadSidecarImage,
 	shouldWriteSidecar,
@@ -3929,17 +3930,23 @@ export class ImportService extends EventEmitter {
 				};
 			}
 
-			// Best-effort: remove the .nfo sidecar too, so retiring this file
-			// (e.g. an upgrade bringing in a differently-named replacement)
-			// doesn't leave a stale, orphaned .nfo sitting under the old name.
-			try {
-				await deletePhysicalFile(nfoPathFor(fullPath), !!recycleEnabled, rootFolder.path);
-			} catch (error) {
-				logger.warn(
-					{ fileId, path: nfoPathFor(fullPath), err: error },
-					'Failed to delete/recycle .nfo sidecar (non-fatal)'
-				);
-			}
+			// Best-effort: take the retired file's own sidecars along (.nfo,
+			// subtitles, -thumb) and drop its subtitle rows, so an upgrade does
+			// not leave the old release's subtitles counting as present for the
+			// new file - nor orphans that a scan re-attaches to it.
+			const otherMovieFiles = await db
+				.select({ relativePath: movieFiles.relativePath })
+				.from(movieFiles)
+				.where(and(eq(movieFiles.movieId, movieId), ne(movieFiles.id, fileId)));
+			await removeDeletedVideoSidecars({
+				videoPath: fullPath,
+				owner: { movieId },
+				recycleEnabled: !!recycleEnabled,
+				rootFolderPath: rootFolder.path,
+				remainingVideoPaths: otherMovieFiles.map((file) =>
+					join(rootFolder.path, movie.path, file.relativePath)
+				)
+			});
 
 			// Delete database record
 			await db.delete(movieFiles).where(eq(movieFiles.id, fileId));
@@ -4031,24 +4038,21 @@ export class ImportService extends EventEmitter {
 				};
 			}
 
-			// Best-effort: remove the .nfo sidecar too, so retiring this file
-			// (e.g. an upgrade bringing in a differently-named replacement)
-			// doesn't leave a stale, orphaned .nfo sitting under the old name.
-			try {
-				const nfoPath = nfoPathFor(fullPath);
-				if (await fileExists(nfoPath)) {
-					if (recycleEnabled) {
-						await moveToRecycleBin(nfoPath, rootFolder.path);
-					} else {
-						await unlink(nfoPath);
-					}
-				}
-			} catch (error) {
-				logger.warn(
-					{ fileId, path: nfoPathFor(fullPath), err: error },
-					'Failed to delete/recycle .nfo sidecar (non-fatal)'
-				);
-			}
+			// Best-effort: take the retired file's own sidecars along (.nfo,
+			// subtitles, -thumb) and drop its subtitle rows - see deleteMovieFile.
+			const otherEpisodeFiles = await db
+				.select({ relativePath: episodeFiles.relativePath })
+				.from(episodeFiles)
+				.where(and(eq(episodeFiles.seriesId, seriesId), ne(episodeFiles.id, fileId)));
+			await removeDeletedVideoSidecars({
+				videoPath: fullPath,
+				owner: { episodeIds: fileRecord.episodeIds ?? [] },
+				recycleEnabled: !!recycleEnabled,
+				rootFolderPath: rootFolder.path,
+				remainingVideoPaths: otherEpisodeFiles.map((file) =>
+					join(rootFolder.path, seriesData.path, file.relativePath)
+				)
+			});
 
 			// Delete database record
 			await db.delete(episodeFiles).where(eq(episodeFiles.id, fileId));

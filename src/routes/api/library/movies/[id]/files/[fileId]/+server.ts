@@ -1,17 +1,13 @@
 import type { RequestHandler } from './$types.js';
 import { db } from '#lib/server/db/index.js';
 import { movies, movieFiles, rootFolders } from '#lib/server/db/schema.js';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, ne } from 'drizzle-orm';
 import { rmdir } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { libraryMediaEvents } from '#lib/server/library/LibraryMediaEvents.js';
 import { deletePhysicalFile } from '#lib/server/downloadClients/import/FileTransfer.js';
 import { getFileManagementSettings } from '#lib/server/settings/file-management.js';
-import {
-	deleteSubtitleRows,
-	findSidecarSubtitleRowIds,
-	removeVideoSidecars
-} from '#lib/server/library/sidecar/delete-video-sidecars.js';
+import { removeDeletedVideoSidecars } from '#lib/server/library/sidecar/delete-video-sidecars.js';
 import { createChildLogger } from '#lib/logging/index.js';
 
 const logger = createChildLogger({ module: 'LibraryMovieFilesApi', logDomain: 'scans' });
@@ -51,13 +47,9 @@ export const DELETE: RequestHandler = async ({ params }) => {
 			);
 		}
 
-		// Subtitle rows that point at this video's own sidecars.
-		let sidecarSubtitleIds: string[] = [];
-
 		// Delete (or recycle) file from disk
 		if (file.rootFolderPath && file.moviePath && file.relativePath) {
 			const fullPath = join(file.rootFolderPath, file.moviePath, file.relativePath);
-			sidecarSubtitleIds = await findSidecarSubtitleRowIds(fullPath, { movieId });
 			let recycleEnabled = false;
 			try {
 				({ recycleEnabled } = await getFileManagementSettings());
@@ -70,10 +62,19 @@ export const DELETE: RequestHandler = async ({ params }) => {
 				logger.warn({ fullPath }, '[API] Could not delete movie file from disk');
 			}
 
-			// Remove (or recycle) the video's own sidecars: subtitles, -thumb, .nfo.
-			await removeVideoSidecars(fullPath, {
+			// Remove (or recycle) the video's own sidecars - subtitles, -thumb,
+			// .nfo - and their subtitle rows.
+			const movieDir = join(file.rootFolderPath, file.moviePath);
+			const otherFiles = await db
+				.select({ relativePath: movieFiles.relativePath })
+				.from(movieFiles)
+				.where(and(eq(movieFiles.movieId, movieId), ne(movieFiles.id, fileId)));
+			await removeDeletedVideoSidecars({
+				videoPath: fullPath,
+				owner: { movieId },
 				recycleEnabled,
-				rootFolderPath: file.rootFolderPath
+				rootFolderPath: file.rootFolderPath,
+				remainingVideoPaths: otherFiles.map((other) => join(movieDir, other.relativePath))
 			});
 
 			// Try to remove empty parent directories up to movie folder
@@ -91,7 +92,6 @@ export const DELETE: RequestHandler = async ({ params }) => {
 
 		// Delete file record from database
 		await db.delete(movieFiles).where(eq(movieFiles.id, fileId));
-		await deleteSubtitleRows(sidecarSubtitleIds);
 
 		// Check if movie has any remaining files and update hasFile flag
 		const remainingFiles = await db

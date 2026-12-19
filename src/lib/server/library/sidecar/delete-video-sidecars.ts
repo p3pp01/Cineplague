@@ -112,3 +112,58 @@ export async function deleteSubtitleRows(ids: string[]): Promise<void> {
 	if (ids.length === 0) return;
 	await db.delete(subtitles).where(inArray(subtitles.id, ids));
 }
+
+export interface DeletedVideoSidecarCleanup {
+	/** Absolute path of the video file being deleted. */
+	videoPath: string;
+	owner: SidecarSubtitleOwner;
+	recycleEnabled: boolean;
+	rootFolderPath: string;
+	/**
+	 * Absolute paths of the same item's video files that stay (for an upgrade,
+	 * the newly imported file). Sidecars are matched by name, so when one of
+	 * them has the same stem in the same directory - `Ep.mkv` replaced by
+	 * `Ep.mp4` - the sidecars may already be the remaining file's (its fresh
+	 * .nfo, subtitles imported with the release) and are all left alone.
+	 */
+	remainingVideoPaths: string[];
+}
+
+/**
+ * Sidecar cleanup for one deleted video: remove (or recycle) its subtitles,
+ * -thumb image and .nfo, and drop the subtitle rows pointing at them.
+ *
+ * Call it after the video itself was deleted and BEFORE its file row is: episode
+ * subtitle rows resolve against the directory of their episode file. Never
+ * throws. Returns what was done, `skipped` when a remaining file shares the stem.
+ */
+export async function removeDeletedVideoSidecars(
+	options: DeletedVideoSidecarCleanup
+): Promise<{ skipped: boolean; files: string[]; subtitleRows: number }> {
+	const { videoPath } = options;
+	const dir = dirname(videoPath);
+	const stem = videoStem(videoPath);
+	const shared = options.remainingVideoPaths.some(
+		(other) => other !== videoPath && dirname(other) === dir && videoStem(other) === stem
+	);
+	if (shared) {
+		logger.info(
+			{ videoPath },
+			'Kept sidecars of the deleted video: a remaining file has the same name'
+		);
+		return { skipped: true, files: [], subtitleRows: 0 };
+	}
+
+	const rowIds = await findSidecarSubtitleRowIds(videoPath, options.owner);
+	const files = await removeVideoSidecars(videoPath, {
+		recycleEnabled: options.recycleEnabled,
+		rootFolderPath: options.rootFolderPath
+	});
+	try {
+		await deleteSubtitleRows(rowIds);
+	} catch (error) {
+		logger.warn({ videoPath, err: error }, 'Could not drop the subtitle rows of the deleted video');
+		return { skipped: false, files, subtitleRows: 0 };
+	}
+	return { skipped: false, files, subtitleRows: rowIds.length };
+}

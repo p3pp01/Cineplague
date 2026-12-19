@@ -1,17 +1,13 @@
 import type { RequestHandler } from './$types.js';
 import { db } from '#lib/server/db/index.js';
 import { episodes, episodeFiles, series, rootFolders } from '#lib/server/db/schema.js';
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { rmdir } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { libraryMediaEvents } from '#lib/server/library/LibraryMediaEvents.js';
 import { deletePhysicalFile } from '#lib/server/downloadClients/import/FileTransfer.js';
 import { getFileManagementSettings } from '#lib/server/settings/file-management.js';
-import {
-	deleteSubtitleRows,
-	findSidecarSubtitleRowIds,
-	removeVideoSidecars
-} from '#lib/server/library/sidecar/delete-video-sidecars.js';
+import { removeDeletedVideoSidecars } from '#lib/server/library/sidecar/delete-video-sidecars.js';
 import { createChildLogger } from '#lib/logging/index.js';
 
 const logger = createChildLogger({ module: 'LibraryEpisodeFilesApi', logDomain: 'scans' });
@@ -71,17 +67,9 @@ export const DELETE: RequestHandler = async ({ params }) => {
 			);
 		}
 
-		// Subtitle rows that point at this video's own sidecars. Resolved while
-		// the episode file row still exists, since episode rows resolve against
-		// the directory of their episode file.
-		let sidecarSubtitleIds: string[] = [];
-
 		// Delete file from disk
 		if (file.rootFolderPath && file.seriesPath && file.relativePath) {
 			const fullPath = join(file.rootFolderPath, file.seriesPath, file.relativePath);
-			sidecarSubtitleIds = await findSidecarSubtitleRowIds(fullPath, {
-				episodeIds: fileEpisodeIds
-			});
 			let recycleEnabled = false;
 			try {
 				({ recycleEnabled } = await getFileManagementSettings());
@@ -94,10 +82,20 @@ export const DELETE: RequestHandler = async ({ params }) => {
 				logger.warn({ fullPath }, '[API] Could not delete episode file from disk');
 			}
 
-			// Remove (or recycle) the video's own sidecars: subtitles, -thumb, .nfo.
-			await removeVideoSidecars(fullPath, {
+			// Remove (or recycle) the video's own sidecars - subtitles, -thumb,
+			// .nfo - and their subtitle rows, while the file row still exists
+			// (episode subtitle rows resolve against their episode file).
+			const seriesDir = join(file.rootFolderPath, file.seriesPath);
+			const otherFiles = await db
+				.select({ relativePath: episodeFiles.relativePath })
+				.from(episodeFiles)
+				.where(and(eq(episodeFiles.seriesId, file.seriesId), ne(episodeFiles.id, fileId)));
+			await removeDeletedVideoSidecars({
+				videoPath: fullPath,
+				owner: { episodeIds: fileEpisodeIds },
 				recycleEnabled,
-				rootFolderPath: file.rootFolderPath
+				rootFolderPath: file.rootFolderPath,
+				remainingVideoPaths: otherFiles.map((other) => join(seriesDir, other.relativePath))
 			});
 
 			// Try to remove empty parent directories up to series folder
@@ -117,7 +115,6 @@ export const DELETE: RequestHandler = async ({ params }) => {
 
 		// Delete file record from database
 		await db.delete(episodeFiles).where(eq(episodeFiles.id, fileId));
-		await deleteSubtitleRows(sidecarSubtitleIds);
 
 		// Update hasFile for all episodes that were covered by this file
 		if (fileEpisodeIds.length > 0) {
