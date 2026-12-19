@@ -4,6 +4,7 @@ import type { HandleClientError } from '@sveltejs/kit/hooks';
 import { logger } from '#lib/logging/index.js';
 
 import { withBase } from '#lib/paths.js';
+import * as m from '#lib/paraglide/messages.js';
 interface ClientErrorReportPayload {
 	supportId: string;
 	message: string;
@@ -101,7 +102,7 @@ export const handleError: HandleClientError = ({ error, event }) => {
 	});
 
 	return {
-		message: 'An unexpected error occurred',
+		message: m.login_unexpectedError(),
 		code: 'CLIENT_ERROR',
 		supportId
 	};

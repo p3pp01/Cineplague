@@ -201,7 +201,7 @@
 		if (!isMovie && !isTv) return;
 
 		const tmdbId = item.id as number;
-		const title = (item.title || item.name || 'Unknown') as string;
+		const title = (item.title || item.name || m.common_unknown()) as string;
 		const releaseDate = (item.release_date || item.first_air_date) as string | undefined;
 		const year = releaseDate ? new Date(releaseDate).getFullYear() : undefined;
 		const posterPath = item.poster_path as string | null | undefined;
@@ -536,7 +536,7 @@
 				(r) => !filteredIds.has((r as { id: number }).id)
 			) ?? []) as ResultsType;
 		} catch {
-			toasts.error('Failed to load debug results');
+			toasts.error(m.discover_debugLoadFailed());
 		} finally {
 			debugLoading = false;
 			debugResultsLoaded = true;
@@ -744,7 +744,7 @@
 							? 'btn-warning'
 							: 'border border-base-300 btn-ghost'}"
 						onclick={toggleDebug}
-						title={debugMode ? 'Hide filtered items' : 'Show filtered items (debug)'}
+						title={debugMode ? m.discover_debugHideFiltered() : m.discover_debugShowFiltered()}
 					>
 						<Bug class="h-4 w-4" />
 					</button>
@@ -1133,7 +1133,7 @@
 				<div class="mb-4 flex items-center justify-between">
 					<h2 class="flex items-center gap-2 text-lg font-bold text-warning">
 						<Bug class="h-5 w-5" />
-						Filtered by keyword blocklist ({filteredOutResults.length})
+						{m.discover_debugFilteredTitle({ count: filteredOutResults.length })}
 					</h2>
 					{#if debugLoading}
 						<span class="loading loading-sm loading-spinner text-warning"></span>
@@ -1146,7 +1146,7 @@
 						{/each}
 					</div>
 				{:else if !debugLoading}
-					<p class="text-sm text-base-content/50">No items filtered on this page.</p>
+					<p class="text-sm text-base-content/50">{m.discover_debugNoneFiltered()}</p>
 				{/if}
 			</section>
 		{/if}

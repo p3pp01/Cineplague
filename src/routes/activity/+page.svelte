@@ -405,7 +405,9 @@
 			if (requestToken !== activityRequestToken) return;
 			if (!payload?.success) {
 				throw new Error(
-					typeof payload?.error === 'string' ? payload.error : 'Failed to load activity'
+					typeof payload?.error === 'string'
+						? payload.error
+						: m.toast_activity_failedToLoadActivity()
 				);
 			}
 
@@ -831,14 +833,16 @@
 			} catch (error) {
 				if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
 					canManageHistory = false;
-					throw new Error('Admin access is required', { cause: error });
+					throw new Error(m.toast_activity_adminRequired(), { cause: error });
 				}
 				throw error;
 			}
 
 			if (!payload.success) {
 				throw new Error(
-					typeof payload.error === 'string' ? payload.error : 'Failed to save retention setting'
+					typeof payload.error === 'string'
+						? payload.error
+						: m.toast_activity_failedToSaveRetention()
 				);
 			}
 
@@ -1053,14 +1057,14 @@
 			} catch (error) {
 				if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
 					canManageHistory = false;
-					throw new Error('Admin access is required', { cause: error });
+					throw new Error(m.toast_activity_adminRequired(), { cause: error });
 				}
 				throw error;
 			}
 
 			if (!payload.success) {
 				throw new Error(
-					typeof payload.error === 'string' ? payload.error : 'Failed to purge activity entries'
+					typeof payload.error === 'string' ? payload.error : m.toast_activity_failedToPurge()
 				);
 			}
 
@@ -1231,7 +1235,7 @@
 				failedCount += 1;
 				if (!firstFailureMessage) {
 					firstFailureMessage =
-						error instanceof Error ? error.message : 'One or more actions failed';
+						error instanceof Error ? error.message : m.toast_activity_oneOrMoreFailed();
 				}
 			}
 		}
@@ -1263,7 +1267,9 @@
 			toasts.success(toastMessage);
 		}
 		if (failedCount > 0) {
-			const suffix = firstFailureMessage ? ` First error: ${firstFailureMessage}` : '';
+			const suffix = firstFailureMessage
+				? ` ${m.toast_activity_firstError({ message: firstFailureMessage })}`
+				: '';
 			const toastMessage =
 				action === 'pause'
 					? m.toast_activity_failedToPause()
@@ -1421,7 +1427,9 @@
 					? error.message
 					: error instanceof Error
 						? error.message
-						: `Failed to ${action}`;
+						: action === 'pause'
+							? m.activity_detail_failedToPause()
+							: m.activity_detail_failedToResume();
 			throw new Error(message, { cause: error });
 		}
 	}

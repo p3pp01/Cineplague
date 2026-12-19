@@ -58,7 +58,7 @@
 			<button
 				class="btn btn-circle btn-ghost btn-sm"
 				onclick={clearSelection}
-				title="Clear selection"
+				title={m.action_clearSelection()}
 			>
 				<X size={16} />
 			</button>

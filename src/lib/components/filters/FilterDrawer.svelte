@@ -30,7 +30,7 @@
 		onclick={close}
 		role="button"
 		tabindex="0"
-		aria-label="Close filter drawer"
+		aria-label={m.ui_filterDrawer_close()}
 		onkeydown={(e) => {
 			if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
 				e.preventDefault();

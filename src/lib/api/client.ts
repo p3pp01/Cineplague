@@ -1,5 +1,6 @@
 import { browser } from '$app/env';
 import { withBase } from '#lib/paths.js';
+import * as m from '#lib/paraglide/messages.js';
 
 export type ApiResponse<T = unknown> = { success: boolean; error?: string } & T;
 
@@ -127,7 +128,7 @@ export async function apiGetStream(
 	const res = await fetch(withBase(`${url}${queryString}`), { ...options, method: 'GET' });
 	if (!res.ok) {
 		const body = await res.text();
-		throw new ApiError(`Stream request failed: ${res.statusText}`, res.status, {
+		throw new ApiError(m.common_streamRequestFailed({ status: res.statusText }), res.status, {
 			success: false,
 			error: body
 		});
@@ -149,7 +150,7 @@ export async function apiPostStream(
 	});
 	if (!res.ok) {
 		const errorBody = await res.text();
-		throw new ApiError(`Stream request failed: ${res.statusText}`, res.status, {
+		throw new ApiError(m.common_streamRequestFailed({ status: res.statusText }), res.status, {
 			success: false,
 			error: errorBody
 		});

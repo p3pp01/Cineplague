@@ -18,6 +18,7 @@ import {
 	type ActivityTab,
 	type QueueCardStats
 } from './activity-constants.js';
+import * as m from '#lib/paraglide/messages.js';
 
 // ── Filter helpers ────────────────────────────────────────────────────
 
@@ -105,7 +106,7 @@ export function normalizeActivity(activity: Partial<UnifiedActivity>): UnifiedAc
 					? 'album'
 					: 'movie',
 		mediaId: activity.mediaId ?? '',
-		mediaTitle: activity.mediaTitle ?? 'Unknown',
+		mediaTitle: activity.mediaTitle ?? m.common_unknown(),
 		mediaYear: activity.mediaYear ?? null,
 		artistId: activity.artistId,
 		artistName: activity.artistName,

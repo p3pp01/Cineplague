@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as m from '#lib/paraglide/messages.js';
 	interface Props {
 		/** Show the button once the page is scrolled further than this many pixels. */
 		threshold?: number;
@@ -21,7 +22,7 @@
 	<button
 		class="btn fixed right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 gap-1.5 opacity-80 shadow-lg transition-opacity btn-neutral btn-sm hover:opacity-100 sm:right-6 sm:bottom-6"
 		onclick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-		aria-label="Scroll to top"
+		aria-label={m.ui_scrollToTop()}
 	>
 		<svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"
 			><path d="M8 12V4M4 8l4-4 4 4" /></svg
