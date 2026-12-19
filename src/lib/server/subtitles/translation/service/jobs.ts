@@ -9,7 +9,11 @@
 import { EventEmitter } from 'node:events';
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.js';
-import { subtitleTranslationBatches, subtitleTranslationJobs } from '#lib/server/db/schema.js';
+import {
+	subtitleTranslationBatches,
+	subtitleTranslationComparisons,
+	subtitleTranslationJobs
+} from '#lib/server/db/schema.js';
 import type { TokenUsage } from '../types.js';
 import type { TranslationJobProgress } from '#lib/shared/subtitle-translation-progress.js';
 
@@ -506,16 +510,24 @@ export class SubtitleTranslationJobService {
 		return row.total ?? 0;
 	}
 
-	/** Money spent on model calls since the start of the current month (UTC). */
+	/**
+	 * Money spent on model calls since the start of the current month (UTC):
+	 * translation jobs plus "Compare models" tests (D7).
+	 */
 	monthSpendUsd(): number {
 		const now = this.now();
 		const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-		const row = db
+		const jobs = db
 			.select({ total: sql<number | null>`sum(${subtitleTranslationBatches.costUsd})` })
 			.from(subtitleTranslationBatches)
 			.where(gte(subtitleTranslationBatches.createdAt, monthStart))
 			.get();
-		return row?.total ?? 0;
+		const comparisons = db
+			.select({ total: sql<number | null>`sum(${subtitleTranslationComparisons.costUsd})` })
+			.from(subtitleTranslationComparisons)
+			.where(gte(subtitleTranslationComparisons.createdAt, monthStart))
+			.get();
+		return (jobs?.total ?? 0) + (comparisons?.total ?? 0);
 	}
 }
 

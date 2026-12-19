@@ -1081,6 +1081,8 @@ describe('syncSchema AI subtitle translation', () => {
 			'subtitle_translation_settings',
 			'subtitle_translation_jobs',
 			'subtitle_translation_batches',
+			'subtitle_translation_comparisons',
+			'subtitle_translation_comparison_outputs',
 			'translation_memory'
 		]) {
 			expect(tableExists(sqlite, table), table).toBe(true);

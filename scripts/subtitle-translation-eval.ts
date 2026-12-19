@@ -6,6 +6,9 @@
  * then compares models: structure checks, chrF against the human file, a
  * blind LLM judge on sampled lines, cost and time.
  *
+ * The measurements live in src/lib/server/subtitles/translation/compare/, shared
+ * with "Compare models" in the settings.
+ *
  * Usage:
  *   npx tsx scripts/subtitle-translation-eval.ts translate --sample s.json --out dir \
  *       --configs haiku,luna --items 0,1 [--budget 12] [--parallel 6] [--env path/to/.env]
@@ -28,13 +31,22 @@ import type {
 	TranslationBackend
 } from '../src/lib/server/subtitles/translation/backends/types.js';
 import { classifyDocument } from '../src/lib/server/subtitles/translation/classify.js';
-import {
-	assTextOffset,
-	parseSubtitleDocument
-} from '../src/lib/server/subtitles/translation/document.js';
+import { parseSubtitleDocument } from '../src/lib/server/subtitles/translation/document.js';
 import { encodeUnitText } from '../src/lib/server/subtitles/translation/markup.js';
 import { translateDocument } from '../src/lib/server/subtitles/translation/pipeline.js';
 import { costOf } from '../src/lib/server/subtitles/translation/pricing.js';
+import {
+	JUDGE_SCHEMA,
+	judgeSystemPrompt
+} from '../src/lib/server/subtitles/translation/compare/judge.js';
+import {
+	chrF,
+	referenceFor as alignReference,
+	referenceLines as humanLines,
+	seededRandom,
+	structureProblems,
+	type ReferenceLine
+} from '../src/lib/server/subtitles/translation/compare/scoring.js';
 import {
 	DEFAULT_TRANSLATION_OPTIONS,
 	type SubtitleDocument,
@@ -217,46 +229,6 @@ function plainOf(
 }
 
 // ---------------------------------------------------------------------------
-// Structure check: only the text of translated lines may change.
-
-function structureProblems(source: SubtitleDocument, outputText: string): string[] {
-	const problems: string[] = [];
-	const out = parseSubtitleDocument(outputText, source.format);
-	if (out.units.length !== source.units.length) {
-		problems.push(`unit count ${out.units.length} != ${source.units.length}`);
-		return problems;
-	}
-	for (let i = 0; i < source.units.length; i++) {
-		const a = source.units[i];
-		const b = out.units[i];
-		if (a.startMs !== b.startMs || a.endMs !== b.endMs || a.style !== b.style) {
-			problems.push(`unit ${a.id}: timing/style changed`);
-			if (problems.length > 5) break;
-		}
-	}
-	if (source.format === 'ass' || source.format === 'ssa') {
-		if (out.lines.length !== source.lines.length) {
-			problems.push(`line count ${out.lines.length} != ${source.lines.length}`);
-		} else {
-			const unitLines = new Set(source.units.map((u) => u.lineIndex));
-			const fields = source.assFieldsBeforeText ?? 9;
-			for (let i = 0; i < source.lines.length; i++) {
-				const a = source.lines[i];
-				const b = out.lines[i];
-				const same = unitLines.has(i)
-					? a.slice(0, assTextOffset(a, fields)) === b.slice(0, assTextOffset(b, fields))
-					: a === b;
-				if (!same) {
-					problems.push(`line ${i + 1} changed outside the text field`);
-					if (problems.length > 5) break;
-				}
-			}
-		}
-	}
-	return problems;
-}
-
-// ---------------------------------------------------------------------------
 // translate
 
 interface RunRecord {
@@ -422,76 +394,18 @@ function loadRuns(): RunRecord[] {
 		.filter((r) => !r.error);
 }
 
-interface RefLine {
-	startMs: number;
-	endMs: number;
-	text: string;
-	role: string;
-}
-
-const refCache = new Map<number, RefLine[]>();
-function referenceLines(index: number): RefLine[] {
+const refCache = new Map<number, ReferenceLine[]>();
+function referenceLines(index: number): ReferenceLine[] {
 	let lines = refCache.get(index);
 	if (!lines) {
-		const doc = parsed(sample[index].it);
-		lines = doc.units
-			.filter((u) => u.role !== 'drawing' && u.role !== 'karaoke' && u.role !== 'skip')
-			.map((u) => ({
-				startMs: u.startMs,
-				endMs: u.endMs,
-				role: u.role,
-				text: plainOf(doc, u.rawText, u.role === 'original' ? 'dialogue' : u.role)
-			}))
-			.filter((l) => l.text)
-			.sort((a, b) => a.startMs - b.startMs);
+		lines = humanLines(parsed(sample[index].it));
 		refCache.set(index, lines);
 	}
 	return lines;
 }
 
 function referenceFor(index: number, startMs: number, endMs: number, dialogue: boolean): string {
-	const found = referenceLines(index).filter((r) => {
-		const overlap = Math.min(r.endMs, endMs) - Math.max(r.startMs, startMs);
-		if (overlap <= 0) return false;
-		const shorter = Math.min(r.endMs - r.startMs, endMs - startMs) || 1;
-		return overlap / shorter >= 0.5 && (dialogue ? r.role === 'dialogue' : true);
-	});
-	const texts = [...new Set(found.map((f) => f.text))];
-	return texts.slice(0, 4).join(' / ');
-}
-
-function chrF(hypothesis: string, reference: string, maxN = 6, beta = 2): number {
-	const prep = (s: string) => s.toLowerCase().replace(/\s+/g, '');
-	const h = prep(hypothesis);
-	const r = prep(reference);
-	let precisionSum = 0;
-	let recallSum = 0;
-	let orders = 0;
-	for (let n = 1; n <= maxN; n++) {
-		const grams = (s: string) => {
-			const m = new Map<string, number>();
-			for (let i = 0; i + n <= s.length; i++)
-				m.set(s.slice(i, i + n), (m.get(s.slice(i, i + n)) ?? 0) + 1);
-			return m;
-		};
-		const hg = grams(h);
-		const rg = grams(r);
-		let match = 0;
-		let hTotal = 0;
-		let rTotal = 0;
-		for (const c of hg.values()) hTotal += c;
-		for (const c of rg.values()) rTotal += c;
-		for (const [g, c] of hg) match += Math.min(c, rg.get(g) ?? 0);
-		if (!hTotal || !rTotal) continue;
-		precisionSum += match / hTotal;
-		recallSum += match / rTotal;
-		orders++;
-	}
-	if (!orders) return 0;
-	const p = precisionSum / orders;
-	const rc = recallSum / orders;
-	if (!p && !rc) return 0;
-	return (100 * (1 + beta * beta) * p * rc) / (beta * beta * p + rc);
+	return alignReference(referenceLines(index), startMs, endMs, dialogue);
 }
 
 /** Document-level chrF on dialogue, against the human file. */
@@ -511,16 +425,6 @@ function dialogueChrF(run: RunRecord): number {
 // ---------------------------------------------------------------------------
 // judge
 
-function seededRandom(seed: number) {
-	let s = seed >>> 0 || 1;
-	return () => {
-		s ^= s << 13;
-		s ^= s >>> 17;
-		s ^= s << 5;
-		return (s >>> 0) / 4294967296;
-	};
-}
-
 const JUDGE_CONFIGS: Record<string, EvalConfig> = {
 	opus: { name: 'judge-opus', provider: 'anthropic', model: 'claude-opus-5-5', effort: 'low' },
 	sol: { name: 'judge-sol', provider: 'openai', model: 'gpt-6.2-sol', effort: 'low' },
@@ -528,52 +432,7 @@ const JUDGE_CONFIGS: Record<string, EvalConfig> = {
 	carbon: { name: 'judge-carbon', provider: 'google', model: 'gemini-4-carbon', effort: 'low' }
 };
 
-const JUDGE_SCHEMA = {
-	type: 'object',
-	additionalProperties: false,
-	required: ['lines'],
-	properties: {
-		lines: {
-			type: 'array',
-			items: {
-				type: 'object',
-				additionalProperties: false,
-				required: ['lineId', 'scores'],
-				properties: {
-					lineId: { type: 'string' },
-					scores: {
-						type: 'array',
-						items: {
-							type: 'object',
-							additionalProperties: false,
-							required: ['label', 'accuracy', 'fluency', 'error', 'note'],
-							properties: {
-								label: { type: 'string' },
-								accuracy: { type: 'integer', enum: [1, 2, 3, 4, 5] },
-								fluency: { type: 'integer', enum: [1, 2, 3, 4, 5] },
-								error: { type: 'string', enum: ['none', 'minor', 'major'] },
-								note: { type: 'string' }
-							}
-						}
-					}
-				}
-			}
-		}
-	}
-} as const;
-
-const JUDGE_SYSTEM = `You review Italian subtitle translations of English subtitles (mostly anime).
-
-For each line you get the English source, a few preceding English lines for context, a human Italian translation for reference, and several candidate translations labelled with letters. The human reference may come from a different release and can legitimately differ in wording or even timing; use it as a hint about meaning, not as the only right answer.
-
-Score every candidate independently:
-- accuracy 1-5: meaning, tone, who speaks to whom, gender and number agreement, names. 5 = fully faithful.
-- fluency 1-5: natural, idiomatic Italian a professional subtitler would write; correct grammar and spelling. 5 = native quality.
-- error: "major" for a wrong meaning, wrong gender/person, English left untranslated, omitted content, or text that is not Italian; "minor" for awkward but understandable wording or small slips; otherwise "none".
-- note: empty unless error is not "none"; then at most 12 words saying what is wrong.
-
-Short on-screen signs and song lyrics are judged the same way; for songs, sense and singability matter more than literal wording.
-Return one entry per line id with one score per candidate label.`;
+const JUDGE_SYSTEM = judgeSystemPrompt('en', 'it');
 
 interface JudgeLine {
 	lineId: string;
