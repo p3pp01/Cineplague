@@ -17,6 +17,9 @@ permissions:
 jobs:
   release:
     name: Release
+    # Releases and images are published from the upstream repository only, so a
+    # push to a fork's main does not create tags, releases or images there.
+    if: github.repository == 'Cinephage/Cinephage'
     runs-on: ubuntu-latest
     outputs:
       release_tag: ${{ steps.release-tag.outputs.release_tag }}
