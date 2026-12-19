@@ -5,6 +5,7 @@ import {
 	classifyRelease,
 	clearAnimeToshoCache,
 	pickFiles,
+	REQUEST_TIMEOUT_MS,
 	releaseMatchesIds,
 	titleWordsIn,
 	trackFormat,
@@ -327,6 +328,39 @@ describe('AnimeToshoProvider.search', () => {
 		mockFeed(() => new Response('slow down', { status: 429 }));
 
 		await expect(provider().search(episodeCriteria())).rejects.toBeInstanceOf(TooManyRequests);
+	});
+
+	it('waits 120 s for a slow feed, even when the search service asks for 30 s', async () => {
+		vi.useFakeTimers();
+		try {
+			// A feed that never answers: only the timeout's abort ends the request.
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(
+					(_input: string, init: RequestInit) =>
+						new Promise<Response>((_resolve, reject) => {
+							init.signal!.addEventListener('abort', () =>
+								reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+							);
+						})
+				)
+			);
+
+			let settled = false;
+			const search = provider()
+				.search(episodeCriteria(), { timeout: 30000 })
+				.finally(() => (settled = true));
+			const outcome = expect(search).rejects.toThrow(
+				`Request timed out after ${REQUEST_TIMEOUT_MS}ms`
+			);
+
+			await vi.advanceTimersByTimeAsync(30_001);
+			expect(settled).toBe(false);
+			await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+			await outcome;
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 

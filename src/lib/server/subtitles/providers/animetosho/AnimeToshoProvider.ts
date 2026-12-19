@@ -55,6 +55,11 @@ const logger = createChildLogger({ logDomain: 'subtitles' as const });
 export const FEED_URL = 'https://feed.animetosho.net/json';
 const SITE_URL = 'https://animetosho.net';
 const USER_AGENT = 'Cinephage/1.0';
+/**
+ * Per-request timeout. The AnimeTosho feed often takes 30-80 s to answer, so
+ * the 30 s the search service passes to every provider is raised to this.
+ */
+export const REQUEST_TIMEOUT_MS = 120_000;
 
 /** Release details read per search: each is one request. */
 const MAX_DETAILS = 4;
@@ -319,7 +324,7 @@ export class AnimeToshoProvider extends BaseSubtitleProvider {
 		if (criteria.isAnime !== true) return [];
 
 		try {
-			const timeout = options?.timeout || 30000;
+			const timeout = Math.max(options?.timeout ?? 0, REQUEST_TIMEOUT_MS);
 			const picks: FilePick[] = [];
 
 			if (criteria.infoHash) {
@@ -360,7 +365,7 @@ export class AnimeToshoProvider extends BaseSubtitleProvider {
 			}
 
 			const response = await this.fetchWithTimeout(url, {
-				timeout: 30000,
+				timeout: REQUEST_TIMEOUT_MS,
 				headers: { 'User-Agent': USER_AGENT, Accept: '*/*' }
 			});
 			if (!response.ok) this.throwForStatus(response.status, 'Attachment download');
@@ -377,7 +382,7 @@ export class AnimeToshoProvider extends BaseSubtitleProvider {
 		const startTime = Date.now();
 		try {
 			const response = await this.fetchWithTimeout(`${FEED_URL}?q=frieren`, {
-				timeout: 15000,
+				timeout: REQUEST_TIMEOUT_MS,
 				headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' }
 			});
 			if (!response.ok) this.throwForStatus(response.status, 'Feed');
