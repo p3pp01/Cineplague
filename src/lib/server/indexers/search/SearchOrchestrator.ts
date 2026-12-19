@@ -302,6 +302,24 @@ function getPositiveIntEnv(name: string, fallback: number): number {
 }
 
 /**
+ * How long an automatic TV search remembers that a title found nothing at all
+ * on an indexer. Long enough to cover one upgrade or missing-episode sweep,
+ * which searches every episode of a series in a row; short enough that the next
+ * sweep asks the tracker again.
+ */
+export const EMPTY_TITLE_CACHE_TTL_MS = 12 * 60 * 60_000;
+
+/** The bare-title TV query: no season, no episode, no episode token. */
+function isTitleOnlyTvVariant(criteria: SearchCriteria): boolean {
+	return (
+		isTvSearch(criteria) &&
+		criteria.season === undefined &&
+		criteria.episode === undefined &&
+		criteria.preferredEpisodeFormat === undefined
+	);
+}
+
+/**
  * Orchestrates searches across multiple indexers with tiered strategy.
  */
 export class SearchOrchestrator {
@@ -317,6 +335,14 @@ export class SearchOrchestrator {
 		string,
 		{ cachedAtMs: number; releases: ReleaseResult[] }
 	> = new Map();
+	/**
+	 * Indexer + title pairs whose title-only query returned no rows during an
+	 * automatic TV search (key -> when it was seen). Every episode variant of
+	 * such a title adds keywords to a query that already matched nothing, so
+	 * later automatic searches skip the title on that indexer until the entry
+	 * expires.
+	 */
+	private emptyTitleCache: Map<string, number> = new Map();
 	/** In-flight dedupe for identical RuTracker automatic season searches. */
 	private automaticSeasonSearchInFlight: Map<string, Promise<ReleaseResult[]>> = new Map();
 	/** Single-lane queue for RuTracker automatic season searches to avoid bursty host traffic. */
@@ -1507,8 +1533,29 @@ export class SearchOrchestrator {
 
 		const titleBudget = prefersNativeCyrillicTitles(indexer) ? 5 : 3;
 		const variantCriteria: SearchCriteria[] = [];
+		/** The title each entry of variantCriteria was built from. */
+		const variantTitles: string[] = [];
 
-		for (const title of titlesToSearch.slice(0, titleBudget)) {
+		// Upgrade and missing-episode sweeps search a series one episode at a
+		// time. On a tracker that does not carry the series, each episode would
+		// repeat every title x format query, all empty - and a rate-limited
+		// indexer then holds up the whole search for a minute or more.
+		const remembersEmptyTitles = isTvSearch(criteria) && criteria.searchSource === 'automatic';
+		const budgetedTitles = titlesToSearch.slice(0, titleBudget);
+		const titlesToQuery = remembersEmptyTitles
+			? budgetedTitles.filter((title) => !this.isKnownEmptyTitle(indexer, title))
+			: budgetedTitles;
+
+		if (titlesToQuery.length === 0) {
+			logger.debug(
+				{ indexer: indexer.name, titles: budgetedTitles },
+				'Skipping indexer: its titles found nothing in a recent automatic search'
+			);
+			return [];
+		}
+
+		for (const title of titlesToQuery) {
+			const firstVariantForTitle = variantCriteria.length;
 			if (isTvSearch(criteria)) {
 				for (const format of episodeFormats) {
 					variantCriteria.push(
@@ -1577,9 +1624,23 @@ export class SearchOrchestrator {
 					})
 				);
 			}
+			for (let k = firstVariantForTitle; k < variantCriteria.length; k++) variantTitles[k] = title;
 		}
 
 		const allReleases: ReleaseResult[] = [];
+		/** Per title: did its title-only variant run, and did any variant return rows or fail. */
+		const titleOutcomes = new Map<
+			string,
+			{ titleOnlyEmpty: boolean; anyRows: boolean; anyError: boolean }
+		>();
+		const outcomeFor = (title: string) => {
+			let outcome = titleOutcomes.get(title);
+			if (!outcome) {
+				outcome = { titleOnlyEmpty: false, anyRows: false, anyError: false };
+				titleOutcomes.set(title, outcome);
+			}
+			return outcome;
+		};
 		const seenGuids = new Set<string>();
 		let successfulVariants = 0;
 		const variantErrors: string[] = [];
@@ -1615,8 +1676,14 @@ export class SearchOrchestrator {
 				const vc = batch[j];
 				const result = settled[j];
 				if (!result) continue;
+				const outcome = outcomeFor(variantTitles[i + j]);
 				if (result.status === 'fulfilled') {
 					successfulVariants++;
+					if (result.value.length > 0) {
+						outcome.anyRows = true;
+					} else if (isTitleOnlyTvVariant(vc)) {
+						outcome.titleOnlyEmpty = true;
+					}
 					for (const release of result.value) {
 						if (!seenGuids.has(release.guid)) {
 							seenGuids.add(release.guid);
@@ -1624,6 +1691,7 @@ export class SearchOrchestrator {
 						}
 					}
 				} else {
+					outcome.anyError = true;
 					const message =
 						result.reason instanceof Error ? result.reason.message : String(result.reason);
 					variantErrors.push(message);
@@ -1636,6 +1704,16 @@ export class SearchOrchestrator {
 						},
 						'Multi-title search variant failed'
 					);
+				}
+			}
+		}
+
+		if (remembersEmptyTitles) {
+			for (const [title, outcome] of titleOutcomes) {
+				// Only a title the tracker answered cleanly with nothing: an error
+				// may have hidden rows, and rows from any variant mean it is there.
+				if (outcome.titleOnlyEmpty && !outcome.anyRows && !outcome.anyError) {
+					this.rememberEmptyTitle(indexer, title);
 				}
 			}
 		}
@@ -1658,6 +1736,31 @@ export class SearchOrchestrator {
 		}
 
 		return allReleases;
+	}
+
+	private emptyTitleKey(indexer: IIndexer, title: string): string {
+		return `${indexer.id}::${title.trim().toLowerCase()}`;
+	}
+
+	private isKnownEmptyTitle(indexer: IIndexer, title: string): boolean {
+		const key = this.emptyTitleKey(indexer, title);
+		const seenAt = this.emptyTitleCache.get(key);
+		if (seenAt === undefined) return false;
+		if (Date.now() - seenAt > EMPTY_TITLE_CACHE_TTL_MS) {
+			this.emptyTitleCache.delete(key);
+			return false;
+		}
+		return true;
+	}
+
+	private rememberEmptyTitle(indexer: IIndexer, title: string): void {
+		const now = Date.now();
+		if (this.emptyTitleCache.size >= 1000) {
+			for (const [key, seenAt] of this.emptyTitleCache) {
+				if (now - seenAt > EMPTY_TITLE_CACHE_TTL_MS) this.emptyTitleCache.delete(key);
+			}
+		}
+		this.emptyTitleCache.set(this.emptyTitleKey(indexer, title), now);
 	}
 
 	private async shouldUseAutomaticSeasonSearch(
