@@ -75,6 +75,10 @@ export interface SubtitleTranslationSettings {
 	sceneGapMs: number;
 	batchMin: number;
 	batchMax: number;
+	readingSpeedCps: number;
+	maxLineChars: number;
+	shortenLongLines: boolean;
+	shortenThresholdPercent: number;
 	updatedAt?: string;
 }
 
@@ -126,6 +130,9 @@ export interface TranslationJobResultSummary {
 		softAccepted: number;
 		keptOriginal: number;
 		overLength: number;
+		/** Absent in jobs from before the shortening pass. */
+		longLines?: number;
+		shortened?: number;
 	};
 	servedBy?: string[];
 	durationMs?: number;

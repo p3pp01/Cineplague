@@ -24,6 +24,13 @@ import {
 	type ContextMemory,
 	type ModelResponse
 } from './prompt.js';
+import {
+	applyShortened,
+	buildShortenPrompt,
+	findLongLines,
+	SHORTEN_BATCH,
+	SHORTEN_SCHEMA
+} from './shorten.js';
 import { summarizeEpisode } from './summary.js';
 import { buildBatches, buildGroups } from './segment.js';
 import { checkBatch } from './validate.js';
@@ -80,7 +87,8 @@ export type PipelineEvent =
 	| { type: 'failed'; ids: string[]; reason: string }
 	| { type: 'characters'; count: number; error?: string }
 	| { type: 'start'; lines: number; batches: number }
-	| { type: 'phase'; phase: 'characters' | 'dialogue' | 'signs' | 'summary' }
+	| { type: 'phase'; phase: 'characters' | 'dialogue' | 'shorten' | 'signs' | 'summary' }
+	| { type: 'shortened'; lines: number; shortened: number; calls: number }
 	| { type: 'scene'; summary: string };
 
 export interface TranslateDocumentStats {
@@ -97,8 +105,12 @@ export interface TranslateDocumentStats {
 	softAccepted: number;
 	/** Signs/songs left in the original language. */
 	keptOriginal: number;
-	/** Dialogue lines longer than two lines of 42 characters after translation. */
+	/** Dialogue lines longer than two full lines after translation. */
 	overLength: number;
+	/** Dialogue lines over their reading-speed budget and longer than the source. */
+	longLines: number;
+	/** Of those, lines the shortening pass made shorter. */
+	shortened: number;
 }
 
 export interface TranslateDocumentResult {
@@ -170,11 +182,14 @@ export async function translateDocument(
 		fallbackCalls: 0,
 		softAccepted: 0,
 		keptOriginal: 0,
-		overLength: 0
+		overLength: 0,
+		longLines: 0,
+		shortened: 0
 	};
 	for (const u of doc.units) stats.unitsByRole[u.role] = (stats.unitsByRole[u.role] ?? 0) + 1;
 
 	const system = buildSystemPrompt();
+	const limits = { readingSpeedCps: options.readingSpeedCps, maxLineChars: options.maxLineChars };
 	let context = '';
 	let characters: CharacterEntry[] = input.characters ?? [];
 	let usage = emptyUsage();
@@ -268,7 +283,8 @@ export async function translateDocument(
 			previous,
 			following,
 			signHints: batch.kind === 'sign' ? signHints(batch.groups) : undefined,
-			feedback
+			feedback,
+			limits
 		});
 		input.onEvent?.({
 			type: 'call',
@@ -442,6 +458,45 @@ export async function translateDocument(
 		}
 		input.onProgress?.(++done, batches.length);
 	}
+
+	// Dialogue lines too long for their time on screen get one request to shorten them.
+	if (options.shortenLongLines) {
+		const long = findLongLines(dialogueGroups, translated, limits, options.shortenThresholdPercent);
+		stats.longLines = long.length;
+		if (long.length) {
+			input.onEvent?.({ type: 'phase', phase: 'shorten' });
+			let calls = 0;
+			for (let i = 0; i < long.length; i += SHORTEN_BATCH) {
+				const chunk = long.slice(i, i + SHORTEN_BATCH);
+				try {
+					input.signal?.throwIfAborted();
+					stats.calls++;
+					calls++;
+					const result = await backend.complete({
+						system,
+						context,
+						prompt: buildShortenPrompt(chunk, options.targetLanguage),
+						schema: SHORTEN_SCHEMA as unknown as Record<string, unknown>,
+						signal: input.signal
+					});
+					account(backend, result);
+					if (!result.refusal) {
+						stats.shortened += applyShortened(chunk, result.data, translated, requireItalian);
+					}
+				} catch (err) {
+					if (input.signal?.aborted) throw err;
+					// Shortening is a refinement: on failure the first translation stays.
+				}
+			}
+			input.onEvent?.({
+				type: 'shortened',
+				lines: long.length,
+				shortened: stats.shortened,
+				calls
+			});
+		}
+	}
+
 	const others = batches.filter((b) => b.kind !== 'dialogue');
 	if (others.length) input.onEvent?.({ type: 'phase', phase: 'signs' });
 	const queue = [...others];
@@ -469,8 +524,10 @@ export async function translateDocument(
 		}
 		if (g.role === 'dialogue') {
 			const force = g.encoded.hadBreak && stripTokens(text).length > 30;
-			if (!isAss || g.encoded.hadBreak) text = wrapDialogue(text, isAss ? '\\N' : '\n', force);
-			if (stripTokens(text).length > 84) stats.overLength++;
+			if (!isAss || g.encoded.hadBreak) {
+				text = wrapDialogue(text, isAss ? '\\N' : '\n', force, options.maxLineChars);
+			}
+			if (stripTokens(text).length > options.maxLineChars * 2) stats.overLength++;
 		}
 		for (const unitId of g.unitIds) {
 			const unit = unitById.get(unitId)!;

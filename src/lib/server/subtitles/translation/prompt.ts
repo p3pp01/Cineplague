@@ -26,9 +26,23 @@ export function languageName(code: string): string {
 	}
 }
 
-/** Reading-speed budget for a dialogue cue: 17 chars/second, at most 2 lines of 42. */
-export function maxCharsFor(durationMs: number): number {
-	return Math.max(16, Math.min(84, Math.round((17 * durationMs) / 1000)));
+/** Reading-speed settings for dialogue. */
+export interface LineLimits {
+	/** Characters per second. */
+	readingSpeedCps: number;
+	/** Characters per line; an item has at most two lines. */
+	maxLineChars: number;
+}
+
+export const DEFAULT_LINE_LIMITS: LineLimits = { readingSpeedCps: 17, maxLineChars: 42 };
+
+/** Reading-speed budget for a dialogue cue (default 17 chars/second, at most 2 lines of 42). */
+export function maxCharsFor(durationMs: number, limits: LineLimits = DEFAULT_LINE_LIMITS): number {
+	const most = limits.maxLineChars * 2;
+	return Math.max(
+		Math.min(16, most),
+		Math.min(most, Math.round((limits.readingSpeedCps * durationMs) / 1000))
+	);
 }
 
 export const RESPONSE_SCHEMA = {
@@ -175,6 +189,8 @@ export interface BatchPromptInput {
 	signHints?: Map<string, string>;
 	/** Problems found in a previous answer to this batch. */
 	feedback?: string[];
+	/** Reading-speed settings for the "maxChars" of dialogue items. */
+	limits?: LineLimits;
 }
 
 export function buildBatchPrompt(input: BatchPromptInput): string {
@@ -199,7 +215,7 @@ export function buildBatchPrompt(input: BatchPromptInput): string {
 	const items = batch.groups.map((g) => {
 		const item: Record<string, unknown> = { id: g.id, role: g.role, text: g.encoded.text };
 		if (g.speaker) item.speaker = g.speaker;
-		if (g.role === 'dialogue') item.maxChars = maxCharsFor(g.endMs - g.startMs);
+		if (g.role === 'dialogue') item.maxChars = maxCharsFor(g.endMs - g.startMs, input.limits);
 		const hint = input.signHints?.get(g.id);
 		if (hint) item.nearbyDialogue = hint;
 		return item;

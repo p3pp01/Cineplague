@@ -225,7 +225,11 @@
 				monthlyBudgetUsd: parseMoney(monthlyText),
 				sceneGapMs: form.sceneGapMs,
 				batchMin: form.batchMin,
-				batchMax: form.batchMax
+				batchMax: form.batchMax,
+				readingSpeedCps: form.readingSpeedCps,
+				maxLineChars: form.maxLineChars,
+				shortenLongLines: form.shortenLongLines,
+				shortenThresholdPercent: form.shortenThresholdPercent
 			});
 			form = { ...settings };
 			sourceLanguagesText = settings.sourceLanguages.join(', ');
@@ -407,6 +411,58 @@
 				<ToggleSetting
 					bind:checked={form.translateSongs}
 					label={m.settings_subtitleTranslation_translateSongs()}
+				/>
+			</div>
+		</SettingsSection>
+
+		<SettingsSection title={m.settings_subtitleTranslation_lineLengthTitle()}>
+			<p class="mb-3 text-sm text-base-content/70">
+				{m.settings_subtitleTranslation_lineLengthHint()}
+			</p>
+			<div class="grid gap-3 md:grid-cols-3">
+				<label class="form-control w-full">
+					<span class="label-text mb-1 text-sm"
+						>{m.settings_subtitleTranslation_readingSpeed()}</span
+					>
+					<input
+						type="number"
+						min="8"
+						max="40"
+						class="input-bordered input w-full input-sm"
+						bind:value={form.readingSpeedCps}
+					/>
+				</label>
+				<label class="form-control w-full">
+					<span class="label-text mb-1 text-sm"
+						>{m.settings_subtitleTranslation_maxLineChars()}</span
+					>
+					<input
+						type="number"
+						min="20"
+						max="80"
+						class="input-bordered input w-full input-sm"
+						bind:value={form.maxLineChars}
+					/>
+				</label>
+				<label class="form-control w-full">
+					<span class="label-text mb-1 text-sm"
+						>{m.settings_subtitleTranslation_shortenThreshold()}</span
+					>
+					<input
+						type="number"
+						min="0"
+						max="200"
+						class="input-bordered input w-full input-sm"
+						disabled={!form.shortenLongLines}
+						bind:value={form.shortenThresholdPercent}
+					/>
+				</label>
+			</div>
+			<div class="mt-2">
+				<ToggleSetting
+					bind:checked={form.shortenLongLines}
+					label={m.settings_subtitleTranslation_shortenLongLines()}
+					description={m.settings_subtitleTranslation_shortenLongLinesHint()}
 				/>
 			</div>
 		</SettingsSection>
