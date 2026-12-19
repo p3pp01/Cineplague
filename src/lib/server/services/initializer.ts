@@ -5,6 +5,7 @@ import { getLibraryScheduler } from '#lib/server/library/library-scheduler.js';
 import { libraryJobWorker, LibraryJobWorker } from '#lib/server/library/jobs/LibraryJobWorker.js';
 import { getSearchJobWorker } from '#lib/server/search-jobs/SearchJobWorker.js';
 import { getSubtitleTranslationWorker } from '#lib/server/subtitles/translation/service/SubtitleTranslationWorker.js';
+import { getSubtitleComparisonRunner } from '#lib/server/subtitles/translation/compare/runner.js';
 import { isFFprobeAvailable, getFFprobeVersion } from '#lib/server/library/ffprobe.js';
 import { getDownloadMonitor } from '#lib/server/downloadClients/monitoring/index.js';
 import { getImportService } from '#lib/server/downloadClients/import/ImportService.js';
@@ -139,6 +140,8 @@ async function initializeServices(): Promise<void> {
 
 			// AI subtitle translations (manual by default; the automatic task only queues).
 			serviceManager.register(getSubtitleTranslationWorker());
+			// "Compare models" tests from the AI translation settings.
+			serviceManager.register(getSubtitleComparisonRunner());
 
 			await getLibraryScheduler().initialize();
 			logger.info('Library scheduler initialized');

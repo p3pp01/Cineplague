@@ -1058,6 +1058,33 @@ const TABLE_DEFINITIONS: string[] = [
 		"created_at" text NOT NULL
 	)`,
 
+	`CREATE TABLE IF NOT EXISTS "subtitle_translation_comparisons" (
+		"id" text PRIMARY KEY NOT NULL,
+		"status" text DEFAULT 'queued' NOT NULL,
+		"cancel_requested" integer DEFAULT false NOT NULL,
+		"settings" text NOT NULL,
+		"progress" text,
+		"results" text,
+		"estimated_cost_usd" real,
+		"cost_usd" real DEFAULT 0 NOT NULL,
+		"error" text,
+		"created_at" text NOT NULL,
+		"started_at" text,
+		"completed_at" text,
+		"updated_at" text NOT NULL
+	)`,
+
+	`CREATE TABLE IF NOT EXISTS "subtitle_translation_comparison_outputs" (
+		"id" text PRIMARY KEY NOT NULL,
+		"comparison_id" text NOT NULL REFERENCES "subtitle_translation_comparisons"("id") ON DELETE CASCADE,
+		"contestant" text NOT NULL,
+		"title" text NOT NULL,
+		"format" text NOT NULL,
+		"output" text,
+		"units" text,
+		"created_at" text NOT NULL
+	)`,
+
 	`CREATE TABLE IF NOT EXISTS "translation_memory" (
 		"id" text PRIMARY KEY NOT NULL,
 		"scope_type" text NOT NULL,
@@ -2246,6 +2273,8 @@ const INDEX_DEFINITIONS: string[] = [
 	`CREATE INDEX IF NOT EXISTS "idx_subtitle_translation_jobs_episode" ON "subtitle_translation_jobs" ("episode_id")`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS "idx_subtitle_translation_jobs_active_dedupe" ON "subtitle_translation_jobs" ("dedupe_key") WHERE "status" IN ('queued', 'running', 'needs_attention')`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS "idx_subtitle_translation_batches_job_hash" ON "subtitle_translation_batches" ("job_id", "input_hash")`,
+	`CREATE INDEX IF NOT EXISTS "idx_subtitle_translation_comparisons_status" ON "subtitle_translation_comparisons" ("status", "created_at")`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS "idx_subtitle_translation_comparison_outputs_run" ON "subtitle_translation_comparison_outputs" ("comparison_id", "contestant", "title")`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS "idx_translation_memory_entry" ON "translation_memory" ("scope_type", "scope_id", "target_language", "kind", "source")`,
 	`CREATE INDEX IF NOT EXISTS "idx_library_job_items_job_status" ON "library_job_items" ("job_id", "status")`,
 	`CREATE INDEX IF NOT EXISTS "idx_library_job_items_path" ON "library_job_items" ("path")`,

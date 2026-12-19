@@ -15,6 +15,11 @@ import { randomUUID } from 'node:crypto';
 import type { ProtocolSettings } from '#lib/server/indexers/types/index.js';
 import type { NewznabCategory } from '#lib/server/indexers/newznab/types.js';
 import type { TranslationJobProgress } from '#lib/shared/subtitle-translation-progress.js';
+import type {
+	ComparisonProgress,
+	ComparisonResults,
+	ComparisonSettings
+} from '#lib/shared/subtitle-translation-compare.js';
 import type { DesiredQuality } from '#lib/types/library.js';
 import type { SwarmHealth } from '#lib/types/queue.js';
 import type { AudioPreference, SubtitleRequirement } from '#lib/shared/language-profile.js';
@@ -1532,6 +1537,77 @@ export const subtitleTranslationBatches = sqliteTable(
 	},
 	(table) => [
 		uniqueIndex('idx_subtitle_translation_batches_job_hash').on(table.jobId, table.inputHash)
+	]
+);
+
+/**
+ * "Compare models" tests (plan § 9.4): settings, progress and results as JSON.
+ * They never write to the library.
+ */
+export const subtitleTranslationComparisons = sqliteTable(
+	'subtitle_translation_comparisons',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => randomUUID()),
+		/** queued | running | completed | failed | cancelled */
+		status: text('status').notNull().default('queued'),
+		cancelRequested: integer('cancel_requested', { mode: 'boolean' }).notNull().default(false),
+		settings: text('settings', { mode: 'json' }).$type<ComparisonSettings>().notNull(),
+		progress: text('progress', { mode: 'json' }).$type<ComparisonProgress>(),
+		results: text('results', { mode: 'json' }).$type<ComparisonResults>(),
+		estimatedCostUsd: real('estimated_cost_usd'),
+		costUsd: real('cost_usd').notNull().default(0),
+		error: text('error'),
+		createdAt: text('created_at')
+			.notNull()
+			.$defaultFn(() => new Date().toISOString()),
+		startedAt: text('started_at'),
+		completedAt: text('completed_at'),
+		updatedAt: text('updated_at')
+			.notNull()
+			.$defaultFn(() => new Date().toISOString())
+	},
+	(table) => [
+		index('idx_subtitle_translation_comparisons_status').on(table.status, table.createdAt)
+	]
+);
+
+/** Translated test files of a comparison, one per model and title, kept for download. */
+export const subtitleTranslationComparisonOutputs = sqliteTable(
+	'subtitle_translation_comparison_outputs',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => randomUUID()),
+		comparisonId: text('comparison_id')
+			.notNull()
+			.references(() => subtitleTranslationComparisons.id, { onDelete: 'cascade' }),
+		contestant: text('contestant').notNull(),
+		title: text('title').notNull(),
+		format: text('format').notNull(),
+		output: text('output'),
+		/** Plain source and translation per unit, for the judges and the report. */
+		units: text('units', { mode: 'json' }).$type<
+			Array<{
+				id: string;
+				role: string;
+				startMs: number;
+				endMs: number;
+				source: string;
+				translation: string | null;
+			}>
+		>(),
+		createdAt: text('created_at')
+			.notNull()
+			.$defaultFn(() => new Date().toISOString())
+	},
+	(table) => [
+		uniqueIndex('idx_subtitle_translation_comparison_outputs_run').on(
+			table.comparisonId,
+			table.contestant,
+			table.title
+		)
 	]
 );
 
