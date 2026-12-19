@@ -5,6 +5,7 @@ import { subtitleBlacklist, subtitles } from '#lib/server/db/schema.js';
 import { eq, and, desc } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { parseBody } from '#lib/server/api/validate.js';
+import { redactProviderSubtitleId } from '#lib/server/subtitles/provider-redaction.js';
 
 /**
  * GET /api/subtitles/blacklist
@@ -27,7 +28,10 @@ export const GET: RequestHandler = async ({ url }) => {
 	const results = await query.limit(limit).offset(offset);
 
 	return Response.json({
-		items: results,
+		items: results.map((item) => ({
+			...item,
+			providerSubtitleId: redactProviderSubtitleId(item.providerSubtitleId)
+		})),
 		total: results.length,
 		limit,
 		offset
