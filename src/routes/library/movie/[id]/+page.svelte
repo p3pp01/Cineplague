@@ -1613,6 +1613,7 @@
 	open={isTranslateModalOpen}
 	scope={isTranslateModalOpen ? { movieId: movie.id } : null}
 	title={movie.title}
+	memoryHref={`/library/movie/${movie.id}/translation-memory`}
 	onClose={() => (isTranslateModalOpen = false)}
 />
 

@@ -170,7 +170,9 @@ export class SubtitleTranslationWorker implements BackgroundService {
 		try {
 			const due = this.service.nextDueAt();
 			if (!due) return this.pollMs;
-			return Math.min(this.pollMs, Math.max(due.getTime() - Date.now(), 10));
+			// At least a second: a job that is due but waits for an earlier
+			// episode (§ 8.4) must not turn this into a busy loop.
+			return Math.min(this.pollMs, Math.max(due.getTime() - Date.now(), 1000));
 		} catch {
 			return this.pollMs;
 		}

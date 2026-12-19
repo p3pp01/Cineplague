@@ -10,6 +10,7 @@ import { EventEmitter } from 'node:events';
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.js';
 import {
+	episodes,
 	subtitleTranslationBatches,
 	subtitleTranslationComparisons,
 	subtitleTranslationJobs
@@ -70,6 +71,41 @@ export function translationDedupeKey(input: {
 }): string {
 	const owner = input.movieId ? `movie:${input.movieId}` : `episode:${input.episodeId}`;
 	return `${owner}:${input.requirementKey}:${input.sourceHash}`;
+}
+
+/**
+ * Watching order (§ 8.4, D15): an episode job waits while an earlier episode
+ * of the same series, into the same language, is running or queued and due,
+ * so it can start from that episode's summary. One that failed, needs
+ * attention or waits for a retry does not hold the next ones back. Specials
+ * (season 0) never hold back the regular seasons.
+ */
+function notWaitingForEarlierEpisode(timestamp: string) {
+	return sql`not exists (
+		select 1
+		from ${subtitleTranslationJobs} as earlier_job
+		join ${episodes} as earlier on earlier.id = earlier_job.episode_id
+		join ${episodes} as current on current.id = ${subtitleTranslationJobs.episodeId}
+		where earlier_job.id != ${subtitleTranslationJobs.id}
+			and earlier_job.target_language = ${subtitleTranslationJobs.targetLanguage}
+			and earlier_job.cancel_requested = 0
+			and (
+				earlier_job.status = 'running'
+				or (
+					earlier_job.status = 'queued'
+					and (earlier_job.next_attempt_at is null or earlier_job.next_attempt_at <= ${timestamp})
+				)
+			)
+			and earlier.series_id = current.series_id
+			and (earlier.season_number > 0 or current.season_number = 0)
+			and (
+				earlier.season_number < current.season_number
+				or (
+					earlier.season_number = current.season_number
+					and earlier.episode_number < current.episode_number
+				)
+			)
+	)`;
 }
 
 export interface CachedCall {
@@ -154,7 +190,8 @@ export class SubtitleTranslationJobService {
 						or(
 							isNull(subtitleTranslationJobs.nextAttemptAt),
 							lte(subtitleTranslationJobs.nextAttemptAt, timestamp)
-						)
+						),
+						notWaitingForEarlierEpisode(timestamp)
 					)
 				)
 				.orderBy(desc(subtitleTranslationJobs.priority), asc(subtitleTranslationJobs.createdAt))

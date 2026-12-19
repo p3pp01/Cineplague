@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Languages, Loader2 } from '@lucide/svelte';
+	import { BookOpen, Languages, Loader2 } from '@lucide/svelte';
 	import { ModalWrapper, ModalHeader } from '#lib/components/ui/modal/index.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
 	import { resolvePath } from '#lib/utils/routing.js';
@@ -24,9 +24,11 @@
 		title: string;
 		onClose: () => void;
 		onQueued?: (count: number) => void;
+		/** The title's translation memory page, linked from the dialog. */
+		memoryHref?: string;
 	}
 
-	let { open, scope, title, onClose, onQueued }: Props = $props();
+	let { open, scope, title, onClose, onQueued, memoryHref }: Props = $props();
 
 	let loading = $state(false);
 	let queueing = $state(false);
@@ -256,6 +258,12 @@
 	{/if}
 
 	<div class="modal-action">
+		{#if memoryHref}
+			<a class="btn mr-auto gap-1 btn-ghost btn-sm" href={resolvePath(memoryHref)}>
+				<BookOpen size={14} />
+				{m.library_translationMemory_action()}
+			</a>
+		{/if}
 		<button class="btn btn-ghost btn-sm" onclick={onClose}>{m.action_cancel()}</button>
 		<button
 			class="btn gap-1 btn-primary btn-sm"

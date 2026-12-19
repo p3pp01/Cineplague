@@ -36,7 +36,14 @@
 
 	const ACTIVE: TranslationJobStatus[] = ['queued', 'running', 'needs_attention'];
 	const FINISHED: TranslationJobStatus[] = ['completed', 'superseded', 'failed', 'cancelled'];
-	const PHASES: TranslationPhase[] = ['preparing', 'characters', 'dialogue', 'signs', 'saving'];
+	const PHASES: TranslationPhase[] = [
+		'preparing',
+		'characters',
+		'dialogue',
+		'signs',
+		'summary',
+		'saving'
+	];
 
 	let active = $state<TranslationJobView[]>([]);
 	let recent = $state<TranslationJobView[]>([]);
@@ -133,6 +140,7 @@
 		characters: m.activity_translations_phaseCharacters,
 		dialogue: m.activity_translations_phaseDialogue,
 		signs: m.activity_translations_phaseSigns,
+		summary: m.activity_translations_phaseSummary,
 		saving: m.activity_translations_phaseSaving,
 		finished: m.activity_translations_phaseFinished
 	};

@@ -205,3 +205,50 @@ export interface TranslationQueueResponse {
 	}>;
 	estimatedCostUsd: number | null;
 }
+
+/** Series or film translation memory (§ 8.2): what the memory page shows. */
+export type TranslationMemoryKind = 'character' | 'term' | 'note' | 'summary';
+
+export interface TranslationMemoryEntry {
+	id: string;
+	kind: TranslationMemoryKind;
+	/** Character name, source term, the episode id of a summary, or a note's key. */
+	source: string;
+	/** Term rendering, note text or summary text; null for characters. */
+	target: string | null;
+	data: Record<string, unknown>;
+	/** model | user */
+	origin: string;
+	/** A locked entry is never changed by the model. */
+	locked: boolean;
+	occurrences: number;
+	updatedAt: string;
+}
+
+export interface TranslationMemoryResponse {
+	scopeType: 'series' | 'movie';
+	scopeId: string;
+	title: string;
+	languages: string[];
+	language: string | null;
+	entries: TranslationMemoryEntry[];
+	episodes: Array<{ id: string; season: number; episode: number; title: string | null }>;
+}
+
+export type TranslationMemoryEdit =
+	| {
+			kind: 'character';
+			name: string;
+			gender: 'female' | 'male' | 'group' | 'unknown';
+			aliases: string[];
+			note: string;
+	  }
+	| {
+			kind: 'term';
+			source: string;
+			target: string;
+			termKind: 'name' | 'place' | 'term' | 'other';
+			note: string;
+	  }
+	| { kind: 'note'; text: string }
+	| { kind: 'summary'; episodeId: string; text: string };

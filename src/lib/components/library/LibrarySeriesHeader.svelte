@@ -25,7 +25,8 @@
 		Eye,
 		EyeOff,
 		Replace,
-		Languages
+		Languages,
+		BookOpen
 	} from '@lucide/svelte';
 	import {
 		formatLanguage,
@@ -105,6 +106,8 @@
 		subtitleAutoSearching?: boolean;
 		/** Open "Translate with AI" for the whole series. */
 		onSubtitleTranslate?: () => void;
+		/** Open the series' AI translation memory. */
+		onTranslationMemory?: () => void;
 		onImport?: () => void;
 		onEdit?: () => void;
 		onDelete?: () => void;
@@ -142,6 +145,7 @@
 		onSubtitleAutoSearch,
 		subtitleAutoSearching = false,
 		onSubtitleTranslate,
+		onTranslationMemory,
 		onImport,
 		onEdit,
 		onDelete,
@@ -298,6 +302,16 @@
 						icon: Languages,
 						label: m.library_subtitleTranslation_action(),
 						onSelect: onSubtitleTranslate
+					}
+				]
+			: []),
+		...(onTranslationMemory
+			? [
+					{
+						key: 'translation-memory',
+						icon: BookOpen,
+						label: m.library_translationMemory_action(),
+						onSelect: onTranslationMemory
 					}
 				]
 			: []),

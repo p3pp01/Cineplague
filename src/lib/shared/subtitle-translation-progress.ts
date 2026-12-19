@@ -5,7 +5,7 @@
  */
 
 export type TranslationPhase =
-	'preparing' | 'characters' | 'dialogue' | 'signs' | 'saving' | 'finished';
+	'preparing' | 'characters' | 'dialogue' | 'signs' | 'summary' | 'saving' | 'finished';
 
 export type TranslationLogEntry =
 	| { at: string; type: 'phase'; phase: TranslationPhase }

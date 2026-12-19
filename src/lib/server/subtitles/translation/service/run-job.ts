@@ -28,7 +28,15 @@ import {
 } from './backends-store.js';
 import { withCallCache } from './cached-backend.js';
 import { subtitleTranslationJobService, type TranslationJob } from './jobs.js';
-import { loadCharacters, saveCharacters } from './memory.js';
+import {
+	loadCharacters,
+	loadGlossary,
+	loadNotes,
+	loadPreviousSummaries,
+	saveCharacters,
+	saveEpisodeSummary,
+	saveTerms
+} from './memory.js';
 import { getTranslationSettings, translationOptionsFor } from './settings.js';
 import { loadJobSource, type LoadedTranslationSource } from './source.js';
 import { loadTitleContext } from './title-context.js';
@@ -134,6 +142,7 @@ function summary(result: TranslateDocumentResult): Record<string, unknown> {
 		durationMs: result.durationMs,
 		characters: result.characters.length,
 		learnedTerms: result.learnedTerms.length,
+		episodeSummary: Boolean(result.episodeSummary),
 		failedDialogue: result.failedDialogue.slice(0, 20),
 		failure: result.failure ?? null
 	};
@@ -258,6 +267,13 @@ export async function runTranslationJob(
 		if (fallback && fallbackRow) prices.set(fallback, priceFor(fallbackRow));
 
 		const scope = { ...title.scope, targetLanguage: job.targetLanguage };
+		// Series memory (§ 8.2–8.3): the glossary terms found in this source,
+		// the user's style notes and what happened in the previous episodes.
+		const glossary = loadGlossary(scope, source.text);
+		const memory = {
+			notes: loadNotes(scope),
+			previousEpisodes: job.episodeId ? loadPreviousSummaries(scope, job.episodeId) : []
+		};
 		const controller = new AbortController();
 		const abortFromOutside = () => controller.abort(options.signal?.reason);
 		options.signal?.addEventListener('abort', abortFromOutside, { once: true });
@@ -277,6 +293,9 @@ export async function runTranslationJob(
 				backend,
 				fallback,
 				characters: loadCharacters(scope),
+				glossary,
+				memory,
+				summarizeEpisode: Boolean(job.episodeId),
 				priceOf: (b) => prices.get(b) ?? null,
 				signal: controller.signal,
 				onProgress: (done, total) => {
@@ -370,10 +389,19 @@ export async function runTranslationJob(
 
 		try {
 			saveCharacters(scope, result.characters);
+			saveTerms(scope, result.learnedTerms, glossary);
+			const { season, episode } = title.title;
+			if (job.episodeId && result.episodeSummary && season != null && episode != null) {
+				saveEpisodeSummary(scope, job.episodeId, result.episodeSummary, {
+					season,
+					episode,
+					jobId: job.id
+				});
+			}
 		} catch (error) {
 			logger.warn(
 				{ jobId: job.id, error: error instanceof Error ? error.message : String(error) },
-				'[SubtitleTranslation] Could not save the character sheet'
+				'[SubtitleTranslation] Could not save the series memory'
 			);
 		}
 
