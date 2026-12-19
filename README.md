@@ -71,7 +71,7 @@ These changes are on top of Cinephage's `dev` branch, which Cineplague follows.
 
 ### Interface and deployment
 
-- **Its own look**: the Cineplague name, logo and favicon, and light and dark themes taken from the logo's colours. They are the defaults; every other theme is still in the picker.
+- **Its own look**: the Cineplague name, logo and favicon, and a bone-coloured light theme and a graphite dark theme, both with the logo's red. They are the defaults; every other theme is still in the picker.
 - **A complete Italian interface.** Text that was hard-coded in English across the app now goes through the translation files, so German, Spanish and Russian cover it too.
 - Graceful shutdown honours `SHUTDOWN_TIMEOUT`, and the compose file gives it time to finish.
 - Tailscale addresses count as local, and the External URL set in Settings is trusted by the CSRF check.
@@ -200,9 +200,9 @@ Taken from a running Cineplague instance with the Cineplague Dark theme.
 </p>
 
 <p align="center">
-  <img src="screenshots/ai-translation-settings.webp" alt="AI translation settings: AI backends, source languages, honorifics, signs and lyrics, spending caps" width="100%">
+  <img src="screenshots/ai-translation-settings.webp" alt="AI translation settings: AI backends, translation options, line length, and a spending meter showing $0.38 of a $5.00 monthly budget" width="100%">
   <br>
-  <sub><b>AI translation settings</b>: backends, translation options and a monthly budget</sub>
+  <sub><b>AI translation settings</b>: backends, translation options, line length, and this month's spend against the budget</sub>
 </p>
 
 ## What it is not
