@@ -71,6 +71,7 @@ These changes are on top of Cinephage's `dev` branch, which Cineplague follows.
 
 ### Interface and deployment
 
+- **Its own look**: the Cineplague name, logo and favicon, and light and dark themes taken from the logo's colours. They are the defaults; every other theme is still in the picker.
 - **A complete Italian interface.** Text that was hard-coded in English across the app now goes through the translation files, so German, Spanish and Russian cover it too.
 - Graceful shutdown honours `SHUTDOWN_TIMEOUT`, and the compose file gives it time to finish.
 - Tailscale addresses count as local, and the External URL set in Settings is trusted by the CSRF check.
@@ -172,7 +173,7 @@ The usual setup is five apps that each own a slice of the same problem, wired to
 
 ## Screenshots
 
-These come from Cinephage. Cineplague looks the same, plus the new pages listed above. In the interface the app still calls itself Cinephage, but it shows the Cineplague logo and favicon.
+These come from Cinephage. Cineplague has the same layout, plus the new pages listed above, its own name and logo, and its own red-and-bone themes.
 
 <p align="center">
   <img src="screenshots/dashboard.webp" alt="Dashboard with library totals, quick actions, recently added movies and TV, and recent history" width="100%">
