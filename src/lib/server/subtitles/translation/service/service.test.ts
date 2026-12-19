@@ -432,6 +432,56 @@ describe('runTranslationJob', () => {
 		).toEqual(['Torako']);
 	});
 
+	it('records phases, counters and the event log on the job', async () => {
+		const job = claimed();
+		const translate = async (input: {
+			onEvent?: (e: unknown) => void;
+			onProgress?: (done: number, total: number) => void;
+		}) => {
+			input.onEvent?.({ type: 'start', lines: 1, batches: 1 });
+			input.onEvent?.({ type: 'phase', phase: 'characters' });
+			input.onEvent?.({ type: 'characters', count: 1 });
+			input.onEvent?.({ type: 'phase', phase: 'dialogue' });
+			input.onEvent?.({ type: 'call', batchKind: 'dialogue', items: 1, attempt: 0, backend: 'm' });
+			input.onEvent?.({ type: 'retry', reason: 'invalid', items: 1 });
+			input.onEvent?.({ type: 'scene', summary: 'Torako arrives.' });
+			input.onProgress?.(1, 1);
+			return result();
+		};
+		const { deps: d } = deps({ translate });
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+		const detail = service.getJob(job.id)!.progressDetail!;
+		expect(detail).toMatchObject({
+			phase: 'finished',
+			lines: 1,
+			batchesDone: 1,
+			batchesTotal: 1,
+			calls: 2,
+			retries: 1,
+			characters: 1,
+			sceneSummary: 'Torako arrives.'
+		});
+		const phases = detail.log.flatMap((e) => (e.type === 'phase' ? [e.phase] : []));
+		expect(phases).toEqual(['preparing', 'characters', 'dialogue', 'saving', 'finished']);
+	});
+
+	it('keeps the previous attempt log on a retry', async () => {
+		const job = claimed();
+		const { deps: d } = deps({
+			translate: async () => {
+				throw new Error('network down');
+			}
+		});
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('retry_scheduled');
+		const again = service.getJob(job.id)!;
+		const { deps: d2 } = deps();
+		expect(await runTranslationJob(again, { deps: d2 as never })).toBe('completed');
+		const phases = service
+			.getJob(job.id)!
+			.progressDetail!.log.flatMap((e) => (e.type === 'phase' ? [e.phase] : []));
+		expect(phases.filter((p) => p === 'preparing')).toHaveLength(2);
+	});
+
 	it('ends superseded when the subtitle is no longer missing', async () => {
 		const job = claimed();
 		const translate = vi.fn();

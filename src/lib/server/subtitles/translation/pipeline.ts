@@ -72,7 +72,10 @@ export type PipelineEvent =
 	| { type: 'split'; items: number }
 	| { type: 'refusal'; reason: string; items: number; backend: string }
 	| { type: 'failed'; ids: string[]; reason: string }
-	| { type: 'characters'; count: number; error?: string };
+	| { type: 'characters'; count: number; error?: string }
+	| { type: 'start'; lines: number; batches: number }
+	| { type: 'phase'; phase: 'characters' | 'dialogue' | 'signs' }
+	| { type: 'scene'; summary: string };
 
 export interface TranslateDocumentStats {
 	units: number;
@@ -383,8 +386,11 @@ export async function translateDocument(
 		input.onEvent?.({ type: 'failed', ids: items.map((g) => g.id), reason });
 	}
 
+	input.onEvent?.({ type: 'start', lines: doc.units.length, batches: batches.length });
+
 	// Character sheet first: gender and register for the whole document.
 	if (options.characterSheet && dialogueGroups.length) {
+		input.onEvent?.({ type: 'phase', phase: 'characters' });
 		try {
 			stats.calls++;
 			const sheet = await buildCharacterSheet(
@@ -411,15 +417,19 @@ export async function translateDocument(
 
 	// Dialogue in order (each batch sees the story so far), then signs and songs.
 	let done = 0;
-	for (const batch of batches.filter((b) => b.kind === 'dialogue')) {
+	const dialogueBatches = batches.filter((b) => b.kind === 'dialogue');
+	if (dialogueBatches.length) input.onEvent?.({ type: 'phase', phase: 'dialogue' });
+	for (const batch of dialogueBatches) {
 		const response = await run('dialogue', batch.groups, 0);
 		if (response?.sceneSummary) {
 			storySoFar = response.sceneSummary;
 			summaries.push(response.sceneSummary);
+			input.onEvent?.({ type: 'scene', summary: response.sceneSummary });
 		}
 		input.onProgress?.(++done, batches.length);
 	}
 	const others = batches.filter((b) => b.kind !== 'dialogue');
+	if (others.length) input.onEvent?.({ type: 'phase', phase: 'signs' });
 	const queue = [...others];
 	await Promise.all(
 		Array.from({ length: Math.max(1, Math.min(options.concurrency, queue.length)) }, async () => {

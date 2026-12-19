@@ -3,6 +3,14 @@
  * truth: src/lib/server/subtitles/translation/service (keep in sync).
  */
 
+import type { TranslationJobProgress } from '#lib/shared/subtitle-translation-progress.js';
+
+export type {
+	TranslationJobProgress,
+	TranslationLogEntry,
+	TranslationPhase
+} from '#lib/shared/subtitle-translation-progress.js';
+
 export type TranslationBackendKind = 'anthropic' | 'openai' | 'google' | 'openai_compatible';
 export type TranslationEffort = 'minimal' | 'low' | 'medium' | 'high';
 
@@ -98,6 +106,32 @@ export interface TranslationJobView {
 	updatedAt: string;
 	label: string;
 	href: string | null;
+	progressDetail: TranslationJobProgress | null;
+	result: TranslationJobResultSummary | null;
+}
+
+/** What a finished attempt reports (the job's `result` column). */
+export interface TranslationJobResultSummary {
+	stats?: {
+		units: number;
+		groups: number;
+		batches: number;
+		calls: number;
+		retries: number;
+		splits: number;
+		refusals: number;
+		fallbackCalls: number;
+		softAccepted: number;
+		keptOriginal: number;
+		overLength: number;
+	};
+	servedBy?: string[];
+	durationMs?: number;
+	characters?: number;
+	learnedTerms?: number;
+	/** Ids of dialogue lines left untranslated (first 20). */
+	failedDialogue?: string[];
+	failure?: string | null;
 }
 
 /** What to translate: one movie, one episode, a season or a whole series. */

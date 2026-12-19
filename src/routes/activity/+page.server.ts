@@ -8,7 +8,7 @@ import { libraryJobService } from '#lib/server/library/jobs/LibraryJobService.js
 import { requireAdminPage } from '#lib/server/auth/authorization.js';
 import { z } from 'zod';
 
-type ActivityTab = 'active' | 'history' | 'unmatched' | 'searches';
+type ActivityTab = 'active' | 'history' | 'unmatched' | 'searches' | 'translations';
 const ACTIVE_TAB_STATUSES: NonNullable<ActivityFilters['status']>[] = [
 	'all',
 	'downloading',
@@ -42,7 +42,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		tabParam === 'active' ||
 		tabParam === 'history' ||
 		tabParam === 'unmatched' ||
-		tabParam === 'searches'
+		tabParam === 'searches' ||
+		tabParam === 'translations'
 			? tabParam
 			: null;
 
@@ -120,7 +121,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			.orderBy(downloadClients.name),
 		// Neither of these tabs reads the download feed: unmatched fetches live
 		// client state, searches fetches on demand client-side too.
-		tab === 'unmatched' || tab === 'searches'
+		tab === 'unmatched' || tab === 'searches' || tab === 'translations'
 			? Promise.resolve(null)
 			: activityService
 					.getActivities(

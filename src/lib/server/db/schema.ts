@@ -14,6 +14,7 @@ import { relations, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { ProtocolSettings } from '#lib/server/indexers/types/index.js';
 import type { NewznabCategory } from '#lib/server/indexers/newznab/types.js';
+import type { TranslationJobProgress } from '#lib/shared/subtitle-translation-progress.js';
 import type { DesiredQuality } from '#lib/types/library.js';
 import type { SwarmHealth } from '#lib/types/queue.js';
 import type { AudioPreference, SubtitleRequirement } from '#lib/shared/language-profile.js';
@@ -1476,6 +1477,8 @@ export const subtitleTranslationJobs = sqliteTable(
 		tokensCached: integer('tokens_cached'),
 		tokensOut: integer('tokens_out'),
 		result: text('result', { mode: 'json' }).$type<Record<string, unknown>>(),
+		/** Live phase, counters and event log, kept after the job ends. */
+		progressDetail: text('progress_detail', { mode: 'json' }).$type<TranslationJobProgress>(),
 		lastError: text('last_error'),
 		resultSubtitleId: text('result_subtitle_id'),
 		dedupeKey: text('dedupe_key').notNull(),

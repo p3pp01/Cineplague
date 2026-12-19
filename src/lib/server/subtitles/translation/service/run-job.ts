@@ -32,6 +32,8 @@ import { loadCharacters, saveCharacters } from './memory.js';
 import { getTranslationSettings, translationOptionsFor } from './settings.js';
 import { loadSourceById, type LoadedTranslationSource } from './source.js';
 import { loadTitleContext } from './title-context.js';
+import { TranslationProgressRecorder } from './progress.js';
+import { emptyTranslationProgress } from '#lib/shared/subtitle-translation-progress.js';
 
 const logger = createChildLogger({ module: 'SubtitleTranslation', logDomain: 'subtitles' });
 
@@ -122,8 +124,21 @@ export async function runTranslationJob(
 	const owner = job.movieId ? { movieId: job.movieId } : { episodeId: job.episodeId! };
 	const spent = () => jobs.jobSpendUsd(job.id);
 
+	const previousLog = job.progressDetail?.log ?? [];
+	const recorder = new TranslationProgressRecorder(
+		(detail) => jobs.setProgressDetail(job.id, detail),
+		undefined,
+		undefined,
+		{
+			...emptyTranslationProgress(new Date().toISOString()),
+			// A retry keeps the earlier attempt's log, so its trouble stays visible.
+			log: [...previousLog, { at: new Date().toISOString(), type: 'phase', phase: 'preparing' }]
+		}
+	);
+
 	const requirement = parseRequirementKey(job.requirementKey);
 	if (!requirement) {
+		recorder.phase('finished');
 		jobs.markNeedsAttention(job.id, `Unknown requirement: ${job.requirementKey}`);
 		return 'needs_attention';
 	}
@@ -236,8 +251,10 @@ export async function runTranslationJob(
 				signal: controller.signal,
 				onProgress: (done, total) => {
 					jobs.setProgress(job.id, done, total, spent());
+					recorder.batches(done, total);
 					checkCancel();
-				}
+				},
+				onEvent: (event) => recorder.event(event)
 			});
 		} finally {
 			options.signal?.removeEventListener('abort', abortFromOutside);
@@ -257,6 +274,7 @@ export async function runTranslationJob(
 			);
 		}
 
+		recorder.phase('saving');
 		if (!result.ok || result.output === null) {
 			jobs.markNeedsAttention(job.id, result.failure ?? 'Some dialogue could not be translated', {
 				costUsd: spent(),
@@ -333,5 +351,8 @@ export async function runTranslationJob(
 		}
 		logger.warn({ jobId: job.id, error: message }, '[SubtitleTranslation] Job failed');
 		return jobs.markFailedAttempt(job.id, message, spent());
+	} finally {
+		recorder.phase('finished');
+		recorder.flush();
 	}
 }

@@ -29,6 +29,7 @@
 	import ActivityUnmatchedCard from '#lib/components/activity/ActivityUnmatchedCard.svelte';
 	import ActivitySearchesCard from '#lib/components/activity/ActivitySearchesCard.svelte';
 	import ActivitySearchQueue from '#lib/components/activity/ActivitySearchQueue.svelte';
+	import TranslationJobList from '#lib/components/subtitleTranslation/TranslationJobList.svelte';
 	import ActivityFilters from '#lib/components/activity/ActivityFilters.svelte';
 	import ActiveFilters from '#lib/components/activity/ActiveFilters.svelte';
 	import QueueStatsCards from '#lib/components/activity/QueueStatsCards.svelte';
@@ -50,6 +51,7 @@
 		History,
 		Unlink,
 		Search,
+		Languages,
 		Pause,
 		Play,
 		Ban,
@@ -87,6 +89,7 @@
 	} from './activity-utils.js';
 
 	let { data } = $props();
+	const isAdminUser = $derived(data.user?.role === 'admin');
 
 	// Local state for activities (for SSE updates)
 	// Initialize directly from server data so the first render already has correct content.
@@ -95,6 +98,7 @@
 		if (data.tab === 'active') return 'active';
 		if (data.tab === 'unmatched') return 'unmatched';
 		if (data.tab === 'searches') return 'searches';
+		if (data.tab === 'translations' && isAdminUser) return 'translations';
 		return 'history';
 	}
 
@@ -1328,6 +1332,13 @@
 			return;
 		}
 
+		// The translations tab streams its own jobs (AI subtitle translation).
+		if (tab === 'translations') {
+			activityTab = 'translations';
+			syncActivityUrl(createDefaultFilters(), 'translations');
+			return;
+		}
+
 		// Returning to the active tab re-syncs the unmatched card count.
 		if (tab === 'active') {
 			void refreshUnmatchedCount();
@@ -1569,6 +1580,18 @@
 			<Search class="h-4 w-4" />
 			{m.activity_tabSearches()}
 		</button>
+		{#if isAdminUser}
+			<button
+				class="flex shrink-0 cursor-pointer items-center gap-2 border-b-2 px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors
+					{activityTab === 'translations'
+					? 'border-primary text-primary'
+					: 'border-transparent text-base-content/60 hover:text-base-content'}"
+				onclick={() => switchTab('translations')}
+			>
+				<Languages class="h-4 w-4" />
+				{m.activity_tabTranslations()}
+			</button>
+		{/if}
 		<button
 			class="flex shrink-0 cursor-pointer items-center gap-2 border-b-2 px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors
 				{activityTab === 'unmatched'
@@ -1597,6 +1620,8 @@
 	{:else if activityTab === 'searches'}
 		<ActivitySearchQueue />
 		<ActivitySearchesCard filters={searchesTabFilters} onFiltersChange={applySearchesFilters} />
+	{:else if activityTab === 'translations'}
+		<TranslationJobList showSettingsLink />
 	{:else}
 		<!-- Unified Toolbar -->
 		<ActivityFilters

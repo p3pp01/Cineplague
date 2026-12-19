@@ -11,6 +11,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-
 import { db } from '#lib/server/db/index.js';
 import { subtitleTranslationBatches, subtitleTranslationJobs } from '#lib/server/db/schema.js';
 import type { TokenUsage } from '../types.js';
+import type { TranslationJobProgress } from '#lib/shared/subtitle-translation-progress.js';
 
 export type TranslationJob = typeof subtitleTranslationJobs.$inferSelect;
 export type TranslationJobStatus =
@@ -208,6 +209,11 @@ export class SubtitleTranslationJobService {
 			progressTotal: total,
 			...(costUsd !== undefined ? { costUsd } : {})
 		});
+	}
+
+	/** Live phase, counters and event log (see TranslationProgressRecorder). */
+	setProgressDetail(id: string, detail: TranslationJobProgress): void {
+		this.update(id, { progressDetail: detail });
 	}
 
 	/** Record which backend and model run the job, and the estimate. */

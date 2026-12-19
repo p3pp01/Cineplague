@@ -1035,6 +1035,7 @@ const TABLE_DEFINITIONS: string[] = [
 		"tokens_cached" integer,
 		"tokens_out" integer,
 		"result" text,
+		"progress_detail" text,
 		"last_error" text,
 		"result_subtitle_id" text,
 		"dedupe_key" text NOT NULL,
@@ -2160,6 +2161,7 @@ function ensureUnversionedColumns(sqlite: Database.Database): void {
 	ensureColumn(sqlite, 'subtitles', 'origin', '"origin" text');
 	ensureColumn(sqlite, 'subtitles', 'source_subtitle_id', '"source_subtitle_id" text');
 	ensureColumn(sqlite, 'subtitles', 'translation_job_id', '"translation_job_id" text');
+	ensureColumn(sqlite, 'subtitle_translation_jobs', 'progress_detail', '"progress_detail" text');
 	ensureColumn(
 		sqlite,
 		'language_profiles',

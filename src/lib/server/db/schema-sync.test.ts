@@ -1096,6 +1096,7 @@ describe('syncSchema AI subtitle translation', () => {
 		syncSchema(sqlite);
 		sqlite.exec(`ALTER TABLE "subtitles" DROP COLUMN "origin"`);
 		sqlite.exec(`ALTER TABLE "language_profiles" DROP COLUMN "allow_ai_translation"`);
+		sqlite.exec(`ALTER TABLE "subtitle_translation_jobs" DROP COLUMN "progress_detail"`);
 		sqlite
 			.prepare(
 				`INSERT INTO "language_profiles" ("id", "name", "audio", "subtitles") VALUES ('p1', 'Anime', '{}', '[]')`
@@ -1105,6 +1106,7 @@ describe('syncSchema AI subtitle translation', () => {
 		syncSchema(sqlite);
 
 		expect(getColumnNames(sqlite, 'subtitles')).toContain('origin');
+		expect(getColumnNames(sqlite, 'subtitle_translation_jobs')).toContain('progress_detail');
 		expect(
 			sqlite
 				.prepare(`SELECT "allow_ai_translation" FROM "language_profiles" WHERE "id" = 'p1'`)
