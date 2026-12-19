@@ -7632,5 +7632,6 @@
 	"notifications_event_subtitle_translation_completed": "Traducciones de subtítulos con IA terminadas",
 	"notifications_event_subtitle_translation_attention": "Traducción de subtítulos con IA requiere tu atención",
 	"activity_translations_logHearingImpaired": "Notas para personas sordas quitadas de la fuente: {changed} líneas acortadas, {removed} líneas eliminadas",
-	"activity_translations_hearingImpairedRemoved": "Sin notas para personas sordas: {changed} líneas acortadas, {removed} eliminadas"
+	"activity_translations_hearingImpairedRemoved": "Sin notas para personas sordas: {changed} líneas acortadas, {removed} eliminadas",
+	"activity_translations_logResumed": "Guardando de nuevo la traducción del intento anterior: sin nuevas llamadas al modelo"
 }

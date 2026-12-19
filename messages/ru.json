@@ -7632,5 +7632,6 @@
 	"notifications_event_subtitle_translation_completed": "ИИ-переводы субтитров завершены",
 	"notifications_event_subtitle_translation_attention": "ИИ-перевод субтитров требует вашего внимания",
 	"activity_translations_logHearingImpaired": "Пометки для слабослышащих удалены из источника: сокращено строк: {changed}, удалено строк: {removed}",
-	"activity_translations_hearingImpairedRemoved": "Без пометок для слабослышащих: сокращено строк: {changed}, удалено: {removed}"
+	"activity_translations_hearingImpairedRemoved": "Без пометок для слабослышащих: сокращено строк: {changed}, удалено: {removed}",
+	"activity_translations_logResumed": "Повторно сохраняется перевод предыдущей попытки: без новых обращений к модели"
 }

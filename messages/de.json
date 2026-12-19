@@ -7632,5 +7632,6 @@
 	"notifications_event_subtitle_translation_completed": "KI-Untertitelübersetzungen abgeschlossen",
 	"notifications_event_subtitle_translation_attention": "KI-Untertitelübersetzung braucht deine Aufmerksamkeit",
 	"activity_translations_logHearingImpaired": "Hinweise für Hörgeschädigte aus der Quelle entfernt: {changed} Zeilen gekürzt, {removed} Zeilen gelöscht",
-	"activity_translations_hearingImpairedRemoved": "Ohne Hinweise für Hörgeschädigte: {changed} Zeilen gekürzt, {removed} gelöscht"
+	"activity_translations_hearingImpairedRemoved": "Ohne Hinweise für Hörgeschädigte: {changed} Zeilen gekürzt, {removed} gelöscht",
+	"activity_translations_logResumed": "Die Übersetzung des vorherigen Versuchs wird erneut gespeichert: keine neuen Modellaufrufe"
 }

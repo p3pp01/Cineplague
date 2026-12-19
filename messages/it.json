@@ -7647,5 +7647,6 @@
 	"notifications_event_subtitle_translation_completed": "Traduzioni IA dei sottotitoli completate",
 	"notifications_event_subtitle_translation_attention": "Traduzione IA dei sottotitoli da controllare",
 	"activity_translations_logHearingImpaired": "Note per non udenti tolte dalla sorgente: {changed} righe accorciate, {removed} righe eliminate",
-	"activity_translations_hearingImpairedRemoved": "Senza note per non udenti: {changed} righe accorciate, {removed} eliminate"
+	"activity_translations_hearingImpairedRemoved": "Senza note per non udenti: {changed} righe accorciate, {removed} eliminate",
+	"activity_translations_logResumed": "Salvo di nuovo la traduzione del tentativo precedente: nessuna nuova chiamata al modello"
 }
