@@ -224,7 +224,12 @@
 			};
 			if (!data.success) {
 				toasts.error(
-					`Test failed: ${data.message || data.error || m.settings_integrations_subtitleProviders_connectionTestFailed()}`
+					m.settings_integrations_subtitleProviders_testFailedWithError({
+						error:
+							data.message ||
+							data.error ||
+							m.settings_integrations_subtitleProviders_connectionTestFailed()
+					})
 				);
 			} else {
 				toasts.success(
@@ -235,7 +240,14 @@
 				);
 			}
 		} catch (e) {
-			toasts.error(`Test failed: ${e instanceof Error ? e.message : 'Unknown error'}`);
+			toasts.error(
+				m.settings_integrations_subtitleProviders_testFailedWithError({
+					error:
+						e instanceof Error
+							? e.message
+							: m.settings_integrations_subtitleProviders_connectionTestFailed()
+				})
+			);
 		} finally {
 			testingIds.delete(provider.id);
 		}

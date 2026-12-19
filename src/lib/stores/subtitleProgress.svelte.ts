@@ -6,6 +6,7 @@
  */
 
 import type { SubtitleBatchAutoSearchRequest } from '#lib/validation/schemas.js';
+import * as m from '#lib/paraglide/messages.js';
 
 import { withBase } from '#lib/paths.js';
 export type SubtitleProgressStatus =
@@ -93,11 +94,11 @@ export function createSubtitleProgress() {
 				.then(async (response) => {
 					if (!response.ok) {
 						const error = await response.json();
-						throw new Error(error.error || 'Batch subtitle search failed');
+						throw new Error(error.error || m.library_subtitleBatch_searchFailed());
 					}
 
 					if (!response.body) {
-						throw new Error('No response body');
+						throw new Error(m.toast_library_tvDetail_noResponseBody());
 					}
 
 					const reader = response.body.getReader();
@@ -143,7 +144,7 @@ export function createSubtitleProgress() {
 
 					if (!completed) {
 						state.isActive = false;
-						reject(new Error('Subtitle search stream ended unexpectedly'));
+						reject(new Error(m.library_subtitleBatch_streamEnded()));
 					}
 				})
 				.catch((error) => {

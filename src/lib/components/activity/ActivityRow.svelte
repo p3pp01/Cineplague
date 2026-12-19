@@ -120,7 +120,7 @@
 				class="checkbox checkbox-sm checkbox-primary sm:checkbox-xs"
 				checked={isSelected}
 				disabled={!isSelectable}
-				aria-label={`Select ${activity.mediaTitle}`}
+				aria-label={m.blocklist_tableSelectEntry({ title: activity.mediaTitle })}
 				onclick={handleCheckboxClick}
 			/>
 		</label>

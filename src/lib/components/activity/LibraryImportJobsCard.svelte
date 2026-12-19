@@ -105,7 +105,7 @@
 					errorMessage: j.errorMessage ?? null
 				}));
 		} catch {
-			toasts.error('Failed to load import details');
+			toasts.error(m.activity_importJobsCardFailedToLoadDetails());
 			expandedKey = null;
 		} finally {
 			loadingDetailsKey = null;
@@ -123,7 +123,9 @@
 			expandedKey = null;
 			await refresh();
 		} catch (error) {
-			toasts.error(error instanceof Error ? error.message : 'Failed to retry import batch');
+			toasts.error(
+				error instanceof Error ? error.message : m.activity_importJobsCardFailedToRetry()
+			);
 		} finally {
 			busyKey = null;
 		}
@@ -136,7 +138,9 @@
 			await dismissImportBatch(key);
 			batches = batches.map((b) => (b.key === key ? { ...b, acknowledged: true } : b));
 		} catch (error) {
-			toasts.error(error instanceof Error ? error.message : 'Failed to dismiss import batch');
+			toasts.error(
+				error instanceof Error ? error.message : m.activity_importJobsCardFailedToDismiss()
+			);
 		} finally {
 			busyKey = null;
 		}
@@ -156,7 +160,9 @@
 			toasts.info(m.activity_importJobsCardCancelStarted());
 			await refresh();
 		} catch (error) {
-			toasts.error(error instanceof Error ? error.message : 'Failed to cancel import batch');
+			toasts.error(
+				error instanceof Error ? error.message : m.activity_importJobsCardFailedToCancel()
+			);
 		} finally {
 			busyKey = null;
 		}

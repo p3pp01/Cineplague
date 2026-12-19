@@ -5,6 +5,7 @@
 
 import type { QueueQualityInfo, SwarmHealth } from './queue';
 import type { KindFilter } from '#lib/media-kinds/registry.js';
+import * as m from '#lib/paraglide/messages.js';
 
 /**
  * Activity status values
@@ -47,21 +48,50 @@ export type ActivitySource = 'queue' | 'download_history' | 'monitoring' | 'task
 /**
  * Human-readable labels for monitoring task types.
  */
+// Getters, so each label is read in the current locale when it is shown.
 export const TASK_TYPE_LABELS: Record<string, string> = {
-	missing: 'Missing Search',
-	upgrade: 'Upgrade Search',
-	cutoffUnmet: 'Cutoff Search',
-	cutoff_unmet: 'Cutoff Search',
-	missingSubtitles: 'Subtitle Search',
-	subtitleUpgrade: 'Subtitle Upgrade',
-	translateMissingSubtitles: 'Subtitle Translation',
-	new_episode: 'New Episode Search',
-	pendingRelease: 'Pending Release',
-	smartListRefresh: 'Smart List Refresh',
-	media_move: 'File Move',
-	manual: 'Manual (Autograb)',
-	on_add: 'Search on Add',
-	redownload: 'Search after Failed Download'
+	get missing() {
+		return m.activity_taskType_missing();
+	},
+	get upgrade() {
+		return m.task_name_upgrade();
+	},
+	get cutoffUnmet() {
+		return m.activity_taskType_cutoff();
+	},
+	get cutoff_unmet() {
+		return m.activity_taskType_cutoff();
+	},
+	get missingSubtitles() {
+		return m.settings_subtitles_subtitleSearch();
+	},
+	get subtitleUpgrade() {
+		return m.activity_taskType_subtitleUpgrade();
+	},
+	get translateMissingSubtitles() {
+		return m.activity_taskType_subtitleTranslation();
+	},
+	get new_episode() {
+		return m.activity_taskType_newEpisode();
+	},
+	get pendingRelease() {
+		return m.activity_taskType_pendingRelease();
+	},
+	get smartListRefresh() {
+		return m.task_name_smartListRefresh();
+	},
+	get media_move() {
+		return m.activity_taskType_fileMove();
+	},
+	get manual() {
+		return m.activity_taskType_manual();
+	},
+	get on_add() {
+		return m.settings_general_searchOnAddLabel();
+	},
+	get redownload() {
+		return m.activity_taskType_redownload();
+	}
 };
 
 /**

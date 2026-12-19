@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as m from '#lib/paraglide/messages.js';
 	/**
 	 * Reusable horizontal segmented bar for proportional breakdowns.
 	 * Each segment is labeled, sized by value, and color-coded.
@@ -68,7 +69,7 @@
 </script>
 
 {#if normalizedSegments.length === 0}
-	<div class="text-xs text-base-content/40">No data</div>
+	<div class="text-xs text-base-content/40">{m.ui_breakdownBar_noData()}</div>
 {:else}
 	<div class="flex flex-col gap-2">
 		<div class="flex {barHeightClass} w-full overflow-hidden rounded-full bg-base-300/60">

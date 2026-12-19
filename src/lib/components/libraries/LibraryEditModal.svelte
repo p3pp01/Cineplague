@@ -262,13 +262,13 @@
 			});
 			if (!response.ok) {
 				const body = (await response.json().catch(() => ({}))) as { error?: string };
-				throw new Error(body.error ?? 'Bulk assignment failed');
+				throw new Error(body.error ?? m.library_bulkLanguageProfile_failed());
 			}
 			toasts.success(m.settings_general_libraryUpdated());
 			showApplyConfirm = false;
 			onClose();
 		} catch (error) {
-			toasts.error(error instanceof Error ? error.message : 'Bulk assignment failed');
+			toasts.error(error instanceof Error ? error.message : m.library_bulkLanguageProfile_failed());
 		} finally {
 			applyingToItems = false;
 		}
@@ -519,7 +519,7 @@
 			</div>
 			<button
 				class="modal-backdrop cursor-default"
-				aria-label="Close"
+				aria-label={m.action_close()}
 				onclick={() => {
 					showApplyConfirm = false;
 					onClose();

@@ -650,7 +650,7 @@
 						{description.length}/{maxDescriptionLength}
 						{#if descriptionTooLong}
 							<span class="mt-0.5 text-xs text-error">
-								- Max {maxDescriptionLength} characters.</span
+								{m.smartlists_editor_descriptionTooLong({ max: maxDescriptionLength })}</span
 							>
 						{/if}
 					</p>
