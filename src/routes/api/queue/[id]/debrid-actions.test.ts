@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
 	selectResults: [] as unknown[],
@@ -106,6 +106,14 @@ async function captureRouteError(run: () => unknown | Promise<unknown>): Promise
 }
 
 describe('debrid queue actions', () => {
+	// The first import of the route pulls in the acquisition and import
+	// services; cold, on a small runner, it outlasts the default 15 s test
+	// timeout, which then fails whichever test happens to run first.
+	beforeAll(async () => {
+		await import('./retry/+server');
+		await import('./+server');
+	}, 120_000);
+
 	beforeEach(() => {
 		mocks.selectResults.length = 0;
 		mocks.updates.length = 0;
