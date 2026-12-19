@@ -38,6 +38,7 @@ These changes are on top of Cinephage's `dev` branch, which Cineplague follows.
 - OpenSubtitles results leave out AI and machine translations, and the provider pauses until its download quota resets.
 - Gestdown now points at its new name, Subvault. Podnapisi falls back to its other mirror when one fails. The retired OpenSubtitles.org provider is removed.
 - Season subtitle coverage is counted against your language profile.
+- A subtitle search started in the first seconds after a restart waits for the providers to finish loading, instead of finding none.
 
 ### Audio languages
 
