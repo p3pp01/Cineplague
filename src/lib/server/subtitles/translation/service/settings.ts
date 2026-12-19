@@ -62,6 +62,10 @@ export function translationOptionsFor(
 		characterSheet: settings.characterSheet,
 		sceneGapMs: settings.sceneGapMs,
 		batchMin: settings.batchMin,
-		batchMax: settings.batchMax
+		batchMax: settings.batchMax,
+		readingSpeedCps: settings.readingSpeedCps,
+		maxLineChars: settings.maxLineChars,
+		shortenLongLines: settings.shortenLongLines,
+		shortenThresholdPercent: settings.shortenThresholdPercent
 	};
 }

@@ -7582,5 +7582,15 @@
 	"library_translationMemory_confirmDelete": "Delete?",
 	"library_translationMemory_saved": "Saved",
 	"library_translationMemory_empty": "Nothing here yet.",
-	"library_translationMemory_unknownEpisode": "Episode no longer in the library"
+	"library_translationMemory_unknownEpisode": "Episode no longer in the library",
+	"activity_translations_phaseShorten": "Shortening long lines",
+	"activity_translations_logShortened": "Shortened {shortened} of {lines} lines too long to read in time",
+	"activity_translations_shortened": "Lines shortened: {shortened} of {lines}",
+	"settings_subtitleTranslation_lineLengthTitle": "Line length",
+	"settings_subtitleTranslation_lineLengthHint": "Each dialogue line gets a character budget: reading speed × seconds on screen, at most two lines. The model is asked to stay within it, and lines are broken in two at the most natural point.",
+	"settings_subtitleTranslation_readingSpeed": "Reading speed (characters per second)",
+	"settings_subtitleTranslation_maxLineChars": "Characters per line",
+	"settings_subtitleTranslation_shortenThreshold": "Shorten beyond the budget by (%)",
+	"settings_subtitleTranslation_shortenLongLines": "Shorten long lines",
+	"settings_subtitleTranslation_shortenLongLinesHint": "After the dialogue, lines over their budget by more than the tolerance, and longer than the line they were translated from, go back to the model once to be shortened. A line is never asked to be shorter than its source. One small extra request per episode, only when there is something to shorten."
 }

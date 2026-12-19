@@ -1,7 +1,7 @@
 /**
  * Deterministic line breaking for translated dialogue.
  *
- * Italian subtitle norms: at most 2 lines of 42 characters, the break at a
+ * Italian subtitle norms: at most 2 lines of 42 characters (configurable), the break at a
  * natural pause (after punctuation, before a conjunction), the lower line
  * the longer one. Works on token-bearing text and never breaks inside a token.
  */
@@ -53,9 +53,9 @@ function visibleLength(text: string): number {
  * Index of the space where the line should break, or -1 when no break is
  * needed (or possible).
  */
-export function chooseBreak(text: string, force = false): number {
+export function chooseBreak(text: string, force = false, maxLine = MAX_LINE_CHARS): number {
 	const total = visibleLength(text);
-	if (!force && total <= MAX_LINE_CHARS) return -1;
+	if (!force && total <= maxLine) return -1;
 	let best = -1;
 	let bestScore = Infinity;
 	let inToken = false;
@@ -70,7 +70,7 @@ export function chooseBreak(text: string, force = false): number {
 		// Balance matters, but less than a natural pause.
 		let score = Math.abs(bottom - top) / 2;
 		if (top > bottom) score += 4; // bottom-heavy
-		if (top > MAX_LINE_CHARS || bottom > MAX_LINE_CHARS) score += 100;
+		if (top > maxLine || bottom > maxLine) score += 100;
 		const before = stripTokens(text.slice(0, i));
 		const nextWord =
 			stripTokens(text.slice(i + 1))
@@ -90,8 +90,13 @@ export function chooseBreak(text: string, force = false): number {
 }
 
 /** Insert one line break (`separator`) where `chooseBreak` says. */
-export function wrapDialogue(text: string, separator: string, force = false): string {
-	const at = chooseBreak(text, force);
+export function wrapDialogue(
+	text: string,
+	separator: string,
+	force = false,
+	maxLine = MAX_LINE_CHARS
+): string {
+	const at = chooseBreak(text, force, maxLine);
 	if (at < 0) return text;
 	return text.slice(0, at) + separator + text.slice(at + 1);
 }

@@ -1001,6 +1001,10 @@ const TABLE_DEFINITIONS: string[] = [
 		"scene_gap_ms" integer DEFAULT 20000 NOT NULL,
 		"batch_min" integer DEFAULT 10 NOT NULL,
 		"batch_max" integer DEFAULT 60 NOT NULL,
+		"reading_speed_cps" integer DEFAULT 17 NOT NULL,
+		"max_line_chars" integer DEFAULT 42 NOT NULL,
+		"shorten_long_lines" integer DEFAULT true NOT NULL,
+		"shorten_threshold_percent" integer DEFAULT 15 NOT NULL,
 		"updated_at" text NOT NULL
 	)`,
 
@@ -2202,6 +2206,14 @@ function ensureUnversionedColumns(sqlite: Database.Database): void {
 		'allow_ai_translation',
 		'"allow_ai_translation" integer DEFAULT true NOT NULL'
 	);
+	for (const [column, definition] of [
+		['reading_speed_cps', '"reading_speed_cps" integer DEFAULT 17 NOT NULL'],
+		['max_line_chars', '"max_line_chars" integer DEFAULT 42 NOT NULL'],
+		['shorten_long_lines', '"shorten_long_lines" integer DEFAULT true NOT NULL'],
+		['shorten_threshold_percent', '"shorten_threshold_percent" integer DEFAULT 15 NOT NULL']
+	]) {
+		ensureColumn(sqlite, 'subtitle_translation_settings', column, definition);
+	}
 }
 
 /**

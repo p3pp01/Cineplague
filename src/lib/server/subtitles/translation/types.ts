@@ -143,6 +143,14 @@ export interface TranslationOptions {
 	concurrency: number;
 	/** Build a character sheet (gender, register) before translating. */
 	characterSheet: boolean;
+	/** Reading-speed budget for dialogue: characters per second. */
+	readingSpeedCps: number;
+	/** Characters per subtitle line; a dialogue item has at most two lines. */
+	maxLineChars: number;
+	/** Shorten dialogue lines over their budget that came out longer than the source. */
+	shortenLongLines: boolean;
+	/** Tolerance over the budget, in percent, before a line is shortened. */
+	shortenThresholdPercent: number;
 }
 
 export const DEFAULT_TRANSLATION_OPTIONS: Omit<
@@ -156,7 +164,11 @@ export const DEFAULT_TRANSLATION_OPTIONS: Omit<
 	batchMin: 10,
 	batchMax: 60,
 	concurrency: 2,
-	characterSheet: true
+	characterSheet: true,
+	readingSpeedCps: 17,
+	maxLineChars: 42,
+	shortenLongLines: true,
+	shortenThresholdPercent: 15
 };
 
 export interface TokenUsage {

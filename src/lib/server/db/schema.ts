@@ -1431,6 +1431,13 @@ export const subtitleTranslationSettings = sqliteTable('subtitle_translation_set
 	sceneGapMs: integer('scene_gap_ms').notNull().default(20000),
 	batchMin: integer('batch_min').notNull().default(10),
 	batchMax: integer('batch_max').notNull().default(60),
+	/** Reading-speed budget for dialogue: characters per second and per line (2 lines). */
+	readingSpeedCps: integer('reading_speed_cps').notNull().default(17),
+	maxLineChars: integer('max_line_chars').notNull().default(42),
+	/** Ask the model to shorten dialogue lines over the budget and longer than their source. */
+	shortenLongLines: integer('shorten_long_lines', { mode: 'boolean' }).notNull().default(true),
+	/** A line is shortened when it exceeds its budget by more than this share. */
+	shortenThresholdPercent: integer('shorten_threshold_percent').notNull().default(15),
 	updatedAt: text('updated_at')
 		.notNull()
 		.$defaultFn(() => new Date().toISOString())

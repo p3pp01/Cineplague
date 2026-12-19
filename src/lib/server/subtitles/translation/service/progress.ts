@@ -91,6 +91,10 @@ export class TranslationProgressRecorder {
 				this.state.failedLines += event.ids.length;
 				this.log({ at, type: 'failed', lines: event.ids.length, reason: event.reason });
 				break;
+			case 'shortened':
+				this.state.calls += event.calls;
+				this.log({ at, type: 'shortened', lines: event.lines, shortened: event.shortened });
+				break;
 			case 'scene':
 				this.state.sceneSummary = event.summary.slice(0, SCENE_SUMMARY_LIMIT);
 				break;

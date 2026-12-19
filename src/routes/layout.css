@@ -9,7 +9,9 @@
 
 /*
  * Cineplague themes, taken from the logo: the plague doctor's near-black
- * leather, the bone-coloured mask and the red of the beak and lens. They are
+ * leather, the bone-coloured mask and the red of the beak and lens. The dark
+ * theme keeps its surfaces a neutral graphite, so the red stands out and cards
+ * stay apart from the page; a red-tinted base blurred into one brown. They are
  * the defaults (light, or dark when the system prefers it); every daisyUI
  * theme above stays available in the theme picker.
  */
@@ -53,18 +55,18 @@
 	default: false;
 	prefersdark: true;
 	color-scheme: dark;
-	--color-base-100: oklch(19.91% 0.015 3.76); /* #1c1315 */
-	--color-base-200: oklch(17.53% 0.014 2.06); /* #160e10 */
-	--color-base-300: oklch(15.34% 0.011 7.25); /* #100a0b */
-	--color-base-content: oklch(92.33% 0.024 77.45); /* #efe4d4 */
+	--color-base-100: oklch(24.05% 0.006 285.97); /* #1f1f22 */
+	--color-base-200: oklch(20.59% 0.006 285.87); /* #17171a */
+	--color-base-300: oklch(17.39% 0.004 285.97); /* #101012 */
+	--color-base-content: oklch(94.67% 0.003 286.35); /* #ededef */
 	--color-primary: oklch(63.45% 0.203 24.16); /* #ec4649 */
 	--color-primary-content: oklch(17.02% 0.028 12.51); /* #1a0a0c */
 	--color-secondary: oklch(83.8% 0.039 76.13); /* #d9c7ae */
 	--color-secondary-content: oklch(17.02% 0.028 12.51); /* #1a0a0c */
 	--color-accent: oklch(79.03% 0.121 20.14); /* #ff9a9a */
 	--color-accent-content: oklch(17.02% 0.028 12.51); /* #1a0a0c */
-	--color-neutral: oklch(25.07% 0.024 5.72); /* #2c1d20 */
-	--color-neutral-content: oklch(92.33% 0.024 77.45); /* #efe4d4 */
+	--color-neutral: oklch(28.66% 0.007 285.93); /* #2a2a2e */
+	--color-neutral-content: oklch(94.67% 0.003 286.35); /* #ededef */
 	--color-info: oklch(71.69% 0.082 252.91); /* #7fa7d6 */
 	--color-info-content: oklch(19.36% 0.025 256.49); /* #0d1520 */
 	--color-success: oklch(72.35% 0.114 146.3); /* #74b97a */

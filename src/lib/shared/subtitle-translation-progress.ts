@@ -5,7 +5,7 @@
  */
 
 export type TranslationPhase =
-	'preparing' | 'characters' | 'dialogue' | 'signs' | 'summary' | 'saving' | 'finished';
+	'preparing' | 'characters' | 'dialogue' | 'shorten' | 'signs' | 'summary' | 'saving' | 'finished';
 
 export type TranslationLogEntry =
 	| { at: string; type: 'phase'; phase: TranslationPhase }
@@ -13,7 +13,8 @@ export type TranslationLogEntry =
 	| { at: string; type: 'retry'; reason: string; items: number }
 	| { at: string; type: 'split'; items: number }
 	| { at: string; type: 'refusal'; reason: string; items: number; backend: string }
-	| { at: string; type: 'failed'; lines: number; reason: string };
+	| { at: string; type: 'failed'; lines: number; reason: string }
+	| { at: string; type: 'shortened'; lines: number; shortened: number };
 
 export interface TranslationJobProgress {
 	phase: TranslationPhase;

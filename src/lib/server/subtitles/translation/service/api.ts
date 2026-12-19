@@ -56,7 +56,11 @@ export const translationSettingsSchema = z
 		monthlyBudgetUsd: z.number().min(0).nullable(),
 		sceneGapMs: z.number().int().min(1000).max(600_000),
 		batchMin: z.number().int().min(1).max(200),
-		batchMax: z.number().int().min(1).max(400)
+		batchMax: z.number().int().min(1).max(400),
+		readingSpeedCps: z.number().int().min(8).max(40),
+		maxLineChars: z.number().int().min(20).max(80),
+		shortenLongLines: z.boolean(),
+		shortenThresholdPercent: z.number().int().min(0).max(200)
 	})
 	.partial()
 	.refine((s) => s.batchMin === undefined || s.batchMax === undefined || s.batchMin <= s.batchMax, {

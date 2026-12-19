@@ -7567,5 +7567,15 @@
 	"library_translationMemory_confirmDelete": "¿Eliminar?",
 	"library_translationMemory_saved": "Guardado",
 	"library_translationMemory_empty": "Aún no hay nada aquí.",
-	"library_translationMemory_unknownEpisode": "El episodio ya no está en la biblioteca"
+	"library_translationMemory_unknownEpisode": "El episodio ya no está en la biblioteca",
+	"activity_translations_phaseShorten": "Acortando líneas largas",
+	"activity_translations_logShortened": "Acortadas {shortened} de {lines} líneas demasiado largas para leerlas a tiempo",
+	"activity_translations_shortened": "Líneas acortadas: {shortened} de {lines}",
+	"settings_subtitleTranslation_lineLengthTitle": "Longitud de las líneas",
+	"settings_subtitleTranslation_lineLengthHint": "Cada línea de diálogo tiene un presupuesto de caracteres: velocidad de lectura × segundos en pantalla, como máximo dos líneas. Se pide al modelo que no lo supere, y las líneas se parten por el punto más natural.",
+	"settings_subtitleTranslation_readingSpeed": "Velocidad de lectura (caracteres por segundo)",
+	"settings_subtitleTranslation_maxLineChars": "Caracteres por línea",
+	"settings_subtitleTranslation_shortenThreshold": "Acortar al superar el presupuesto en (%)",
+	"settings_subtitleTranslation_shortenLongLines": "Acortar líneas largas",
+	"settings_subtitleTranslation_shortenLongLinesHint": "Tras el diálogo, las líneas que superan su presupuesto más allá de la tolerancia, y que son más largas que la línea de la que se tradujeron, vuelven una vez al modelo para acortarlas. Nunca se pide que una línea sea más corta que su original. Una pequeña petición extra por episodio, solo cuando hay algo que acortar."
 }

@@ -40,6 +40,7 @@
 		'preparing',
 		'characters',
 		'dialogue',
+		'shorten',
 		'signs',
 		'summary',
 		'saving'
@@ -139,6 +140,7 @@
 		preparing: m.activity_translations_phasePreparing,
 		characters: m.activity_translations_phaseCharacters,
 		dialogue: m.activity_translations_phaseDialogue,
+		shorten: m.activity_translations_phaseShorten,
 		signs: m.activity_translations_phaseSigns,
 		summary: m.activity_translations_phaseSummary,
 		saving: m.activity_translations_phaseSaving,
@@ -214,6 +216,11 @@
 				});
 			case 'failed':
 				return m.activity_translations_logFailed({ lines: entry.lines, reason: entry.reason });
+			case 'shortened':
+				return m.activity_translations_logShortened({
+					shortened: entry.shortened,
+					lines: entry.lines
+				});
 		}
 	}
 
@@ -334,6 +341,14 @@
 					<li>{m.activity_translations_resultLines({ count: result.stats.units })}</li>
 					{#if result.stats.keptOriginal > 0}
 						<li>{m.activity_translations_keptOriginal({ count: result.stats.keptOriginal })}</li>
+					{/if}
+					{#if result.stats.longLines}
+						<li>
+							{m.activity_translations_shortened({
+								shortened: result.stats.shortened ?? 0,
+								lines: result.stats.longLines
+							})}
+						</li>
 					{/if}
 					{#if result.stats.overLength > 0}
 						<li>{m.activity_translations_overLength({ count: result.stats.overLength })}</li>
