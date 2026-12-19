@@ -128,13 +128,32 @@ class ProviderRegistry {
 /** Global provider registry instance */
 export const providerRegistry = new ProviderRegistry();
 
+/** The registration in progress or done, shared by every caller. */
+let registration: Promise<void> | null = null;
+
 /**
  * Register all built-in providers
  *
  * Called during application startup to register all known providers.
  * This is the manual registration approach - each provider exports its info.
+ *
+ * Registration imports the providers asynchronously, so a request can arrive
+ * while it is still running. Every caller gets the same promise: concurrent
+ * callers wait for that one pass instead of seeing a partly filled registry
+ * or starting a second one.
  */
-export async function registerBuiltinProviders(): Promise<void> {
+export function registerBuiltinProviders(): Promise<void> {
+	if (!registration) {
+		registration = importBuiltinProviders().catch((error: unknown) => {
+			// Let a later call try again instead of caching the failure.
+			registration = null;
+			throw error;
+		});
+	}
+	return registration;
+}
+
+async function importBuiltinProviders(): Promise<void> {
 	if (providerRegistry.isInitialized()) {
 		return;
 	}
@@ -287,10 +306,11 @@ export async function registerBuiltinProviders(): Promise<void> {
 }
 
 /**
- * Ensure providers are registered (lazy initialization)
+ * Ensure providers are registered (lazy initialization).
+ *
+ * Await this before reading the registry: it resolves once every built-in
+ * provider is registered, and joins a registration already in progress.
  */
-export async function ensureProvidersRegistered(): Promise<void> {
-	if (!providerRegistry.isInitialized()) {
-		await registerBuiltinProviders();
-	}
+export function ensureProvidersRegistered(): Promise<void> {
+	return registerBuiltinProviders();
 }
