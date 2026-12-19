@@ -24,7 +24,7 @@ function getDetectErrorMessage(error: unknown): string {
 	}
 
 	if (fsError?.code === 'EACCES' || fsError?.code === 'EPERM') {
-		return 'Permission denied while scanning this path. Choose a folder Cinephage can access.';
+		return 'Permission denied while scanning this path. Choose a folder Cineplague can access.';
 	}
 
 	return error instanceof Error ? error.message : 'Failed to detect media from path';

@@ -69,7 +69,7 @@ export async function discoverTuner(request: Request): Promise<Response> {
 	const baseUrl = await getLiveTvExportBaseUrl(request);
 	return Response.json(
 		{
-			FriendlyName: 'Cinephage',
+			FriendlyName: 'Cineplague',
 			// Match the discovery field Plex displays as "Golang" for Threadfin.
 			Manufacturer: 'TypeScript',
 			ModelNumber: 'Cinephage-Tuner',

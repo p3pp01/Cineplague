@@ -315,7 +315,7 @@ describe('hooks chain - HDHomeRun tuner', () => {
 		const response = await getTuner('/discover.json').finally(() => randomPrefix.mockRestore());
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({
-			FriendlyName: 'Cinephage',
+			FriendlyName: 'Cineplague',
 			Manufacturer: 'TypeScript',
 			ModelNumber: 'Cinephage-Tuner',
 			FirmwareName: 'cinephage-hdhomerun',

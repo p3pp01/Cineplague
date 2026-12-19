@@ -33,7 +33,7 @@ function escapeAttribute(value: string): string {
 /** Builds the HTML message body: bold title, body, fields, and a link back. */
 export function formatTelegramText(message: RenderedNotification): string {
 	const head = `<b>${escapeHtml(message.title)}</b>`;
-	const link = message.url ? `<a href="${escapeAttribute(message.url)}">Open in Cinephage</a>` : '';
+	const link = message.url ? `<a href="${escapeAttribute(message.url)}">Open in Cineplague</a>` : '';
 
 	const sections = [message.body ? escapeHtml(message.body) : ''];
 	if (message.fields.length > 0) {

@@ -115,7 +115,7 @@ describe('stalled-orphan sweep ownership', () => {
 		expect(removeDownload).not.toHaveBeenCalled();
 		expect(addToBlocklist).not.toHaveBeenCalled();
 		expect(result.skipped).toEqual([
-			expect.objectContaining({ hash, reason: 'Not added by Cinephage' })
+			expect.objectContaining({ hash, reason: 'Not added by Cineplague' })
 		]);
 	});
 

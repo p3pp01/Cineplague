@@ -40,7 +40,7 @@ export const GET: RequestHandler = async (event) => {
 		const capped = logs.entries.length > MAX_DOWNLOAD_ENTRIES;
 		const entries = logs.entries.slice(-MAX_DOWNLOAD_ENTRIES);
 		const header = [
-			`# Cinephage logs - ${logs.scopeDescription}`,
+			`# Cineplague logs - ${logs.scopeDescription}`,
 			`# Generated ${new Date().toISOString()} - ${entries.length} entries`,
 			...(capped ? [`# ... capped at the newest ${MAX_DOWNLOAD_ENTRIES} entries`] : [])
 		];

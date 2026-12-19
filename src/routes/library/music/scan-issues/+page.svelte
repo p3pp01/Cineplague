@@ -24,7 +24,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.music_scanIssuesTitle()} - Cinephage</title>
+	<title>{m.music_scanIssuesTitle()} - Cineplague</title>
 </svelte:head>
 
 <div class="mx-auto max-w-4xl space-y-6">

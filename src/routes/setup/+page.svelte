@@ -7,7 +7,7 @@
 	import { toasts } from '#lib/stores/toast.svelte.js';
 	import { ensureVersionPrefix } from '#lib/version.js';
 
-	const GITHUB_URL = 'https://github.com/Cinephage/Cinephage';
+	const GITHUB_URL = 'https://github.com/p3pp01/Cineplague';
 	const DISCORD_URL = 'https://discord.gg/scGCBTSWEt';
 
 	let { data } = $props();
@@ -165,7 +165,7 @@
 			<div class="mb-2 text-center">
 				<img
 					src={withBase('/logo.png')}
-					alt="Cinephage"
+					alt="Cineplague"
 					class="mx-auto h-20 w-20 rounded-2xl object-contain"
 				/>
 			</div>

@@ -197,7 +197,7 @@
 				<input
 					id="mail-from"
 					class="input-bordered input w-full"
-					placeholder="Cinephage <cinephage@example.com>"
+					placeholder="Cineplague <cineplague@example.com>"
 					bind:value={form.from}
 				/>
 			</div>

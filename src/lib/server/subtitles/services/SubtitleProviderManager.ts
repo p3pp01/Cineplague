@@ -100,7 +100,7 @@ const HARD_THROTTLE_ERROR_NAMES = new Set([
  * as `recordError`.
  */
 export const REMOVED_PROVIDER_ERROR =
-	'ProviderRemoved: this provider was removed from Cinephage because its service no longer works';
+	'ProviderRemoved: this provider was removed from Cineplague because its service no longer works';
 
 /** Number of transient errors within the window before throttling */
 const TRANSIENT_THROTTLE_COUNT = 5;

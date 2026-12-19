@@ -1,5 +1,5 @@
 name: Feature Request
-description: Suggest a new feature or improvement for Cinephage
+description: Suggest a new feature or improvement for Cineplague
 title: '[Feature]: '
 labels: ['Type: Feature']
 body:
@@ -7,8 +7,6 @@ body:
     attributes:
       value: |
         Thanks for suggesting an improvement! Please fill out the form below.
-
-        For early-stage ideas or brainstorming, consider starting a [Discussion](https://github.com/Cinephage/Cinephage/discussions/categories/ideas) first.
 
   - type: checkboxes
     id: checklist
@@ -24,7 +22,7 @@ body:
     id: area
     attributes:
       label: Feature Area
-      description: Which part of Cinephage would this feature affect?
+      description: Which part of Cineplague would this feature affect?
       options:
         - UI/Frontend
         - API/Backend
@@ -50,7 +48,7 @@ body:
         - Nice to have
         - Would improve my workflow
         - Important for my use case
-        - Critical - blocking my adoption of Cinephage
+        - Critical - blocking my adoption of Cineplague
     validations:
       required: true
 

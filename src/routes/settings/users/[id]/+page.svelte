@@ -383,7 +383,7 @@
 </script>
 
 <svelte:head>
-	<title>{displayName} - {m.nav_users()} - Cinephage</title>
+	<title>{displayName} - {m.nav_users()} - Cineplague</title>
 </svelte:head>
 
 <SettingsPage title={displayName} subtitle={m.users_detailSubtitle()} showNotificationBell>

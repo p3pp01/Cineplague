@@ -91,7 +91,7 @@ describe('plugin build resolution (lazy download)', () => {
 
 		await expect(
 			installCinephagePlugin(fakeClient('12.4.0'), 'http://x/manifest.json')
-		).rejects.toThrow('This Cinephage build does not include the Jellyfin plugin package.');
+		).rejects.toThrow('This Cineplague build does not include the Jellyfin plugin package.');
 	});
 });
 

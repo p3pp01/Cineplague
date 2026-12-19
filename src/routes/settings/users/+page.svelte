@@ -134,7 +134,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.nav_users()} - Cinephage</title>
+	<title>{m.nav_users()} - Cineplague</title>
 </svelte:head>
 
 <SettingsPage title={m.nav_users()} subtitle={m.users_subtitle()} showNotificationBell>

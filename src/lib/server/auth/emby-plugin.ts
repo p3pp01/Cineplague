@@ -120,7 +120,7 @@ export const embyAuth = () =>
 						throw refuse(
 							'CONFLICT',
 							IDENTITY_ERROR_CODES.ambiguous,
-							'This Emby account is linked to more than one Cinephage account.'
+							'This Emby account is linked to more than one Cineplague account.'
 						);
 					} else {
 						const resolution = await resolveIdentity({
@@ -154,7 +154,7 @@ export const embyAuth = () =>
 								throw refuse(
 									'FORBIDDEN',
 									IDENTITY_ERROR_CODES.notLinked,
-									'This Emby account is not linked to a Cinephage account.'
+									'This Emby account is not linked to a Cineplague account.'
 								);
 							case 'link-required':
 							case 'account-unavailable':

@@ -82,10 +82,10 @@ export function renderEmailText(
 		parts.push('', ...message.fields.map((field) => `${field.name}: ${field.value}`));
 	}
 	if (message.url) {
-		parts.push('', `${options.buttonLabel ?? 'Open in Cinephage'}: ${message.url}`);
+		parts.push('', `${options.buttonLabel ?? 'Open in Cineplague'}: ${message.url}`);
 	}
 	if (options.note) parts.push('', options.note);
-	parts.push('', '-- ', 'Sent by Cinephage');
+	parts.push('', '-- ', 'Sent by Cineplague');
 	return parts.join('\r\n');
 }
 
@@ -95,7 +95,7 @@ export function renderEmailHtml(
 ): string {
 	const accent = hexColor(message.color, THEME.brand);
 	const label = escapeHtml((options.badge ?? eventLabel(message.event)).toUpperCase());
-	const buttonLabel = escapeHtml(options.buttonLabel ?? 'Open in Cinephage');
+	const buttonLabel = escapeHtml(options.buttonLabel ?? 'Open in Cineplague');
 	const lang = escapeHtml(options.lang ?? 'en');
 	const title = escapeHtml(message.title);
 	const body = escapeHtml(message.body).replace(/\r?\n/g, '<br>');
@@ -155,8 +155,8 @@ ${message.fields
 
 <tr><td style="padding:0 4px 16px">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td width="36" valign="middle" style="width:36px"><img src="${LOGO_SRC}" alt="Cinephage" width="36" height="36" style="display:block;width:36px;height:36px;border:0;border-radius:9px"></td>
-<td valign="middle" style="padding-left:12px;font:800 20px/28px ${FONT};color:#ffffff;letter-spacing:-.01em">Cinephage</td>
+<td width="36" valign="middle" style="width:36px"><img src="${LOGO_SRC}" alt="Cineplague" width="36" height="36" style="display:block;width:36px;height:36px;border:0;border-radius:9px"></td>
+<td valign="middle" style="padding-left:12px;font:800 20px/28px ${FONT};color:#ffffff;letter-spacing:-.01em">Cineplague</td>
 </tr></table>
 </td></tr>
 
@@ -180,7 +180,7 @@ ${note}
 </td></tr>
 
 <tr><td align="center" style="padding:20px 8px 0;font:400 12px/18px ${FONT};color:${THEME.faint}">
-Sent by your Cinephage instance${footerLink}
+Sent by your Cineplague instance${footerLink}
 </td></tr>
 
 </table>

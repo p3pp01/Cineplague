@@ -332,7 +332,7 @@ export class QBittorrentClient implements IDownloadClient {
 			if (preferences.max_ratio_act === 1 || preferences.max_ratio_act === 3) {
 				warnings.push(
 					`qBittorrent is configured to automatically remove torrents when seeding limits are reached. ` +
-						`Cinephage works best with "Pause torrent" so it can track and remove torrents after import. ` +
+						`Cineplague works best with "Pause torrent" so it can track and remove torrents after import. ` +
 						`Consider setting "When ratio reaches its limit" to "Pause torrent" in qBittorrent's Options → BitTorrent.`
 				);
 			}

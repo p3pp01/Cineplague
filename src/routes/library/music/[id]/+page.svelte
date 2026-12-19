@@ -338,7 +338,7 @@
 	const hasAccepted = $derived(candidates.some((candidate) => candidate.accepted));
 </script>
 
-<svelte:head><title>{album.title} · {m.nav_music()} · Cinephage</title></svelte:head>
+<svelte:head><title>{album.title} · {m.nav_music()} · Cineplague</title></svelte:head>
 
 <div class="flex w-full flex-col gap-4 overflow-x-hidden px-4 pb-20 md:gap-6 md:px-6 lg:px-8">
 	<!-- Header -->

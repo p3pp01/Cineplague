@@ -124,7 +124,7 @@
 	}
 </script>
 
-<svelte:head><title>{artist.name} · Cinephage</title></svelte:head>
+<svelte:head><title>{artist.name} · Cineplague</title></svelte:head>
 
 <div class="w-full px-4 pt-4 pb-20 md:px-6 lg:px-8">
 	<ArtistHero

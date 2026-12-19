@@ -1043,12 +1043,12 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 							} else if (!ownedHashes.has(hashLower)) {
 								logger.debug(
 									{ name: download.name, hash: download.hash, category: download.category },
-									'Stalled torrent in our category was not added by Cinephage; leaving it alone'
+									'Stalled torrent in our category was not added by Cineplague; leaving it alone'
 								);
 								result.skipped.push({
 									name: download.name,
 									hash: download.hash,
-									reason: 'Not added by Cinephage'
+									reason: 'Not added by Cineplague'
 								});
 							} else {
 								seenStalledHashes.add(hashLower);

@@ -105,7 +105,7 @@ export function renderNotification(payload: NotificationPayload): RenderedNotifi
 	const heading = eventLabel(payload.event);
 	const title =
 		payload.event === 'test'
-			? 'Cinephage test notification'
+			? 'Cineplague test notification'
 			: subject
 				? `${heading}: ${subject}`
 				: heading;
@@ -163,12 +163,12 @@ export function renderNotification(payload: NotificationPayload): RenderedNotifi
 	if (payload.health?.message) lines.push(payload.health.message);
 	if (payload.attention?.error) lines.push(payload.attention.error);
 	if (payload.event === 'test') {
-		lines.push('This is a test notification from Cinephage. Your agent is configured correctly.');
+		lines.push('This is a test notification from Cineplague. Your agent is configured correctly.');
 	}
 	if (lines.length === 0) {
 		const fallback = fields.find((field) => field.name !== 'Media');
 		if (fallback) lines.push(`${fallback.name}: ${fallback.value}`);
-		else lines.push('Cinephage event');
+		else lines.push('Cineplague event');
 	}
 
 	return {

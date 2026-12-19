@@ -35,7 +35,7 @@ async function post(config: AgentConfig, message: RenderedNotification): Promise
 					inline: true
 				})),
 				timestamp: message.timestamp,
-				footer: { text: 'Cinephage' }
+				footer: { text: 'Cineplague' }
 			}
 		]
 	};
@@ -72,7 +72,7 @@ export const discordAgent: NotificationAgent = {
 			key: 'username',
 			labelKey: 'notifications_field_discordUsername',
 			type: 'text',
-			placeholder: 'Cinephage'
+			placeholder: 'Cineplague'
 		}
 	],
 	send: (config, message) => post(config, message),

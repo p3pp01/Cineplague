@@ -61,7 +61,7 @@ export class MissingFromMediaServerRule implements StorageInsightRule {
 				severity: 'info',
 				scope: 'global',
 				title: `Items missing from your media server`,
-				summary: `${localOnlyCount} item${localOnlyCount === 1 ? '' : 's'}${breakdown} ${localOnlyCount === 1 ? 'is' : 'are'} in your Cinephage library but not tracked by any media server. Sync your media server library to fix.`,
+				summary: `${localOnlyCount} item${localOnlyCount === 1 ? '' : 's'}${breakdown} ${localOnlyCount === 1 ? 'is' : 'are'} in your Cineplague library but not tracked by any media server. Sync your media server library to fix.`,
 				itemCount: localOnlyCount
 			}
 		];

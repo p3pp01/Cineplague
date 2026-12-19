@@ -24,7 +24,7 @@ export const GET: RequestHandler = async ({ locals, request }) => {
 
 	const config = getCalendarFeedConfigForKey(locals.apiKeyId);
 	const events = await getCalendarFeedEvents(config);
-	const body = buildCalendarFeed(events, { calendarName: 'Cinephage' });
+	const body = buildCalendarFeed(events, { calendarName: 'Cineplague' });
 	const etag = calendarFeedEtag(body);
 
 	if (etagMatches(request.headers.get('if-none-match'), etag)) {
