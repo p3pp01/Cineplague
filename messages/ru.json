@@ -7511,5 +7511,10 @@
 	"library_subtitleTranslation_sourceEmbedded": "внутри видео",
 	"library_subtitleTranslation_sourceDefaultTrack": "дорожка по умолчанию",
 	"library_subtitleTranslation_sourceSynced": "синхронизировано",
-	"library_subtitleTranslation_sourceNotChecked": "тайминг не проверен"
+	"library_subtitleTranslation_sourceNotChecked": "тайминг не проверен",
+	"library_subtitleTranslation_skipAiTranslated": "уже переведено с помощью ИИ",
+	"library_subtitleTranslation_retranslate": "Перевести заново субтитры, сделанные ИИ",
+	"library_subtitleTranslation_retranslateHint": "Субтитров, переведённых ИИ: {count}. Их можно перевести заново, например из другого источника: новый перевод заменит старый.",
+	"library_subtitleTranslation_retranslateReplacing": "Будет заменено субтитров ИИ: {count}.",
+	"settings_subtitleTranslation_jobRetranslation": "Повторный перевод"
 }

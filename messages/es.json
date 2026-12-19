@@ -7511,5 +7511,10 @@
 	"library_subtitleTranslation_sourceEmbedded": "dentro del vídeo",
 	"library_subtitleTranslation_sourceDefaultTrack": "pista predeterminada",
 	"library_subtitleTranslation_sourceSynced": "sincronizado",
-	"library_subtitleTranslation_sourceNotChecked": "sincronía no comprobada"
+	"library_subtitleTranslation_sourceNotChecked": "sincronía no comprobada",
+	"library_subtitleTranslation_skipAiTranslated": "ya traducido con IA",
+	"library_subtitleTranslation_retranslate": "Volver a traducir los subtítulos hechos con IA",
+	"library_subtitleTranslation_retranslateHint": "Subtítulos traducidos con IA: {count}. Puedes volver a traducirlos, por ejemplo desde otra fuente: la nueva traducción sustituye a la anterior.",
+	"library_subtitleTranslation_retranslateReplacing": "Subtítulos de IA que se sustituirán: {count}.",
+	"settings_subtitleTranslation_jobRetranslation": "Retraducción"
 }

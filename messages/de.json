@@ -7511,5 +7511,10 @@
 	"library_subtitleTranslation_sourceEmbedded": "im Video",
 	"library_subtitleTranslation_sourceDefaultTrack": "Standardspur",
 	"library_subtitleTranslation_sourceSynced": "synchronisiert",
-	"library_subtitleTranslation_sourceNotChecked": "Timing nicht geprüft"
+	"library_subtitleTranslation_sourceNotChecked": "Timing nicht geprüft",
+	"library_subtitleTranslation_skipAiTranslated": "bereits mit KI übersetzt",
+	"library_subtitleTranslation_retranslate": "KI-Untertitel neu übersetzen",
+	"library_subtitleTranslation_retranslateHint": "Mit KI übersetzte Untertitel: {count}. Du kannst sie neu übersetzen, zum Beispiel aus einer anderen Quelle: Die neue Übersetzung ersetzt die alte.",
+	"library_subtitleTranslation_retranslateReplacing": "KI-Untertitel, die ersetzt werden: {count}.",
+	"settings_subtitleTranslation_jobRetranslation": "Neuübersetzung"
 }
