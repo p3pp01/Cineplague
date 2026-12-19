@@ -7592,5 +7592,14 @@
 	"settings_subtitleTranslation_maxLineChars": "Caratteri per riga",
 	"settings_subtitleTranslation_shortenThreshold": "Accorcia oltre il limite del (%)",
 	"settings_subtitleTranslation_shortenLongLines": "Accorcia le righe lunghe",
-	"settings_subtitleTranslation_shortenLongLinesHint": "Dopo i dialoghi, le battute che superano il limite oltre la tolleranza, e sono più lunghe della riga da cui sono tradotte, tornano una volta al modello per essere accorciate. Una battuta non viene mai accorciata sotto la lunghezza della sorgente. Una piccola richiesta in più a episodio, solo quando c'è qualcosa da accorciare."
+	"settings_subtitleTranslation_shortenLongLinesHint": "Dopo i dialoghi, le battute che superano il limite oltre la tolleranza, e sono più lunghe della riga da cui sono tradotte, tornano una volta al modello per essere accorciate. Una battuta non viene mai accorciata sotto la lunghezza della sorgente. Una piccola richiesta in più a episodio, solo quando c'è qualcosa da accorciare.",
+	"activity_translations_phaseSync": "Sincronizzazione sorgente",
+	"activity_translations_logSyncSynced": "Sorgente sincronizzata con il video: {offset} s (riferimento: {reference})",
+	"activity_translations_logSyncUnchanged": "La sincronizzazione non ha trovato tempi chiaramente migliori di quelli del file: tradotto così com'è",
+	"activity_translations_logSyncFailed": "Sincronizzazione della sorgente non riuscita, tradotto così com'è: {error}",
+	"activity_translations_syncReferenceEmbedded": "traccia di sottotitoli interna al video",
+	"activity_translations_syncReferenceAudio": "traccia audio",
+	"activity_translations_syncReferenceSubtitle": "altro sottotitolo",
+	"activity_translations_sourceSynced": "Sorgente sincronizzata: {offset} s",
+	"activity_translations_sourceSyncNotConfirmed": "Tempi della sorgente non confermati dalla sincronizzazione"
 }

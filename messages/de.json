@@ -7577,5 +7577,14 @@
 	"settings_subtitleTranslation_maxLineChars": "Zeichen pro Zeile",
 	"settings_subtitleTranslation_shortenThreshold": "Kürzen ab Überschreitung um (%)",
 	"settings_subtitleTranslation_shortenLongLines": "Lange Zeilen kürzen",
-	"settings_subtitleTranslation_shortenLongLinesHint": "Nach dem Dialog gehen Zeilen, die ihr Budget um mehr als die Toleranz überschreiten und länger als ihre Ausgangszeile sind, einmal zum Kürzen an das Modell zurück. Eine Zeile wird nie kürzer verlangt als ihre Quelle. Eine kleine zusätzliche Anfrage pro Episode, nur wenn es etwas zu kürzen gibt."
+	"settings_subtitleTranslation_shortenLongLinesHint": "Nach dem Dialog gehen Zeilen, die ihr Budget um mehr als die Toleranz überschreiten und länger als ihre Ausgangszeile sind, einmal zum Kürzen an das Modell zurück. Eine Zeile wird nie kürzer verlangt als ihre Quelle. Eine kleine zusätzliche Anfrage pro Episode, nur wenn es etwas zu kürzen gibt.",
+	"activity_translations_phaseSync": "Quelle synchronisieren",
+	"activity_translations_logSyncSynced": "Quelle mit dem Video synchronisiert: {offset} s (anhand: {reference})",
+	"activity_translations_logSyncUnchanged": "Die Synchronisierung fand kein deutlich besseres Timing als das der Datei: so übersetzt, wie sie ist",
+	"activity_translations_logSyncFailed": "Synchronisierung der Quelle fehlgeschlagen, so übersetzt, wie sie ist: {error}",
+	"activity_translations_syncReferenceEmbedded": "Untertitelspur im Video",
+	"activity_translations_syncReferenceAudio": "Tonspur",
+	"activity_translations_syncReferenceSubtitle": "anderer Untertitel",
+	"activity_translations_sourceSynced": "Quelle synchronisiert: {offset} s",
+	"activity_translations_sourceSyncNotConfirmed": "Timing der Quelle von der Synchronisierung nicht bestätigt"
 }

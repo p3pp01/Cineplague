@@ -7577,5 +7577,14 @@
 	"settings_subtitleTranslation_maxLineChars": "Caracteres por línea",
 	"settings_subtitleTranslation_shortenThreshold": "Acortar al superar el presupuesto en (%)",
 	"settings_subtitleTranslation_shortenLongLines": "Acortar líneas largas",
-	"settings_subtitleTranslation_shortenLongLinesHint": "Tras el diálogo, las líneas que superan su presupuesto más allá de la tolerancia, y que son más largas que la línea de la que se tradujeron, vuelven una vez al modelo para acortarlas. Nunca se pide que una línea sea más corta que su original. Una pequeña petición extra por episodio, solo cuando hay algo que acortar."
+	"settings_subtitleTranslation_shortenLongLinesHint": "Tras el diálogo, las líneas que superan su presupuesto más allá de la tolerancia, y que son más largas que la línea de la que se tradujeron, vuelven una vez al modelo para acortarlas. Nunca se pide que una línea sea más corta que su original. Una pequeña petición extra por episodio, solo cuando hay algo que acortar.",
+	"activity_translations_phaseSync": "Sincronizando la fuente",
+	"activity_translations_logSyncSynced": "Fuente sincronizada con el vídeo: {offset} s (con referencia: {reference})",
+	"activity_translations_logSyncUnchanged": "La sincronización no encontró tiempos claramente mejores que los del archivo: traducido tal cual",
+	"activity_translations_logSyncFailed": "La sincronización de la fuente falló, traducido tal cual: {error}",
+	"activity_translations_syncReferenceEmbedded": "pista de subtítulos dentro del vídeo",
+	"activity_translations_syncReferenceAudio": "pista de audio",
+	"activity_translations_syncReferenceSubtitle": "otro subtítulo",
+	"activity_translations_sourceSynced": "Fuente sincronizada: {offset} s",
+	"activity_translations_sourceSyncNotConfirmed": "Tiempos de la fuente no confirmados por la sincronización"
 }

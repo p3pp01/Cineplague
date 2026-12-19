@@ -7577,5 +7577,14 @@
 	"settings_subtitleTranslation_maxLineChars": "Символов в строке",
 	"settings_subtitleTranslation_shortenThreshold": "Сокращать при превышении лимита на (%)",
 	"settings_subtitleTranslation_shortenLongLines": "Сокращать длинные строки",
-	"settings_subtitleTranslation_shortenLongLinesHint": "После диалогов реплики, превышающие лимит больше чем на допуск и более длинные, чем исходная строка, один раз отправляются модели на сокращение. Реплику никогда не просят сделать короче оригинала. Один небольшой дополнительный запрос на серию, только если есть что сокращать."
+	"settings_subtitleTranslation_shortenLongLinesHint": "После диалогов реплики, превышающие лимит больше чем на допуск и более длинные, чем исходная строка, один раз отправляются модели на сокращение. Реплику никогда не просят сделать короче оригинала. Один небольшой дополнительный запрос на серию, только если есть что сокращать.",
+	"activity_translations_phaseSync": "Синхронизация источника",
+	"activity_translations_logSyncSynced": "Источник синхронизирован с видео: {offset} с (по: {reference})",
+	"activity_translations_logSyncUnchanged": "Синхронизация не нашла тайминг заметно лучше, чем в файле: переведено как есть",
+	"activity_translations_logSyncFailed": "Не удалось синхронизировать источник, переведено как есть: {error}",
+	"activity_translations_syncReferenceEmbedded": "дорожка субтитров внутри видео",
+	"activity_translations_syncReferenceAudio": "звуковая дорожка",
+	"activity_translations_syncReferenceSubtitle": "другие субтитры",
+	"activity_translations_sourceSynced": "Источник синхронизирован: {offset} с",
+	"activity_translations_sourceSyncNotConfirmed": "Тайминг источника не подтверждён синхронизацией"
 }
