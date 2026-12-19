@@ -3,6 +3,7 @@
 // else (e.g. BETTER_AUTH_SECRET) is otherwise invisible to code that reads
 // process.env directly, same as server.js needs it explicitly in production.
 import 'dotenv/config';
+import { fileURLToPath } from 'node:url';
 
 import adapter from '@sveltejs/adapter-node';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
@@ -119,7 +120,71 @@ export default defineConfig({
 	},
 	ssr: {
 		// Externalize native modules that don't work with Vite's SSR bundling
-		external: ['better-sqlite3']
+		external: ['better-sqlite3'],
+		// Deploy only: the running image predates the AI translation SDKs, so
+		// they and their dependencies are bundled into the build.
+		noExternal: [
+			'@anthropic-ai/sdk',
+			'@babel/runtime',
+			'@google/genai',
+			'@opentelemetry/api',
+			'@protobufjs/aspromise',
+			'@protobufjs/base64',
+			'@protobufjs/codegen',
+			'@protobufjs/eventemitter',
+			'@protobufjs/fetch',
+			'@protobufjs/float',
+			'@protobufjs/path',
+			'@protobufjs/pool',
+			'@protobufjs/utf8',
+			'@stablelib/base64',
+			'agent-base',
+			'base64-js',
+			'bignumber.js',
+			'buffer-equal-constant-time',
+			'data-uri-to-buffer',
+			'debug',
+			'ecdsa-sig-formatter',
+			'extend',
+			'fast-sha256',
+			'fetch-blob',
+			'formdata-polyfill',
+			'gaxios',
+			'gcp-metadata',
+			'google-auth-library',
+			'google-logging-utils',
+			'https-proxy-agent',
+			'json-bigint',
+			'json-schema-to-ts',
+			'jwa',
+			'jws',
+			'long',
+			'ms',
+			'node-domexception',
+			'node-fetch',
+			'openai',
+			'p-retry',
+			'protobufjs',
+			'retry',
+			'safe-buffer',
+			'standardwebhooks',
+			'ts-algebra',
+			'web-streams-polyfill',
+			'ws',
+		]
+	},
+	resolve: {
+		alias: [
+			{
+				// Deploy only: SvelteKit keeps this package external for its own
+				// tracing, which wins over noExternal; the Anthropic SDK imports it, so
+				// point it at the file and let it be bundled.
+				find: /^@opentelemetry\/api$/,
+				replacement: fileURLToPath(
+					new URL('./node_modules/@opentelemetry/api/dist/index.mjs', import.meta.url)
+				)
+			}
+		]
 	},
 	test: {
 		expect: { requireAssertions: true },
