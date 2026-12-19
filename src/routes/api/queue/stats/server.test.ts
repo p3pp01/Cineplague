@@ -19,9 +19,10 @@ const stats: QueueStats = {
 };
 
 const getStats = vi.hoisted(() => vi.fn());
+const getLatestFailureAt = vi.hoisted(() => vi.fn());
 
 vi.mock('#lib/server/downloadClients/monitoring/index.js', () => ({
-	downloadMonitor: { getStats }
+	downloadMonitor: { getStats, getLatestFailureAt }
 }));
 
 import { GET } from './+server.js';
@@ -29,12 +30,26 @@ import { GET } from './+server.js';
 describe('GET /api/queue/stats', () => {
 	it('returns the download monitor counters without the item list', async () => {
 		getStats.mockResolvedValue(stats);
+		getLatestFailureAt.mockResolvedValue('2026-12-19T22:35:56.062Z');
 
 		const response = await GET({} as Parameters<typeof GET>[0]);
 		const body = await response.json();
 
 		expect(response.status).toBe(200);
-		expect(body).toEqual({ success: true, data: { stats } });
+		expect(body).toEqual({
+			success: true,
+			data: { stats, latestFailedAt: '2026-12-19T22:35:56.062Z' }
+		});
 		expect(getStats).toHaveBeenCalledTimes(1);
+	});
+
+	it('returns a null latestFailedAt when the history has no failures', async () => {
+		getStats.mockResolvedValue(stats);
+		getLatestFailureAt.mockResolvedValue(null);
+
+		const response = await GET({} as Parameters<typeof GET>[0]);
+		const body = await response.json();
+
+		expect(body.data.latestFailedAt).toBeNull();
 	});
 });

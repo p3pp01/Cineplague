@@ -71,7 +71,8 @@
 		isSubtype?: boolean;
 	};
 
-	type NavBadge = { count: number; tone: 'error' | 'neutral' };
+	// count: number shown in the badge (0 hides it); alert: red dot beside it.
+	type NavBadge = { count: number; alert: boolean };
 
 	type MenuItem = {
 		href?: string;
@@ -540,33 +541,66 @@
 		}
 	});
 
-	// Activity counter - the number of downloads still in flight (plus failed
-	// ones, which need attention), shown as a badge on the Activity link and
-	// as a "(n)" prefix on the tab title so the queue can be followed from any
-	// page or from a background tab. Admin-only like the other queue surfaces.
+	// Activity counter - the number of downloads in progress, the same rows the
+	// "Downloading" tile on the Activity page counts (seeding and paused ones
+	// are not in progress). It is shown as a badge on the Activity link and as
+	// a "(n)" prefix on the tab title so the queue can be followed from any page
+	// or from a background tab. Failures are not counted: a red dot flags the
+	// ones recorded since Activity was last opened in this browser. Admin-only
+	// like the other queue surfaces.
 	const QUEUE_STATS_POLL_MS = 20_000;
+	const ACTIVITY_FAILURES_SEEN_KEY = 'cinephage.activity.failuresSeenAt';
 	let queueStats = $state<QueueStats | null>(null);
+	let latestFailedAt = $state<string | null>(null);
+	let failuresSeenAt = $state<string | null>(readFailuresSeenAt());
 
-	const activityCount = $derived.by(() => {
-		if (!queueStats) return { active: 0, failed: 0 };
+	function readFailuresSeenAt(): string | null {
+		if (!browser) return null;
+		try {
+			return localStorage.getItem(ACTIVITY_FAILURES_SEEN_KEY);
+		} catch {
+			return null;
+		}
+	}
+
+	const activityInProgress = $derived.by(() => {
+		if (!queueStats) return 0;
 		const s = queueStats;
-		return {
-			active:
-				s.queuedCount +
-				s.downloadingCount +
-				s.stalledCount +
-				s.awaitingCount +
-				s.pausedCount +
-				s.postprocessingCount +
-				s.importingCount,
-			failed: s.failedCount
-		};
+		return (
+			s.queuedCount +
+			s.downloadingCount +
+			s.stalledCount +
+			s.awaitingCount +
+			s.completedCount +
+			s.postprocessingCount +
+			s.importingCount
+		);
+	});
+
+	const hasNewFailures = $derived(
+		latestFailedAt !== null && (failuresSeenAt === null || latestFailedAt > failuresSeenAt)
+	);
+
+	const onActivityPage = $derived(
+		stripBase(page.url.pathname) === '/activity' ||
+			stripBase(page.url.pathname).startsWith('/activity/')
+	);
+
+	// Opening Activity marks every failure recorded so far as seen, including
+	// ones that arrive while the page stays open.
+	$effect(() => {
+		if (!onActivityPage || !latestFailedAt || !hasNewFailures) return;
+		failuresSeenAt = latestFailedAt;
+		try {
+			localStorage.setItem(ACTIVITY_FAILURES_SEEN_KEY, latestFailedAt);
+		} catch {
+			// Storage full or disabled - the dot just comes back on reload.
+		}
 	});
 
 	const activityBadge = $derived.by<NavBadge | null>(() => {
-		const total = activityCount.active + activityCount.failed;
-		if (total === 0) return null;
-		return { count: total, tone: activityCount.failed > 0 ? 'error' : 'neutral' };
+		if (activityInProgress === 0 && !hasNewFailures) return null;
+		return { count: activityInProgress, alert: hasNewFailures };
 	});
 
 	$effect(() => {
@@ -574,13 +608,17 @@
 			// Signed out (or a viewer): drop the last admin counts so the badge
 			// and the "(n)" tab-title prefix don't linger on /login.
 			queueStats = null;
+			latestFailedAt = null;
 			return;
 		}
 		let cancelled = false;
 		async function poll() {
 			try {
 				const res = await getQueueStats();
-				if (!cancelled) queueStats = res.data.stats;
+				if (!cancelled) {
+					queueStats = res.data.stats;
+					latestFailedAt = res.data.latestFailedAt ?? null;
+				}
 			} catch {
 				// Transient failure (server restart, network) - keep the last value.
 			}
@@ -942,22 +980,41 @@
 												class="{layoutState.isSidebarExpanded ? 'h-4.5 w-4.5' : 'h-5 w-5'} shrink-0"
 											/>
 											{#if badge && !layoutState.isSidebarExpanded}
-												<span
-													class="absolute -top-2 -right-2.5 badge h-4 min-h-4 px-1 badge-xs font-semibold {badge.tone ===
-													'error'
-														? 'badge-error'
-														: 'badge-primary'}">{badge.count}</span
-												>
+												{#if badge.count > 0}
+													<span
+														class="absolute -top-2 -right-2.5 badge h-4 min-h-4 px-1 badge-xs font-semibold badge-primary"
+														>{badge.count}</span
+													>
+												{/if}
+												{#if badge.alert}
+													<span
+														class="absolute h-2 w-2 rounded-full bg-error ring-2 ring-base-200 {badge.count >
+														0
+															? '-top-2.5 -right-3'
+															: '-top-1 -right-1'}"
+														title={m.nav_activity_newFailures()}
+														aria-label={m.nav_activity_newFailures()}
+													></span>
+												{/if}
 											{/if}
 										</span>
 										{#if layoutState.isSidebarExpanded}
 											<span class="truncate">{item.label()}</span>
 											{#if badge}
-												<span
-													class="ml-auto badge badge-sm font-semibold {badge.tone === 'error'
-														? 'badge-error'
-														: 'badge-primary'}">{badge.count}</span
-												>
+												<span class="ml-auto flex items-center gap-1.5">
+													{#if badge.alert}
+														<span
+															class="h-2 w-2 rounded-full bg-error"
+															title={m.nav_activity_newFailures()}
+															aria-label={m.nav_activity_newFailures()}
+														></span>
+													{/if}
+													{#if badge.count > 0}
+														<span class="badge badge-sm font-semibold badge-primary"
+															>{badge.count}</span
+														>
+													{/if}
+												</span>
 											{/if}
 										{/if}
 									</a>
