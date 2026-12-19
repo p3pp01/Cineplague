@@ -12,6 +12,7 @@
 		format?: string;
 		wasSynced?: boolean;
 		syncOffset?: number | null;
+		origin?: string | null;
 	}
 
 	interface Props {
@@ -73,6 +74,7 @@
 					isForced={sub.isForced}
 					isHearingImpaired={sub.isHearingImpaired}
 					format={sub.format}
+					isAiTranslation={sub.origin === 'ai_translation'}
 					{size}
 				/>
 				{#if showSyncStatus && sub.wasSynced}

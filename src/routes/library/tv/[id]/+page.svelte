@@ -12,7 +12,8 @@
 	} from '#lib/components/library/index.js';
 	import { TVSeriesSidebar, BulkActionBar } from '#lib/components/library/tv/index.js';
 	import { MediaSearchModal } from '#lib/components/search/index.js';
-	import { SubtitleSearchModal } from '#lib/components/subtitles/index.js';
+	import { SubtitleSearchModal, TranslateWithAiModal } from '#lib/components/subtitles/index.js';
+	import type { TranslationScope } from '#lib/types/subtitle-translation.js';
 	import SubtitleSyncModal from '#lib/components/subtitles/SubtitleSyncModal.svelte';
 	import SubtitleRequirementsSection from '#lib/components/subtitles/SubtitleRequirementsSection.svelte';
 	import { deriveSeriesSubtitleProgress } from '#lib/utils/subtitle-status-display.js';
@@ -1300,6 +1301,31 @@
 		isSubtitleSyncModalOpen = true;
 	}
 
+	// "Translate with AI" (episode, season or whole series)
+	let translateContext = $state<{ scope: TranslationScope; title: string } | null>(null);
+
+	function episodeCode(seasonNumber: number, episodeNumber: number): string {
+		return `S${String(seasonNumber).padStart(2, '0')}E${String(episodeNumber).padStart(2, '0')}`;
+	}
+
+	function handleSubtitleTranslate(episode: EpisodeForSubtitle) {
+		translateContext = {
+			scope: { episodeId: episode.id },
+			title: `${series.title} ${episodeCode(episode.seasonNumber, episode.episodeNumber)}`
+		};
+	}
+
+	function handleSubtitleTranslateSeason(season: { seasonNumber: number }) {
+		translateContext = {
+			scope: { seriesId: series.id, seasonNumber: season.seasonNumber },
+			title: `${series.title} · ${m.common_season({ number: season.seasonNumber })}`
+		};
+	}
+
+	function handleSubtitleTranslateSeries() {
+		translateContext = { scope: { seriesId: series.id }, title: series.title };
+	}
+
 	async function handleSubtitleAutoSearch(episode: EpisodeForSubtitle) {
 		subtitleAutoSearchingEpisodes.add(episode.id);
 
@@ -1865,6 +1891,9 @@
 		onSearchMissing={handleSearchMissing}
 		onSubtitleAutoSearch={handleSubtitleAutoSearchSeries}
 		subtitleAutoSearching={subtitleAutoSearchingSeries}
+		onSubtitleTranslate={isAdminUser && !isStreamerProfile
+			? handleSubtitleTranslateSeries
+			: undefined}
 		onImport={handleImport}
 		onEdit={handleEdit}
 		onDelete={handleDelete}
@@ -1956,12 +1985,16 @@
 						onSeasonSearch={handleSeasonSearch}
 						onAutoSearchSeason={handleAutoSearchSeason}
 						onSubtitleAutoSearchSeason={handleSubtitleAutoSearchSeason}
+						onSubtitleTranslateSeason={isStreamerProfile
+							? undefined
+							: handleSubtitleTranslateSeason}
 						onEpisodeSearch={handleEpisodeSearch}
 						onAutoSearchEpisode={handleAutoSearchEpisode}
 						onEpisodeSelectChange={handleEpisodeSelectChange}
 						onSelectAllInSeason={handleSelectAllInSeason}
 						onSubtitleSearch={handleSubtitleSearch}
 						onSubtitleAutoSearch={handleSubtitleAutoSearch}
+						onSubtitleTranslate={isStreamerProfile ? undefined : handleSubtitleTranslate}
 						onSubtitleSync={isStreamerProfile ? undefined : handleSubtitleSyncFromPopover}
 						onSubtitleGateChange={handleEpisodeGateChange}
 						onSubtitleDelete={handleSubtitleDeleteFromPopover}
@@ -2033,6 +2066,13 @@
 		isSearchModalOpen = false;
 		searchContext = null;
 	}}
+/>
+
+<TranslateWithAiModal
+	open={translateContext !== null}
+	scope={translateContext?.scope ?? null}
+	title={translateContext?.title ?? ''}
+	onClose={() => (translateContext = null)}
 />
 
 <!-- Subtitle Search Modal -->

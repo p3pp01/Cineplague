@@ -24,7 +24,8 @@
 		Play,
 		Eye,
 		EyeOff,
-		Replace
+		Replace,
+		Languages
 	} from '@lucide/svelte';
 	import {
 		formatLanguage,
@@ -102,6 +103,8 @@
 		onSearchMissing?: () => void;
 		onSubtitleAutoSearch?: () => void;
 		subtitleAutoSearching?: boolean;
+		/** Open "Translate with AI" for the whole series. */
+		onSubtitleTranslate?: () => void;
 		onImport?: () => void;
 		onEdit?: () => void;
 		onDelete?: () => void;
@@ -138,6 +141,7 @@
 		onSearchMissing,
 		onSubtitleAutoSearch,
 		subtitleAutoSearching = false,
+		onSubtitleTranslate,
 		onImport,
 		onEdit,
 		onDelete,
@@ -284,6 +288,16 @@
 						label: m.library_seriesHeader_autoDownloadSubs(),
 						busy: subtitleAutoSearching,
 						onSelect: onSubtitleAutoSearch
+					}
+				]
+			: []),
+		...(onSubtitleTranslate
+			? [
+					{
+						key: 'translate-subs',
+						icon: Languages,
+						label: m.library_subtitleTranslation_action(),
+						onSelect: onSubtitleTranslate
 					}
 				]
 			: []),

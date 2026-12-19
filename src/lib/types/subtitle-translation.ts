@@ -1,0 +1,151 @@
+/**
+ * Client-safe mirrors of the /api/subtitles/translation payloads. Source of
+ * truth: src/lib/server/subtitles/translation/service (keep in sync).
+ */
+
+export type TranslationBackendKind = 'anthropic' | 'openai' | 'google' | 'openai_compatible';
+export type TranslationEffort = 'minimal' | 'low' | 'medium' | 'high';
+
+export interface TranslationModelPrice {
+	input: number;
+	cachedInput: number;
+	cacheWrite: number;
+	output: number;
+}
+
+export interface TranslationBackendView {
+	id: string;
+	name: string;
+	kind: TranslationBackendKind;
+	enabled: boolean;
+	priority: number;
+	baseUrl: string | null;
+	/** '[REDACTED]' when a key is saved, null otherwise. */
+	apiKey: string | null;
+	model: string;
+	settings: {
+		effort?: TranslationEffort;
+		requestsPerMinute?: number;
+		prices?: TranslationModelPrice;
+	} | null;
+	/** Price per million tokens, or null when the model is unknown and has no override. */
+	price: (TranslationModelPrice & { checked: string }) | null;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface TranslationBackendInput {
+	name: string;
+	kind: TranslationBackendKind;
+	enabled?: boolean;
+	priority?: number;
+	baseUrl?: string | null;
+	apiKey?: string | null;
+	model: string;
+	settings?: TranslationBackendView['settings'];
+}
+
+export interface TranslationBackendTestResult {
+	ok: boolean;
+	message: string;
+	sample?: string;
+	durationMs: number;
+}
+
+export type TranslationHonorifics = 'as-source' | 'keep' | 'adapt';
+
+export interface SubtitleTranslationSettings {
+	autoEnabled: boolean;
+	autoAfterFailedSearches: number;
+	sourceLanguages: string[];
+	translateSigns: boolean;
+	translateSongs: boolean;
+	honorifics: TranslationHonorifics;
+	characterSheet: boolean;
+	maxCostPerJobUsd: number | null;
+	monthlyBudgetUsd: number | null;
+	sceneGapMs: number;
+	batchMin: number;
+	batchMax: number;
+	updatedAt?: string;
+}
+
+export type TranslationJobStatus =
+	'queued' | 'running' | 'completed' | 'superseded' | 'needs_attention' | 'failed' | 'cancelled';
+
+export interface TranslationJobView {
+	id: string;
+	movieId: string | null;
+	episodeId: string | null;
+	requirementKey: string;
+	targetLanguage: string;
+	sourceLanguage: string;
+	status: TranslationJobStatus;
+	trigger: 'manual' | 'scheduled';
+	attempt: number;
+	maxAttempts: number;
+	nextAttemptAt: string | null;
+	cancelRequested: boolean;
+	progressCurrent: number;
+	progressTotal: number;
+	model: string | null;
+	estimatedCostUsd: number | null;
+	costUsd: number | null;
+	lastError: string | null;
+	createdAt: string;
+	startedAt: string | null;
+	completedAt: string | null;
+	updatedAt: string;
+	label: string;
+	href: string | null;
+}
+
+/** What to translate: one movie, one episode, a season or a whole series. */
+export type TranslationScope =
+	| { movieId: string; requirementKey?: string; sourceSubtitleId?: string }
+	| { episodeId: string; requirementKey?: string; sourceSubtitleId?: string }
+	| { seriesId: string; seasonNumber?: number; requirementKey?: string };
+
+export type TranslationSkipReason =
+	'no_backend' | 'not_allowed' | 'forced' | 'no_source' | 'source_unreadable' | 'already_active';
+
+export interface TranslationSourceView {
+	subtitleId: string;
+	language: string;
+	format: string;
+	isForced: boolean;
+	isHearingImpaired: boolean;
+	wasSynced: boolean;
+	matchScore: number | null;
+}
+
+export interface TranslationPlanItemView {
+	movieId?: string;
+	episodeId?: string;
+	requirement: { tag: string; variant: string; accessibility: string };
+	requirementKey: string;
+	source: TranslationSourceView | null;
+	alternatives: TranslationSourceView[];
+	estimate: { units: number; groups: number; characters: number; costUsd: number | null } | null;
+	skip?: TranslationSkipReason;
+	activeJobId?: string;
+}
+
+export interface TranslationEstimateResponse {
+	items: TranslationPlanItemView[];
+	translatable: number;
+	estimatedCostUsd: number | null;
+	sourceLanguages: Record<string, number>;
+}
+
+export interface TranslationQueueResponse {
+	queued: string[];
+	alreadyQueued: string[];
+	skipped: Array<{
+		movieId?: string;
+		episodeId?: string;
+		requirementKey: string;
+		reason: TranslationSkipReason;
+	}>;
+	estimatedCostUsd: number | null;
+}

@@ -9,7 +9,8 @@
 		Zap,
 		Loader2,
 		Trash2,
-		Captions
+		Captions,
+		Languages
 	} from '@lucide/svelte';
 	import EpisodeRow from './EpisodeRow.svelte';
 	import AutoSearchStatus from './AutoSearchStatus.svelte';
@@ -108,12 +109,14 @@
 		onSeasonSearch?: (season: Season) => void;
 		onAutoSearchSeason?: (season: Season) => void;
 		onSubtitleAutoSearchSeason?: (season: Season) => void;
+		onSubtitleTranslateSeason?: (season: Season) => void;
 		onEpisodeSearch?: (episode: Episode) => void;
 		onAutoSearchEpisode?: (episode: Episode) => void;
 		onEpisodeSelectChange?: (episodeId: string, selected: boolean) => void;
 		onSelectAllInSeason?: (seasonId: string, selectAll: boolean) => void;
 		onSubtitleSearch?: (episode: Episode) => void;
 		onSubtitleAutoSearch?: (episode: Episode) => void;
+		onSubtitleTranslate?: (episode: Episode) => void;
 		onSubtitleSync?: (subtitleId: string) => void;
 		onSubtitleGateChange?: (episodeId: string, value: boolean | null) => void;
 		onSubtitleDelete?: (subtitleId: string) => void;
@@ -146,12 +149,14 @@
 		onSeasonSearch,
 		onAutoSearchSeason,
 		onSubtitleAutoSearchSeason,
+		onSubtitleTranslateSeason,
 		onEpisodeSearch,
 		onAutoSearchEpisode,
 		onEpisodeSelectChange,
 		onSelectAllInSeason,
 		onSubtitleSearch,
 		onSubtitleAutoSearch,
+		onSubtitleTranslate,
 		onSubtitleSync,
 		onSubtitleGateChange,
 		onSubtitleDelete,
@@ -384,6 +389,17 @@
 						</button>
 					{/if}
 
+					<!-- Translate missing subtitles of the season with AI -->
+					{#if onSubtitleTranslateSeason}
+						<button
+							class="btn btn-ghost btn-sm"
+							onclick={() => onSubtitleTranslateSeason(season)}
+							title={m.library_subtitleTranslation_action()}
+						>
+							<Languages size={16} />
+						</button>
+					{/if}
+
 					<!-- Interactive search season -->
 					<button
 						class="btn btn-ghost btn-sm"
@@ -473,6 +489,7 @@
 									onSelectChange={onEpisodeSelectChange}
 									{onSubtitleSearch}
 									{onSubtitleAutoSearch}
+									{onSubtitleTranslate}
 									{onSubtitleSync}
 									{onSubtitleGateChange}
 									{onSubtitleDelete}

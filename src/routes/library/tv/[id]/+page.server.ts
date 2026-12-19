@@ -56,6 +56,7 @@ export interface SubtitleInfo {
 	wasSynced?: boolean;
 	syncOffset?: number | null;
 	isEmbedded?: boolean;
+	origin?: string | null;
 }
 
 export interface EpisodeWithFile {
@@ -357,7 +358,8 @@ export const load: PageServerLoad = async ({ params }): Promise<LibrarySeriesPag
 					providerId: sub.providerId,
 					dateAdded: sub.dateAdded,
 					wasSynced: sub.wasSynced ?? undefined,
-					syncOffset: sub.syncOffset
+					syncOffset: sub.syncOffset,
+					origin: sub.origin ?? null
 				})),
 				subtitleCounts: episodeSubtitleCounts.get(ep.id) ?? null
 			}));

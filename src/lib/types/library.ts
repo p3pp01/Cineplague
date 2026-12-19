@@ -20,6 +20,8 @@ export interface Subtitle {
 	wasSynced?: boolean;
 	syncOffset?: number | null;
 	isEmbedded?: boolean;
+	/** 'ai_translation' for subtitles written by the AI translator. */
+	origin?: string | null;
 }
 
 export interface MovieFile {

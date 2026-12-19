@@ -190,7 +190,8 @@ export const load: PageServerLoad = async ({ params }): Promise<LibraryMoviePage
 				providerId: subtitles.providerId,
 				dateAdded: subtitles.dateAdded,
 				wasSynced: subtitles.wasSynced,
-				syncOffset: subtitles.syncOffset
+				syncOffset: subtitles.syncOffset,
+				origin: subtitles.origin
 			})
 			.from(subtitles)
 			.where(eq(subtitles.movieId, id)),
@@ -252,7 +253,8 @@ export const load: PageServerLoad = async ({ params }): Promise<LibraryMoviePage
 			providerId: s.providerId,
 			dateAdded: s.dateAdded,
 			wasSynced: s.wasSynced ?? undefined,
-			syncOffset: s.syncOffset
+			syncOffset: s.syncOffset,
+			origin: s.origin ?? null
 		}))
 	};
 

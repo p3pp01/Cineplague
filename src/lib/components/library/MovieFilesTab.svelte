@@ -29,6 +29,7 @@
 		onSubtitleSearch?: () => void;
 		onSubtitleAutoSearch?: () => void;
 		subtitleAutoSearching?: boolean;
+		onSubtitleTranslate?: () => void;
 	}
 
 	let {
@@ -41,7 +42,8 @@
 		onSearch,
 		onSubtitleSearch,
 		onSubtitleAutoSearch,
-		subtitleAutoSearching = false
+		subtitleAutoSearching = false,
+		onSubtitleTranslate
 	}: Props = $props();
 
 	// Calculate total size for display
@@ -77,6 +79,7 @@
 					onDelete={onDeleteFile}
 					{onSubtitleSearch}
 					{onSubtitleAutoSearch}
+					{onSubtitleTranslate}
 					autoSearching={subtitleAutoSearching}
 				/>
 			{/each}

@@ -12,7 +12,7 @@
 	} from '#lib/components/library/index.js';
 	import type { FileScoreResponse } from '#lib/types/score.js';
 	import { MediaSearchModal } from '#lib/components/search/index.js';
-	import { SubtitleSearchModal } from '#lib/components/subtitles/index.js';
+	import { SubtitleSearchModal, TranslateWithAiModal } from '#lib/components/subtitles/index.js';
 	import SubtitleSyncModal from '#lib/components/subtitles/SubtitleSyncModal.svelte';
 	import SubtitleRequirementsSection from '#lib/components/subtitles/SubtitleRequirementsSection.svelte';
 	import DeleteConfirmationModal from '#lib/components/ui/modal/DeleteConfirmationModal.svelte';
@@ -231,6 +231,7 @@
 	let isChangeMatchModalOpen = $state(false);
 	let isSearchModalOpen = $state(false);
 	let isSubtitleSearchModalOpen = $state(false);
+	let isTranslateModalOpen = $state(false);
 	let isSubtitleSyncModalOpen = $state(false);
 	let syncingSubtitleId = $state<string | null>(null);
 	let subtitleSyncError = $state<string | null>(null);
@@ -993,6 +994,9 @@
 					onSearch={handleSearch}
 					onSubtitleSearch={handleSubtitleSearch}
 					onSubtitleAutoSearch={handleSubtitleAutoSearch}
+					onSubtitleTranslate={isAdminUser && !isStreamerProfile
+						? () => (isTranslateModalOpen = true)
+						: undefined}
 					{subtitleAutoSearching}
 				/>
 				{#if data.searchRejections.total > 0}
@@ -1603,6 +1607,13 @@
 	open={isSearchModalOpen}
 	movieId={movie.id}
 	onClose={() => (isSearchModalOpen = false)}
+/>
+
+<TranslateWithAiModal
+	open={isTranslateModalOpen}
+	scope={isTranslateModalOpen ? { movieId: movie.id } : null}
+	title={movie.title}
+	onClose={() => (isTranslateModalOpen = false)}
 />
 
 <!-- Subtitle Search Modal -->

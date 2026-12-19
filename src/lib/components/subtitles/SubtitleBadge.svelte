@@ -5,6 +5,8 @@
 		isForced?: boolean;
 		isHearingImpaired?: boolean;
 		format?: string;
+		/** Written by the AI translator. */
+		isAiTranslation?: boolean;
 		showTooltip?: boolean;
 		size?: 'xs' | 'sm' | 'md';
 	}
@@ -14,6 +16,7 @@
 		isForced = false,
 		isHearingImpaired = false,
 		format,
+		isAiTranslation = false,
 		showTooltip = true,
 		size = 'sm'
 	}: Props = $props();
@@ -61,6 +64,7 @@
 		if (isForced) parts.push(m.settings_subtitles_forced());
 		if (isHearingImpaired) parts.push('SDH/HI');
 		if (format) parts.push(format.toUpperCase());
+		if (isAiTranslation) parts.push(m.library_subtitleTranslation_aiTooltip());
 		return parts.join(' - ');
 	});
 
@@ -84,5 +88,10 @@
 	{/if}
 	{#if isHearingImpaired}
 		<span class="ml-0.5 text-[8px] opacity-70">HI</span>
+	{/if}
+	{#if isAiTranslation}
+		<span class="ml-0.5 text-[8px] font-semibold text-accent"
+			>{m.library_subtitleTranslation_aiBadge()}</span
+		>
 	{/if}
 </span>

@@ -16,7 +16,7 @@ export const PUT: RequestHandler = async (event) => {
 	const input = await parseBody(event.request, backendUpdateSchema);
 	const row = updateBackendRow(event.params.id, input as Partial<TranslationBackendInput>);
 	if (!row) return Response.json({ error: 'Backend not found' }, { status: 404 });
-	return Response.json(redactBackend(row));
+	return Response.json({ success: true, backend: redactBackend(row) });
 };
 
 /** DELETE /api/subtitles/translation/backends/[id] */
@@ -26,5 +26,5 @@ export const DELETE: RequestHandler = async (event) => {
 	if (!deleteBackendRow(event.params.id)) {
 		return Response.json({ error: 'Backend not found' }, { status: 404 });
 	}
-	return new Response(null, { status: 204 });
+	return Response.json({ success: true });
 };

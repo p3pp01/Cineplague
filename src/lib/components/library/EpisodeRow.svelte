@@ -58,6 +58,7 @@
 		wasSynced?: boolean;
 		syncOffset?: number | null;
 		isEmbedded?: boolean;
+		origin?: string | null;
 	}
 
 	interface Episode {
@@ -106,6 +107,7 @@
 		onSelectChange?: (episodeId: string, selected: boolean) => void;
 		onSubtitleSearch?: (episode: Episode) => void;
 		onSubtitleAutoSearch?: (episode: Episode) => void;
+		onSubtitleTranslate?: (episode: Episode) => void;
 		onSubtitleSync?: (subtitleId: string) => void;
 		onSubtitleDelete?: (subtitleId: string) => void;
 		onSubtitleGateChange?: (episodeId: string, value: boolean | null) => void;
@@ -132,6 +134,7 @@
 		onSelectChange,
 		onSubtitleSearch,
 		onSubtitleAutoSearch,
+		onSubtitleTranslate,
 		onSubtitleSync,
 		onSubtitleDelete,
 		onSubtitleGateChange,
@@ -537,6 +540,7 @@
 								onDelete={onSubtitleDelete}
 								onSearch={() => onSubtitleSearch?.(episode)}
 								onAutoSearch={handleSubtitleAutoSearchClick}
+								onTranslate={onSubtitleTranslate ? () => onSubtitleTranslate(episode) : undefined}
 								wantsSubtitles={episode.wantsSubtitlesOverride ?? null}
 								onWantsSubtitlesChange={(value) => onSubtitleGateChange?.(episode.id, value)}
 							/>
@@ -622,6 +626,7 @@
 							onDelete={onSubtitleDelete}
 							onSearch={() => onSubtitleSearch?.(episode)}
 							onAutoSearch={handleSubtitleAutoSearchClick}
+							onTranslate={onSubtitleTranslate ? () => onSubtitleTranslate(episode) : undefined}
 							wantsSubtitles={episode.wantsSubtitlesOverride ?? null}
 							onWantsSubtitlesChange={(value) => onSubtitleGateChange?.(episode.id, value)}
 						/>

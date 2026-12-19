@@ -18,5 +18,5 @@ export const POST: RequestHandler = async (event) => {
 	if (authError) return authError;
 	const scope = await parseBody(event.request, translationScopeSchema);
 	const plan = await planScope(scope);
-	return Response.json({ ...plan, items: plan.items.map(planItemView) });
+	return Response.json({ success: true, ...plan, items: plan.items.map(planItemView) });
 };

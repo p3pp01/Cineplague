@@ -7,8 +7,10 @@
 		Captions,
 		CaptionsOff,
 		Loader2,
-		Clock3
+		Clock3,
+		Languages
 	} from '@lucide/svelte';
+	import * as m from '#lib/paraglide/messages.js';
 	import SubtitleBadge from './SubtitleBadge.svelte';
 	import SubtitleSyncBadge from './SubtitleSyncBadge.svelte';
 
@@ -21,6 +23,7 @@
 		wasSynced?: boolean;
 		syncOffset?: number | null;
 		isEmbedded?: boolean;
+		origin?: string | null;
 	}
 
 	interface Props {
@@ -32,6 +35,8 @@
 		onDelete?: (subtitleId: string) => void;
 		onSearch?: () => void;
 		onAutoSearch?: () => void;
+		/** Open "Translate with AI" for this item. */
+		onTranslate?: () => void;
 		/** Tri-state subtitle gate: null inherits from the series. */
 		wantsSubtitles?: boolean | null;
 		/** Persist a gate change (true force-on / false off / null inherit). */
@@ -47,6 +52,7 @@
 		onDelete,
 		onSearch,
 		onAutoSearch,
+		onTranslate,
 		wantsSubtitles = null,
 		onWantsSubtitlesChange
 	}: Props = $props();
@@ -128,6 +134,12 @@
 					</button>
 				{/if}
 			</div>
+			{#if onTranslate}
+				<button class="btn w-full gap-1 btn-ghost btn-xs" onclick={onTranslate}>
+					<Languages size={12} />
+					{m.library_subtitleTranslation_action()}
+				</button>
+			{/if}
 		</div>
 	{:else}
 		<div class="space-y-2">
@@ -145,6 +157,7 @@
 									isForced={sub.isForced}
 									isHearingImpaired={sub.isHearingImpaired}
 									format={sub.format}
+									isAiTranslation={sub.origin === 'ai_translation'}
 									size="xs"
 								/>
 								{#if sub.wasSynced}
@@ -239,6 +252,12 @@
 						</button>
 					{/if}
 				</div>
+				{#if onTranslate}
+					<button class="btn mt-1 w-full gap-1 btn-ghost btn-xs" onclick={onTranslate}>
+						<Languages size={12} />
+						{m.library_subtitleTranslation_action()}
+					</button>
+				{/if}
 			</div>
 		</div>
 	{/if}

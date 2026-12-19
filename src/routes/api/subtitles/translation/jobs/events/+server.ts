@@ -5,6 +5,7 @@ import {
 	ACTIVE_STATUSES,
 	subtitleTranslationJobService
 } from '#lib/server/subtitles/translation/service/jobs.js';
+import { describeTranslationJobs } from '#lib/server/subtitles/translation/service/api.js';
 
 /**
  * GET /api/subtitles/translation/jobs/events (SSE)
@@ -19,7 +20,10 @@ export const GET: RequestHandler = async (event) => {
 		let pending: ReturnType<typeof setTimeout> | null = null;
 		const publish = () => {
 			if (closed) return;
-			send('jobs', service.list({ statuses: ACTIVE_STATUSES, limit: 500 }));
+			send(
+				'jobs',
+				describeTranslationJobs(service.list({ statuses: ACTIVE_STATUSES, limit: 500 }))
+			);
 		};
 		// Progress updates come in bursts: send at most every 500 ms.
 		const onUpdated = () => {

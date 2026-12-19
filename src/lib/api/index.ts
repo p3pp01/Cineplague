@@ -15,6 +15,7 @@ export * from './downloads.js';
 export * from './settings.js';
 export * from './tasks.js';
 export * from './subtitles.js';
+export * from './subtitle-translation.js';
 export * from './smartlists.js';
 export * from './indexers.js';
 export * from './cinephage.js';

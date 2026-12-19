@@ -6,7 +6,8 @@
 		Captions,
 		Monitor,
 		Archive,
-		Bell
+		Bell,
+		Languages
 	} from '@lucide/svelte';
 	import { SettingsTabNav } from '#lib/components/settings/index.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -33,6 +34,11 @@
 			href: '/settings/integrations/subtitle-providers',
 			label: m.nav_subtitleProviders(),
 			icon: Captions
+		},
+		{
+			href: '/settings/integrations/subtitle-translation',
+			label: m.nav_subtitleTranslation(),
+			icon: Languages
 		},
 		{
 			href: '/settings/integrations/notifications',

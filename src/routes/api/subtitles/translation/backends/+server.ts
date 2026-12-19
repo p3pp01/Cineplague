@@ -13,7 +13,7 @@ import { backendCreateSchema } from '#lib/server/subtitles/translation/service/a
 export const GET: RequestHandler = async (event) => {
 	const authError = requireAdmin(event);
 	if (authError) return authError;
-	return Response.json(listBackends().map(redactBackend));
+	return Response.json({ success: true, backends: listBackends().map(redactBackend) });
 };
 
 /** POST /api/subtitles/translation/backends: add a backend. */
@@ -22,5 +22,5 @@ export const POST: RequestHandler = async (event) => {
 	if (authError) return authError;
 	const input = await parseBody(event.request, backendCreateSchema);
 	const row = createBackendRow(input as TranslationBackendInput);
-	return Response.json(redactBackend(row), { status: 201 });
+	return Response.json({ success: true, backend: redactBackend(row) }, { status: 201 });
 };

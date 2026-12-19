@@ -14,7 +14,8 @@ export const GET: RequestHandler = async (event) => {
 	const authError = requireAdmin(event);
 	if (authError) return authError;
 	return Response.json({
-		...getTranslationSettings(),
+		success: true,
+		settings: getTranslationSettings(),
 		monthSpendUsd: subtitleTranslationJobService.monthSpendUsd()
 	});
 };
@@ -24,5 +25,8 @@ export const PUT: RequestHandler = async (event) => {
 	const authError = requireAdmin(event);
 	if (authError) return authError;
 	const patch = await parseBody(event.request, translationSettingsSchema);
-	return Response.json(updateTranslationSettings(patch as SubtitleTranslationSettingsPatch));
+	return Response.json({
+		success: true,
+		settings: updateTranslationSettings(patch as SubtitleTranslationSettingsPatch)
+	});
 };

@@ -11,5 +11,5 @@ export const POST: RequestHandler = async (event) => {
 	if (authError) return authError;
 	const row = getBackendRow(event.params.id);
 	if (!row) return Response.json({ error: 'Backend not found' }, { status: 404 });
-	return Response.json(await testBackend(row));
+	return Response.json({ success: true, result: await testBackend(row) });
 };

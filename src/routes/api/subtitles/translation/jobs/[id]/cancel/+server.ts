@@ -8,5 +8,5 @@ export const POST: RequestHandler = async (event) => {
 	if (authError) return authError;
 	const result = getSubtitleTranslationWorker().cancel(event.params.id);
 	if (result === 'not_found') return Response.json({ error: 'Job not found' }, { status: 404 });
-	return Response.json({ result });
+	return Response.json({ success: true, result });
 };

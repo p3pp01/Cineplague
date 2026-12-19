@@ -1,0 +1,221 @@
+<script lang="ts">
+	import { Languages, Loader2 } from '@lucide/svelte';
+	import { ModalWrapper, ModalHeader } from '#lib/components/ui/modal/index.js';
+	import { toasts } from '#lib/stores/toast.svelte.js';
+	import { resolvePath } from '#lib/utils/routing.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import {
+		estimateSubtitleTranslation,
+		queueSubtitleTranslation
+	} from '#lib/api/subtitle-translation.js';
+	import type {
+		TranslationEstimateResponse,
+		TranslationScope,
+		TranslationSkipReason,
+		TranslationSourceView
+	} from '#lib/types/subtitle-translation.js';
+
+	interface Props {
+		open: boolean;
+		/** What to translate; the modal estimates it when it opens. */
+		scope: TranslationScope | null;
+		/** Shown in the title, e.g. "Nokotan S01E07" or "Season 1". */
+		title: string;
+		onClose: () => void;
+		onQueued?: (count: number) => void;
+	}
+
+	let { open, scope, title, onClose, onQueued }: Props = $props();
+
+	let loading = $state(false);
+	let queueing = $state(false);
+	let error = $state<string | null>(null);
+	let plan = $state<TranslationEstimateResponse | null>(null);
+	let sourceSubtitleId = $state<string | null>(null);
+	let requestId = 0;
+
+	const single = $derived(scope !== null && !('seriesId' in scope));
+	const ready = $derived(plan?.items.filter((i) => !i.skip) ?? []);
+	const skipped = $derived(plan?.items.filter((i) => i.skip) ?? []);
+	const alternatives = $derived(
+		single && ready.length === 1 ? ready[0].alternatives : ([] as TranslationSourceView[])
+	);
+	const skipCounts = $derived.by(() => {
+		const counts = new Map<TranslationSkipReason, number>();
+		for (const item of skipped) counts.set(item.skip!, (counts.get(item.skip!) ?? 0) + 1);
+		return [...counts.entries()];
+	});
+
+	const skipLabels: Record<TranslationSkipReason, () => string> = {
+		no_backend: m.library_subtitleTranslation_skipNoBackend,
+		not_allowed: m.library_subtitleTranslation_skipNotAllowed,
+		forced: m.library_subtitleTranslation_skipForced,
+		no_source: m.library_subtitleTranslation_skipNoSource,
+		source_unreadable: m.library_subtitleTranslation_skipSourceUnreadable,
+		already_active: m.library_subtitleTranslation_skipAlreadyActive
+	};
+
+	function effectiveScope(): TranslationScope | null {
+		if (!scope) return null;
+		if ('seriesId' in scope || !sourceSubtitleId) return scope;
+		return { ...scope, sourceSubtitleId };
+	}
+
+	async function estimate() {
+		const current = effectiveScope();
+		if (!current) return;
+		const id = ++requestId;
+		loading = true;
+		error = null;
+		try {
+			const result = await estimateSubtitleTranslation(current);
+			if (id !== requestId) return;
+			plan = result;
+		} catch (e) {
+			if (id !== requestId) return;
+			error = e instanceof Error ? e.message : String(e);
+			plan = null;
+		} finally {
+			if (id === requestId) loading = false;
+		}
+	}
+
+	$effect(() => {
+		if (open && scope) {
+			sourceSubtitleId = null;
+			plan = null;
+			void estimate();
+		}
+	});
+
+	function chooseSource(id: string) {
+		sourceSubtitleId = id;
+		void estimate();
+	}
+
+	async function confirm() {
+		const current = effectiveScope();
+		if (!current) return;
+		queueing = true;
+		try {
+			const result = await queueSubtitleTranslation(current);
+			const count = result.queued.length;
+			toasts.success(m.library_subtitleTranslation_queued({ count }));
+			onQueued?.(count);
+			onClose();
+		} catch (e) {
+			toasts.error(e instanceof Error ? e.message : String(e));
+		} finally {
+			queueing = false;
+		}
+	}
+
+	function formatUsd(value: number): string {
+		return value < 0.01 ? value.toFixed(3) : value.toFixed(2);
+	}
+
+	function describeSource(source: TranslationSourceView): string {
+		const parts = [source.language.toUpperCase(), source.format.toUpperCase()];
+		if (source.isHearingImpaired) parts.push('HI');
+		if (source.wasSynced) parts.push('synced');
+		if (source.matchScore !== null) parts.push(`${source.matchScore}%`);
+		return parts.join(' · ');
+	}
+</script>
+
+<ModalWrapper {open} {onClose} maxWidth="lg" labelledBy="translate-ai-title">
+	<div id="translate-ai-title">
+		<ModalHeader title={m.library_subtitleTranslation_modalTitle({ title })} {onClose} />
+	</div>
+
+	{#if loading && !plan}
+		<div class="flex items-center gap-2 py-6 text-sm text-base-content/70">
+			<Loader2 size={16} class="animate-spin" />
+			{m.library_subtitleTranslation_estimating()}
+		</div>
+	{:else if error}
+		<div class="alert text-sm alert-error">{error}</div>
+	{:else if plan}
+		<div class="space-y-3 text-sm">
+			{#if ready.length > 0}
+				<p class="font-medium">
+					{m.library_subtitleTranslation_willTranslate({ count: ready.length })}
+				</p>
+				<p class="text-base-content/70">
+					{m.library_subtitleTranslation_fromLanguages({
+						languages: Object.entries(plan.sourceLanguages)
+							.map(([lang, count]) => `${lang.toUpperCase()} (${count})`)
+							.join(', ')
+					})}
+				</p>
+
+				{#if alternatives.length > 1}
+					<label class="form-control w-full">
+						<span class="label-text mb-1 text-xs">{m.library_subtitleTranslation_source()}</span>
+						<select
+							class="select-bordered select w-full select-sm"
+							value={sourceSubtitleId ?? ready[0].source?.subtitleId}
+							onchange={(e) => chooseSource(e.currentTarget.value)}
+							disabled={loading}
+						>
+							{#each alternatives as alt (alt.subtitleId)}
+								<option value={alt.subtitleId}>{describeSource(alt)}</option>
+							{/each}
+						</select>
+					</label>
+				{/if}
+
+				<p class="font-medium">
+					{#if plan.estimatedCostUsd !== null}
+						{m.library_subtitleTranslation_estimatedCost({
+							amount: formatUsd(plan.estimatedCostUsd)
+						})}
+					{:else}
+						{m.library_subtitleTranslation_estimatedCostUnknown()}
+					{/if}
+					{#if loading}<Loader2 size={12} class="ml-1 inline animate-spin" />{/if}
+				</p>
+				<p class="text-xs text-base-content/50">{m.library_subtitleTranslation_estimateNote()}</p>
+			{:else}
+				<p>{m.library_subtitleTranslation_nothing()}</p>
+			{/if}
+
+			{#if skipCounts.length > 0}
+				<div class="rounded-md bg-base-200 p-2 text-xs text-base-content/70">
+					<div class="mb-1 font-semibold">
+						{m.library_subtitleTranslation_skipped({ count: skipped.length })}
+					</div>
+					<ul class="list-inside list-disc">
+						{#each skipCounts as [reason, count] (reason)}
+							<li>{skipLabels[reason]()}{count > 1 ? ` (${count})` : ''}</li>
+						{/each}
+					</ul>
+					{#if skipCounts.some(([reason]) => reason === 'no_backend')}
+						<a
+							class="mt-1 inline-block link link-primary"
+							href={resolvePath('/settings/integrations/subtitle-translation')}
+						>
+							{m.library_subtitleTranslation_setUpBackend()}
+						</a>
+					{/if}
+				</div>
+			{/if}
+		</div>
+	{/if}
+
+	<div class="modal-action">
+		<button class="btn btn-ghost btn-sm" onclick={onClose}>{m.action_cancel()}</button>
+		<button
+			class="btn gap-1 btn-primary btn-sm"
+			onclick={confirm}
+			disabled={loading || queueing || ready.length === 0}
+		>
+			{#if queueing}
+				<Loader2 size={14} class="animate-spin" />
+			{:else}
+				<Languages size={14} />
+			{/if}
+			{m.library_subtitleTranslation_confirm()}
+		</button>
+	</div>
+</ModalWrapper>

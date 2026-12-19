@@ -15,7 +15,8 @@
 		Captions,
 		CaptionsOff,
 		Download,
-		Loader2
+		Loader2,
+		Languages
 	} from '@lucide/svelte';
 	import { normalizeLanguageCode } from '#lib/shared/languages.js';
 	import { formatBytes, getFileName, formatDisplayDateShort } from '#lib/utils/format.js';
@@ -29,6 +30,7 @@
 		wasSynced?: boolean;
 		syncOffset?: number | null;
 		isEmbedded?: boolean;
+		origin?: string | null;
 	}
 
 	interface Props {
@@ -43,6 +45,7 @@
 		onSubtitleSearch?: () => void;
 		onSubtitleAutoSearch?: () => void;
 		autoSearching?: boolean;
+		onSubtitleTranslate?: () => void;
 	}
 
 	let {
@@ -54,7 +57,8 @@
 		onDelete,
 		onSubtitleSearch,
 		onSubtitleAutoSearch,
-		autoSearching = false
+		autoSearching = false,
+		onSubtitleTranslate
 	}: Props = $props();
 
 	// Combine external subtitles with embedded subtitles from mediaInfo
@@ -226,7 +230,7 @@
 				<SubtitleRequirementBadge progress={subtitleProgress} size="sm" showCutoff={true} />
 			{/if}
 		</div>
-		{#if !readOnly && (onSubtitleSearch || onSubtitleAutoSearch)}
+		{#if !readOnly && (onSubtitleSearch || onSubtitleAutoSearch || onSubtitleTranslate)}
 			<div class="flex flex-wrap items-center gap-1">
 				{#if onSubtitleSearch}
 					<button
@@ -251,6 +255,16 @@
 							<Download size={12} />
 						{/if}
 						{m.library_fileCard_auto()}
+					</button>
+				{/if}
+				{#if onSubtitleTranslate}
+					<button
+						class="btn gap-1 btn-ghost btn-xs"
+						onclick={onSubtitleTranslate}
+						title={m.library_subtitleTranslation_action()}
+					>
+						<Languages size={12} />
+						{m.library_subtitleTranslation_aiBadge()}
 					</button>
 				{/if}
 			</div>

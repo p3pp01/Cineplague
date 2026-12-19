@@ -11,5 +11,5 @@ export const POST: RequestHandler = async (event) => {
 	if (result === 'not_retryable') {
 		return Response.json({ error: 'This job cannot be retried now' }, { status: 409 });
 	}
-	return Response.json({ result });
+	return Response.json({ success: true, result });
 };

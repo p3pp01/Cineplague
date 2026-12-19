@@ -5,7 +5,7 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '#lib/server/db/index.js';
-import { episodeFiles, episodes } from '#lib/server/db/schema.js';
+import { episodeFiles, episodes, movies, series } from '#lib/server/db/schema.js';
 import { BACKEND_KINDS } from './backends-store.js';
 import {
 	enqueuePlan,
@@ -13,6 +13,7 @@ import {
 	type TranslationOwner,
 	type TranslationPlanItem
 } from './plan.js';
+import type { TranslationJob } from './jobs.js';
 
 const priceSchema = z.object({
 	input: z.number().min(0),
@@ -155,4 +156,57 @@ export function planItemView(item: TranslationPlanItem) {
 		source: item.source && { ...item.source, path: undefined },
 		alternatives: item.alternatives.map((a) => ({ ...a, path: undefined }))
 	};
+}
+
+/** A job as the pages show it: with the title it belongs to and a link to it. */
+export interface TranslationJobView extends TranslationJob {
+	label: string;
+	href: string | null;
+}
+
+export function describeTranslationJobs(jobs: TranslationJob[]): TranslationJobView[] {
+	const movieIds = [...new Set(jobs.map((j) => j.movieId).filter((id): id is string => !!id))];
+	const episodeIds = [...new Set(jobs.map((j) => j.episodeId).filter((id): id is string => !!id))];
+	const movieRows = movieIds.length
+		? db
+				.select({ id: movies.id, title: movies.title, year: movies.year })
+				.from(movies)
+				.where(inArray(movies.id, movieIds))
+				.all()
+		: [];
+	const episodeRows = episodeIds.length
+		? db
+				.select({
+					id: episodes.id,
+					seriesId: episodes.seriesId,
+					season: episodes.seasonNumber,
+					episode: episodes.episodeNumber,
+					seriesTitle: series.title
+				})
+				.from(episodes)
+				.innerJoin(series, eq(series.id, episodes.seriesId))
+				.where(inArray(episodes.id, episodeIds))
+				.all()
+		: [];
+	const movieById = new Map(movieRows.map((m) => [m.id, m]));
+	const episodeById = new Map(episodeRows.map((e) => [e.id, e]));
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return jobs.map((job) => {
+		if (job.movieId) {
+			const movie = movieById.get(job.movieId);
+			return {
+				...job,
+				label: movie ? `${movie.title}${movie.year ? ` (${movie.year})` : ''}` : job.movieId,
+				href: movie ? `/library/movie/${movie.id}` : null
+			};
+		}
+		const episode = job.episodeId ? episodeById.get(job.episodeId) : undefined;
+		return {
+			...job,
+			label: episode
+				? `${episode.seriesTitle} S${pad(episode.season)}E${pad(episode.episode)}`
+				: (job.episodeId ?? ''),
+			href: episode ? `/library/tv/${episode.seriesId}` : null
+		};
+	});
 }
