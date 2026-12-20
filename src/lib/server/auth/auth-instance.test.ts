@@ -57,6 +57,22 @@ afterAll(() => {
 });
 
 describe('real Better Auth instance - setup and single-admin policy', () => {
+	it('refuses to create the first admin through a public hostname (DNS rebinding)', async () => {
+		const response = await harness.authRequest('/sign-up/email', {
+			method: 'POST',
+			headers: { host: 'rebind.attacker.example:3000' },
+			body: JSON.stringify({
+				email: 'attacker@evil.example',
+				password: 'attacker-password-1',
+				name: 'Attacker',
+				username: 'attacker'
+			})
+		});
+
+		expect(response.status).toBe(403);
+		expect(db.select().from(user).all()).toHaveLength(0);
+	});
+
 	it('signs up the first user as the sole admin via /sign-up/email', async () => {
 		const response = await harness.authRequest('/sign-up/email', {
 			method: 'POST',

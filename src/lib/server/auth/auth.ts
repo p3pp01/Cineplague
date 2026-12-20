@@ -28,6 +28,7 @@ import { RESET_TOKEN_TTL_SECONDS, sendPasswordResetEmail } from './password-rese
 import { AUTH_RATE_LIMIT_CUSTOM_RULES } from './rate-limit-rules.js';
 import { configuredProxyCidrs } from '#lib/server/http/trusted-proxies.js';
 import { toOrigin } from '#lib/server/utils/origin.js';
+import { isSetupHostAllowed, SETUP_HOST_REFUSED_MESSAGE } from './setup-host.js';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '#lib/auth/password-policy.js';
 
 function getFirstForwardedHeaderValue(value: string | null): string | null {
@@ -332,6 +333,18 @@ export const auth = betterAuth({
 					// The claim row is the mutex - a cached "no users yet" read
 					// alone would let two parallel sign-ups both become admin.
 					if (!(await isSetupComplete())) {
+						// DNS rebinding: a page on an attacker's domain can reach a
+						// LAN-only instance and claim it. Only a Host nobody
+						// outside can point here may create the first admin. A
+						// server-side call (no request) is trusted code.
+						const request = ctx?.request;
+						if (request) {
+							const host = request.headers.get('host') ?? URL.parse(request.url)?.host ?? null;
+							if (!isSetupHostAllowed(host)) {
+								throw new APIError('FORBIDDEN', { message: SETUP_HOST_REFUSED_MESSAGE });
+							}
+						}
+
 						// The insert hasn't happened yet - invalidate rather than
 						// assume, so a failed insert can still be retried.
 						resetSetupCompleteCache();
