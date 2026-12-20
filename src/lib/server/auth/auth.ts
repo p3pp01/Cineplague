@@ -26,6 +26,7 @@ import { embyAuth } from './emby-plugin.js';
 import { getTrustedProvisioningSource } from './provisioning.js';
 import { RESET_TOKEN_TTL_SECONDS, sendPasswordResetEmail } from './password-reset.js';
 import { AUTH_RATE_LIMIT_CUSTOM_RULES } from './rate-limit-rules.js';
+import { configuredProxyCidrs } from '#lib/server/http/trusted-proxies.js';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '#lib/auth/password-policy.js';
 
 function getFirstForwardedHeaderValue(value: string | null): string | null {
@@ -515,7 +516,10 @@ export const auth = betterAuth({
 				'192.168.0.0/16',
 				'169.254.0.0/16',
 				'fc00::/7',
-				'fe80::/10'
+				'fe80::/10',
+				// Proxies the operator declared, e.g. a CDN in front of the
+				// reverse proxy, so its edge address is skipped too.
+				...configuredProxyCidrs()
 			]
 		},
 
