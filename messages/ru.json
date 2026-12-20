@@ -7640,5 +7640,17 @@
 	"notifications_event_subtitle_translation_attention": "ИИ-перевод субтитров требует вашего внимания",
 	"activity_translations_logHearingImpaired": "Пометки для слабослышащих удалены из источника: сокращено строк: {changed}, удалено строк: {removed}",
 	"activity_translations_hearingImpairedRemoved": "Без пометок для слабослышащих: сокращено строк: {changed}, удалено: {removed}",
-	"activity_translations_logResumed": "Повторно сохраняется перевод предыдущей попытки: без новых обращений к модели"
+	"activity_translations_logResumed": "Повторно сохраняется перевод предыдущей попытки: без новых обращений к модели",
+	"legal_menuItem": "Правовая информация",
+	"legal_title": "Правовая информация",
+	"legal_version": "Версия {version}",
+	"legal_fork": "Cineplague — независимый форк Cinephage. Проект Cinephage не поддерживает и не одобряет его.",
+	"legal_license": "Эта программа — свободное программное обеспечение: вы можете распространять и/или изменять её на условиях GNU General Public License, опубликованной Free Software Foundation, версии 3 лицензии или (по вашему выбору) любой более поздней версии.",
+	"legal_warranty": "Эта программа распространяется в надежде, что она будет полезной, но БЕЗ КАКИХ-ЛИБО ГАРАНТИЙ, даже без подразумеваемой гарантии ТОВАРНОЙ ПРИГОДНОСТИ или ПРИГОДНОСТИ ДЛЯ ОПРЕДЕЛЁННОЙ ЦЕЛИ. Подробности см. в GNU General Public License.",
+	"legal_unrar": "Сборки с необязательным компонентом UnRAR, который используется для архивов субтитров RAR, используют его по его собственной лицензии: это единственное исключение из GPL.",
+	"legal_tmdb": "Этот продукт использует API TMDB, но не одобрен и не сертифицирован TMDB.",
+	"legal_linkLicense": "Лицензия (GPL-3.0)",
+	"legal_linkSource": "Исходный код",
+	"legal_linkNotices": "Уведомления о сторонних компонентах",
+	"legal_linkUpstream": "Cinephage (upstream)"
 }
