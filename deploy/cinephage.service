@@ -1,6 +1,6 @@
 [Unit]
-Description=Cinephage - Self-hosted Media Acquisition System
-Documentation=https://github.com/your-username/cinephage
+Description=Cineplague - self-hosted media management (a fork of Cinephage)
+Documentation=https://github.com/p3pp01/Cineplague
 After=network.target
 
 [Service]

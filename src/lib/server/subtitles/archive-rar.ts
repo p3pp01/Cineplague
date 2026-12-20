@@ -10,6 +10,10 @@
  * The WebAssembly binary is inlined into the bundle (`?url&inline`, a data URL) and only loaded
  * the first time a RAR shows up: the package's own lookup reads it from a path
  * next to its script, which does not exist once the server is bundled.
+ *
+ * node-unrar-js is optional because UnRAR is not GPL-licensed: a build made
+ * without it gets a stub (src/lib/build/optional-unrar.ts) and every RAR
+ * archive then fails to read with an explanatory error.
  */
 
 import { extname } from 'node:path';

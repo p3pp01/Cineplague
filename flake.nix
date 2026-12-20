@@ -1,5 +1,5 @@
 {
-  description = "Cinephage - A media management application";
+  description = "Cineplague - a media management application (a fork of Cinephage)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

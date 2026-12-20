@@ -14,7 +14,7 @@ season is one topic that is re-created as episodes air, so a pack can already
 contain the six earlier episodes that are also missing and monitored. The grab
 downloaded 1 of 7 for that reason - not because the pack was wrong.
 
-Observed behaviour and the pack/topic semantics come from Cinephage#663; the
+Observed behaviour and the pack/topic semantics come from [Cinephage#663](https://github.com/Cinephage/Cinephage/issues/663); the
 client-side contracts are listed under _External contracts_ below.
 
 The rule the code now enforces: **a pointer grab selects every missing,
