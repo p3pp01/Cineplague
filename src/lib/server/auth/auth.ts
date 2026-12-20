@@ -27,6 +27,7 @@ import { getTrustedProvisioningSource } from './provisioning.js';
 import { RESET_TOKEN_TTL_SECONDS, sendPasswordResetEmail } from './password-reset.js';
 import { AUTH_RATE_LIMIT_CUSTOM_RULES } from './rate-limit-rules.js';
 import { configuredProxyCidrs } from '#lib/server/http/trusted-proxies.js';
+import { toOrigin } from '#lib/server/utils/origin.js';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '#lib/auth/password-policy.js';
 
 function getFirstForwardedHeaderValue(value: string | null): string | null {
@@ -130,11 +131,10 @@ export const auth = betterAuth({
 		const trusted = new Set<string>();
 
 		const addOrigin = (value: string) => {
-			try {
-				trusted.add(new URL(value).origin);
-			} catch {
-				// ignore malformed entries
-			}
+			// Malformed and non-http(s) entries are ignored: their origin would
+			// be the opaque "null" that sandboxed and file:// pages send.
+			const origin = toOrigin(value);
+			if (origin) trusted.add(origin);
 		};
 
 		// Static dev origins

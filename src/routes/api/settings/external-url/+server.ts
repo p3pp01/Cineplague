@@ -27,6 +27,15 @@ export const PUT: RequestHandler = async (event) => {
 
 		const { url } = result.data;
 
+		// The External URL becomes a trusted origin and the base of every link
+		// Cinephage mints, so only an http(s) address makes sense.
+		if (url && !/^https?:$/.test(new URL(url).protocol)) {
+			return Response.json(
+				{ error: 'External URL must start with http:// or https://' },
+				{ status: 400 }
+			);
+		}
+
 		// A path component (e.g. https://proxy.example/cinephage) silently 404s on
 		// every request once saved: the app has no base-path support anywhere
 		// (SvelteKit's paths.base isn't configured), so a reverse proxy forwarding

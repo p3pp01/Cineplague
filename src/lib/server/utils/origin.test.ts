@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isLocalNetworkOrigin, isTrustedOrigin, isTrustedRequestOrigin } from './origin.js';
+import {
+	isLocalNetworkOrigin,
+	isTrustedOrigin,
+	isTrustedRequestOrigin,
+	toOrigin
+} from './origin.js';
 
 const ENV_KEYS = ['BETTER_AUTH_TRUSTED_ORIGINS', 'BETTER_AUTH_URL', 'ORIGIN'] as const;
 const saved = new Map<string, string | undefined>();
@@ -19,7 +24,27 @@ afterEach(() => {
 	}
 });
 
+describe('toOrigin', () => {
+	it('keeps scheme, host and port of an http(s) URL', () => {
+		expect(toOrigin('https://cine.example/app?x=1')).toBe('https://cine.example');
+		expect(toOrigin('http://10.0.0.2:3000/')).toBe('http://10.0.0.2:3000');
+	});
+
+	it('rejects malformed and non-http(s) values instead of returning "null"', () => {
+		expect(toOrigin('not a url')).toBeNull();
+		expect(toOrigin('file:///etc/passwd')).toBeNull();
+		expect(toOrigin('foo:bar')).toBeNull();
+		expect(toOrigin('data:text/html,hi')).toBeNull();
+	});
+});
+
 describe('isTrustedOrigin', () => {
+	it('never trusts the opaque "null" origin, even from a non-http entry', () => {
+		process.env.BETTER_AUTH_TRUSTED_ORIGINS = 'foo:bar,http://cinephage.local';
+		expect(isTrustedOrigin('null')).toBe(false);
+		expect(isTrustedOrigin('http://cinephage.local')).toBe(true);
+	});
+
 	it('does not trust an arbitrary private-network origin', () => {
 		// The CSRF guard and Better Auth origin check must not accept a page
 		// hosted on the LAN (or on another port of this same host, whose

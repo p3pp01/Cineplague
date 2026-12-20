@@ -763,6 +763,28 @@ describe('hooks chain - viewer API gate', () => {
 		}
 	});
 
+	it('never trusts the opaque "null" origin through a non-http External URL', async () => {
+		// file:, data: and custom schemes have the origin "null" - the same
+		// Origin header a sandboxed iframe or a file:// page sends.
+		const settings = getSystemSettingsService();
+		await settings.setExternalUrl('foo:bar');
+		try {
+			const response = await harness.callHandle(
+				harness.makeEvent('POST', '/api/user/language', {
+					headers: {
+						cookie: harness.cookieHeader(viewerCookies),
+						'content-type': 'application/json',
+						origin: 'null'
+					},
+					body: JSON.stringify({ language: 'en' })
+				}).event
+			);
+			expect(response.status).toBe(403);
+		} finally {
+			await settings.setExternalUrl(null);
+		}
+	});
+
 	it('does not let an encoded /api prefix bypass the admin gate', async () => {
 		// SvelteKit matches routes on the decoded path, so `/%61pi/...` reaches
 		// the same endpoint as `/api/...`. The gate compares event.url.pathname,
