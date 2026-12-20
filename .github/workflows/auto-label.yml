@@ -53,7 +53,7 @@ jobs:
 
             // Impact level to priority mapping (for features)
             const impactMap = {
-              'Critical - blocking my adoption of Cinephage': 'Priority: Critical',
+              'Critical - blocking my adoption of Cineplague': 'Priority: Critical',
               'Important for my use case': 'Priority: High',
               'Would improve my workflow': 'Priority: Medium',
               'Nice to have': 'Priority: Low'
