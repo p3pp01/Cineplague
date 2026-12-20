@@ -247,3 +247,31 @@ it('restores swapped and legacy lineup numbers without changing untouched assign
 	]);
 	expect(rows.find((row) => row.id === 'a')?.epgId).toBe('stable-guide');
 });
+
+describe('deepMergeRecord', () => {
+	it('ignores prototype keys from a crafted backup', async () => {
+		const { __testing } = await import('./ConfigurationBackupService');
+		const secrets = JSON.parse(
+			'{"apiKey":"k","__proto__":{"isAdmin":true},"constructor":{"prototype":{"x":1}}}'
+		);
+		const merged = __testing.deepMergeRecord({ id: 'a', apiKey: null }, secrets) as Record<
+			string,
+			unknown
+		>;
+
+		expect(merged).toEqual({ id: 'a', apiKey: 'k' });
+		expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
+		expect(merged.isAdmin).toBeUndefined();
+		expect(({} as Record<string, unknown>).isAdmin).toBeUndefined();
+	});
+
+	it('still merges nested secrets into the row', async () => {
+		const { __testing } = await import('./ConfigurationBackupService');
+		expect(
+			__testing.deepMergeRecord(
+				{ id: 'a', settings: { host: 'h', password: null } },
+				{ settings: { password: 'p' } }
+			)
+		).toEqual({ id: 'a', settings: { host: 'h', password: 'p' } });
+	});
+});
