@@ -4,7 +4,9 @@ import { settings } from '#lib/server/db/schema.js';
 import { getServiceManager } from '#lib/server/services/service-manager.js';
 import { resolveAppVersion } from '#lib/server/version.js';
 
-export const GET: RequestHandler = async () => {
+export const GET: RequestHandler = async (event) => {
+	// The version is for signed-in users only (see /api/health).
+	const detailed = Boolean(event.locals.user);
 	let databaseReady: boolean;
 
 	try {
@@ -24,7 +26,7 @@ export const GET: RequestHandler = async () => {
 	return Response.json(
 		{
 			status: ready ? 'ready' : 'starting',
-			version: resolveAppVersion(),
+			...(detailed ? { version: resolveAppVersion() } : {}),
 			checks: {
 				database: databaseReady ? 'ready' : 'starting',
 				servicesStarted: servicesStarted ? 'ready' : 'starting',

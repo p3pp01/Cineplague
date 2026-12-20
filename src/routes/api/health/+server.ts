@@ -9,7 +9,10 @@ type HealthCheckResult = {
 	latencyMs?: number;
 };
 
-export const GET: RequestHandler = async () => {
+export const GET: RequestHandler = async (event) => {
+	// Version and uptime help an attacker pick exploits and spot restarts;
+	// only signed-in users get them. Status and checks stay public for probes.
+	const detailed = Boolean(event.locals.user);
 	const checks: Record<string, HealthCheckResult> = {};
 	let overallHealthy = true;
 
@@ -38,10 +41,10 @@ export const GET: RequestHandler = async () => {
 	return Response.json(
 		{
 			status,
-			version: resolveAppVersion(),
+			...(detailed ? { version: resolveAppVersion() } : {}),
 			timestamp: new Date().toISOString(),
 			runtime: {
-				uptimeSeconds: Math.round(process.uptime()),
+				...(detailed ? { uptimeSeconds: Math.round(process.uptime()) } : {}),
 				servicesStarted
 			},
 			checks
