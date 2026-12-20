@@ -15,6 +15,17 @@ import {
 	TooManyRequests
 } from '../../errors/ProviderErrors';
 
+// Provider requests go through safeFetch -> the pinned fetchWithTimeout;
+// here it defers to the stubbed global fetch (no DNS in unit tests).
+vi.mock('#lib/server/http/ssrf-protection.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/http/ssrf-protection.js')>()),
+	fetchWithTimeout: (url: string, init: RequestInit, timeoutMs = 30000) => {
+		const controller = new AbortController();
+		const timer = setTimeout(() => controller.abort(), timeoutMs);
+		return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+	}
+}));
+
 /**
  * Answers recorded from api.subsource.net on 2026-12-18, trimmed to the fields
  * the provider reads.
@@ -109,7 +120,7 @@ function mockApi(routes: Record<string, (url: URL) => Response>) {
 	const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
 		const url = new URL(input);
 		calls.push(url);
-		expect((init?.headers as Record<string, string>)['X-API-Key']).toBe('test-key');
+		expect(new Headers(init?.headers).get('X-API-Key')).toBe('test-key');
 		const route = Object.keys(routes).find((path) => url.pathname.endsWith(path));
 		return route ? routes[route](url) : new Response('{}', { status: 404 });
 	});

@@ -8,6 +8,17 @@ import {
 	titlesMatch
 } from './PodnapisiProvider';
 
+// Provider requests go through safeFetch -> the pinned fetchWithTimeout;
+// here it defers to the stubbed global fetch (no DNS in unit tests).
+vi.mock('#lib/server/http/ssrf-protection.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/http/ssrf-protection.js')>()),
+	fetchWithTimeout: (url: string, init: RequestInit, timeoutMs = 30000) => {
+		const controller = new AbortController();
+		const timer = setTimeout(() => controller.abort(), timeoutMs);
+		return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+	}
+}));
+
 /**
  * Markup copied from en.slo-podnapisi.net: the search page renders one
  * `div.podnapisi_okno_podatki` per subtitle (the "fresh subtitles" sidebar uses

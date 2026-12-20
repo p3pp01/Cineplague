@@ -14,6 +14,7 @@ import type {
 } from '../types';
 import { TimeoutError, ConnectionError } from '../errors/ProviderErrors';
 import { createChildLogger } from '#lib/logging/index.js';
+import { safeFetch } from '#lib/server/http/safe-fetch.js';
 
 const logger = createChildLogger({ logDomain: 'subtitles' as const });
 import { normalizeLanguageCode } from '#lib/shared/languages.js';
@@ -355,7 +356,13 @@ export abstract class BaseSubtitleProvider implements ISubtitleProvider {
 
 	/**
 	 * Helper: Make HTTP request with error handling
-	 * Converts network errors to typed ProviderErrors for proper throttling
+	 * Converts network errors to typed ProviderErrors for proper throttling.
+	 *
+	 * Every provider request goes through safeFetch: download links come from
+	 * search results (a request body or a compromised provider can supply
+	 * them), so each hop - redirects included - is SSRF-validated and pinned
+	 * to the address that passed, and credentials do not follow a redirect to
+	 * another origin.
 	 */
 	protected async fetchWithTimeout(
 		url: string,
@@ -363,13 +370,11 @@ export abstract class BaseSubtitleProvider implements ISubtitleProvider {
 	): Promise<Response> {
 		const { timeout = 30000, ...fetchOptions } = options;
 
-		const controller = new AbortController();
-		const timeoutId = setTimeout(() => controller.abort(), timeout);
-
 		try {
-			const response = await fetch(url, {
-				...fetchOptions,
-				signal: controller.signal
+			const { response } = await safeFetch(url, fetchOptions, {
+				timeoutMs: timeout,
+				// Provider API keys travel in custom headers.
+				stripOnCrossOrigin: ['api-key', 'x-api-key', 'x-betaseries-key']
 			});
 			return response;
 		} catch (error) {
@@ -390,8 +395,6 @@ export abstract class BaseSubtitleProvider implements ISubtitleProvider {
 				}
 			}
 			throw error;
-		} finally {
-			clearTimeout(timeoutId);
 		}
 	}
 
