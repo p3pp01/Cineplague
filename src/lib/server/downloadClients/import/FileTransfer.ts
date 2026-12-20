@@ -28,6 +28,7 @@ import {
 } from 'fs/promises';
 import { randomUUID } from 'node:crypto';
 import { ensureMediaDirectory } from '#lib/server/filesystem/mkdir-helpers.js';
+import { isDownloadSourceAllowed } from '#lib/server/filesystem/path-guard.js';
 import { createReadStream, createWriteStream } from 'fs';
 import { pipeline } from 'stream/promises';
 import { join, dirname, basename, extname, resolve } from 'path';
@@ -860,6 +861,13 @@ async function findFilesRecursive(dir: string, extensions?: string[]): Promise<s
 					}
 				} catch {
 					// Broken/unreadable symlink - skip
+					continue;
+				}
+				// The target can be anywhere. A link named movie.mkv that points
+				// at the app's database or /etc would otherwise be copied into
+				// the library; the guard resolves the link and checks the target.
+				if (!(await isDownloadSourceAllowed(fullPath))) {
+					logger.warn({ path: fullPath }, 'Skipping symlink that points into a protected path');
 					continue;
 				}
 

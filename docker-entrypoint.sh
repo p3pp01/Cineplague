@@ -175,10 +175,13 @@ if [ "$(id -u)" = "0" ] && [ -z "${CINEPHAGE_REEXEC:-}" ]; then
   if should_run_recursive_ownership_fix "$TARGET_UID" "$TARGET_GID"; then
     echo "Setting ownership on application directories..."
     chown -R "$TARGET_UID:$TARGET_GID" "$CONFIG_ROOT" 2>/dev/null || true
-    # Exclude node_modules - owned by root, never written to at runtime,
-    # and walking it on every boot adds meaningful startup latency
-    find /app -mindepth 1 -maxdepth 1 -not -name 'node_modules' \
-      -exec chown -R "$TARGET_UID:$TARGET_GID" {} +
+    # /app (build, server.js, scripts, node_modules) stays root-owned and
+    # read-only for the runtime user: if the app could rewrite its own code,
+    # any arbitrary-write bug would become persistent code execution. Only a
+    # legacy data mount under /app holds runtime data.
+    if [ "$LEGACY_DATA_MOUNTED" = "1" ]; then
+      chown -R "$TARGET_UID:$TARGET_GID" "$LEGACY_DATA_DIR" 2>/dev/null || true
+    fi
     mark_recursive_ownership_fix_complete "$TARGET_UID" "$TARGET_GID"
   else
     echo "Skipping recursive ownership update (UID/GID unchanged)."

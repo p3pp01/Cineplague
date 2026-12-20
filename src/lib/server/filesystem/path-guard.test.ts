@@ -138,4 +138,38 @@ describe('path-guard', () => {
 		const { isPathAllowed } = await import('./path-guard.js');
 		await expect(isPathAllowed('/exotic-media/Movies')).resolves.toBe(true);
 	});
+
+	it('refuses an import source that contains a blocked tree, even when browsable', async () => {
+		vi.stubEnv('DATA_DIR', '/config/data');
+		mockGetFolders.mockResolvedValue([{ id: 'rf-1', path: '/data/media/movies' }]);
+
+		const { isImportSourceAllowed, isPathAllowed } = await import('./path-guard.js');
+		// `/` stays browsable for the picker, but walking it reaches /etc and the database.
+		await expect(isPathAllowed('/')).resolves.toBe(true);
+		await expect(isImportSourceAllowed('/')).resolves.toBe(false);
+		await expect(isImportSourceAllowed('/config')).resolves.toBe(false);
+		await expect(isImportSourceAllowed('/data/downloads/Show.S01')).resolves.toBe(true);
+		await expect(isImportSourceAllowed('/data/downloads/movie.mkv')).resolves.toBe(true);
+
+		vi.unstubAllEnvs();
+	});
+
+	it('refuses download sources and symlink targets in protected trees, not in /var or /tmp', async () => {
+		vi.stubEnv('DATA_DIR', '/config/data');
+		mockRealpath.mockImplementation(async (input: string) =>
+			input === '/data/downloads/Show/movie.mkv' ? '/config/data/cinephage.db' : input
+		);
+
+		const { isDownloadSourceAllowed } = await import('./path-guard.js');
+		await expect(isDownloadSourceAllowed('/')).resolves.toBe(false);
+		await expect(isDownloadSourceAllowed('/config')).resolves.toBe(false);
+		await expect(isDownloadSourceAllowed('/config/data/cinephage.db')).resolves.toBe(false);
+		await expect(isDownloadSourceAllowed('/etc/passwd')).resolves.toBe(false);
+		await expect(isDownloadSourceAllowed('/data/downloads/Show/movie.mkv')).resolves.toBe(false);
+		await expect(isDownloadSourceAllowed('/data/downloads/Show')).resolves.toBe(true);
+		await expect(isDownloadSourceAllowed('/var/lib/qbittorrent/downloads')).resolves.toBe(true);
+		await expect(isDownloadSourceAllowed('/tmp/sabnzbd/complete')).resolves.toBe(true);
+
+		vi.unstubAllEnvs();
+	});
 });

@@ -27,8 +27,7 @@ import {
 import { readFile } from 'node:fs/promises';
 import type { movieFiles } from '#lib/server/db/schema.js';
 import { createChildLogger } from '#lib/logging/index.js';
-import { resolveAndValidateUrl } from '#lib/server/http/ssrf-protection.js';
-import { describeStrmTargetRejection, getStrmProbeTrustedHosts } from './strm-probe-trust.js';
+import { checkStrmTarget, describeStrmTargetRejection } from './strm-probe-trust.js';
 import { isVideoFile as isBaseVideoFile } from '#lib/config/constants.js';
 
 const logger = createChildLogger({ logDomain: 'scans' as const });
@@ -327,9 +326,7 @@ export class MediaInfoService {
 				// RFC1918, or the cloud metadata endpoint - but trust the streaming
 				// host this instance writes into .strm files itself, which is a LAN
 				// or Docker address on every self-hosted deployment.
-				const safety = await resolveAndValidateUrl(strmUrl, {
-					trustedHosts: await getStrmProbeTrustedHosts()
-				});
+				const safety = await checkStrmTarget(strmUrl);
 				if (!safety.safe) {
 					const rejection = describeStrmTargetRejection(safety.reason);
 					if (failOnInvalidStrmUrl) {

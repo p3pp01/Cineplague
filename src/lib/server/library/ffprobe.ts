@@ -8,6 +8,7 @@
  */
 
 import { spawn } from 'child_process';
+import { inputProtocolArgs } from './ffmpeg-input.js';
 import { access } from 'fs/promises';
 import { createChildLogger } from '#lib/logging/index.js';
 
@@ -323,6 +324,7 @@ export async function runFFprobe(
 
 	// Build ffprobe arguments
 	const args = [
+		...inputProtocolArgs(filePath),
 		'-v',
 		'quiet', // Suppress logging
 		'-print_format',

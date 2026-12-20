@@ -24,6 +24,7 @@ import {
 import { videoReadTimeoutMs, withVideoRead } from '../video-reads.js';
 import { parseSubtitleToSpans } from './parsers.js';
 import { createTimeSpan, type TimeSpan } from './types.js';
+import { inputProtocolArgs } from '#lib/server/library/ffmpeg-input.js';
 
 const logger = createChildLogger({ module: 'SubtitleSyncEngine', logDomain: 'subtitles' });
 const execFileAsync = promisify(execFile);
@@ -171,6 +172,7 @@ async function readTrackSpans(
 				'-v',
 				'error',
 				'-nostdin',
+				...inputProtocolArgs(videoPath),
 				'-i',
 				videoPath,
 				'-map',
@@ -187,6 +189,7 @@ async function readTrackSpans(
 	const { stdout } = await execFileAsync(
 		ffprobePath,
 		[
+			...inputProtocolArgs(videoPath),
 			'-v',
 			'error',
 			'-select_streams',

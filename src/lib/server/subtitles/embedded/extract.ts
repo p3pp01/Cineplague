@@ -15,6 +15,7 @@ import { promisify } from 'node:util';
 
 import { createChildLogger } from '#lib/logging/index.js';
 import { runFFprobe } from '#lib/server/library/ffprobe.js';
+import { inputProtocolArgs } from '#lib/server/library/ffmpeg-input.js';
 import type { SubtitleRequirement } from '#lib/shared/language-profile.js';
 import { matchesRequirement } from '../requirement-matcher.js';
 import { parseSubtitleToCues } from '../sync/parsers.js';
@@ -151,7 +152,7 @@ function runFfmpeg(videoPath: string, args: string[]): Promise<Buffer> {
 	return withVideoRead(async () => {
 		const { stdout } = await execFileAsync(
 			ffmpegPath,
-			['-v', 'error', '-nostdin', '-i', videoPath, ...args],
+			['-v', 'error', '-nostdin', ...inputProtocolArgs(videoPath), '-i', videoPath, ...args],
 			{
 				timeout: await videoReadTimeoutMs(videoPath, EXTRACTION_TIMEOUT_MS),
 				maxBuffer: EXTRACTION_MAX_BUFFER,
@@ -255,7 +256,17 @@ async function readVobsubCues(videoPath: string, track: EmbeddedSubtitleTrack): 
 	const probe = (entries: string[], timeout: number) =>
 		execFileAsync(
 			ffprobePath,
-			['-v', 'error', '-select_streams', String(track.index), ...entries, '-of', 'json', videoPath],
+			[
+				...inputProtocolArgs(videoPath),
+				'-v',
+				'error',
+				'-select_streams',
+				String(track.index),
+				...entries,
+				'-of',
+				'json',
+				videoPath
+			],
 			{ timeout, maxBuffer: VOBSUB_PROBE_MAX_BUFFER }
 		).then(({ stdout }) => JSON.parse(stdout) as Record<string, unknown>);
 

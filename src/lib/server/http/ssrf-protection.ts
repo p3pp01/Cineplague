@@ -352,7 +352,7 @@ function normalizeTrustedEntry(entry: string): string {
  * may be bare hostnames, `host:port` pairs, or literal addresses. Nothing
  * here widens the policy on its own - an empty list trusts nothing.
  */
-function isTrustedHost(hostname: string, trustedHosts: readonly string[]): boolean {
+export function isTrustedHost(hostname: string, trustedHosts: readonly string[]): boolean {
 	if (trustedHosts.length === 0) return false;
 	const target = normalizeHostname(hostname);
 	return trustedHosts.some((entry) => normalizeTrustedEntry(entry) === target);
