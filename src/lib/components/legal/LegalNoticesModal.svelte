@@ -3,11 +3,13 @@
 	import ModalWrapper from '#lib/components/ui/modal/ModalWrapper.svelte';
 	import ModalHeader from '#lib/components/ui/modal/ModalHeader.svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import { withBase } from '#lib/paths.js';
 	import {
 		LEGAL_COPYRIGHT_LINES,
 		LEGAL_LICENSE_URL,
 		LEGAL_NOTICES_URL,
 		LEGAL_SOURCE_URL,
+		LEGAL_TMDB_LOGO_PATH,
 		LEGAL_TMDB_URL,
 		LEGAL_UPSTREAM_URL
 	} from '#lib/legal.js';
@@ -53,10 +55,12 @@
 		<p class="text-base-content/70">{m.legal_warranty()}</p>
 		<p class="text-base-content/70">{m.legal_unrar()}</p>
 
-		<p class="text-base-content/70">
-			<a href={LEGAL_TMDB_URL} target="_blank" rel="noopener noreferrer" class="link">TMDB</a>:
-			{m.legal_tmdb()}
-		</p>
+		<div class="flex items-center gap-3 text-base-content/70">
+			<a href={LEGAL_TMDB_URL} target="_blank" rel="noopener noreferrer" class="shrink-0">
+				<img src={withBase(LEGAL_TMDB_LOGO_PATH)} alt="TMDB" class="h-3 w-auto" />
+			</a>
+			<p>{m.legal_tmdb()}</p>
+		</div>
 
 		<ul class="flex flex-wrap gap-2 border-t border-base-300 pt-4">
 			{#each links as link (link.href)}

@@ -2,7 +2,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import LegalNoticesModal from './LegalNoticesModal.svelte';
-import { LEGAL_COPYRIGHT_LINES, LEGAL_LICENSE_URL, LEGAL_SOURCE_URL } from '#lib/legal.js';
+import {
+	LEGAL_COPYRIGHT_LINES,
+	LEGAL_LICENSE_URL,
+	LEGAL_SOURCE_URL,
+	LEGAL_TMDB_LOGO_PATH
+} from '#lib/legal.js';
 
 describe('LegalNoticesModal', () => {
 	afterEach(() => cleanup());
@@ -17,6 +22,13 @@ describe('LegalNoticesModal', () => {
 		expect(getByText(/WITHOUT ANY WARRANTY/)).toBeTruthy();
 		expect(getByText(/not endorsed or certified by TMDB/)).toBeTruthy();
 		expect(getByText(/e1af3961/)).toBeTruthy();
+	});
+
+	it('shows the TMDB logo next to the attribution', () => {
+		const { getByAltText } = render(LegalNoticesModal, {
+			props: { open: true, onClose: () => {} }
+		});
+		expect(getByAltText('TMDB').getAttribute('src')).toContain(LEGAL_TMDB_LOGO_PATH);
 	});
 
 	it('links the license and the source of this fork', () => {

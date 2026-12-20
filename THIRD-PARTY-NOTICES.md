@@ -75,12 +75,14 @@ Cineplague can connect to these services. Each one is configured by you, and its
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
+The TMDB logo in `static/attribution/tmdb.svg` belongs to TMDB. It is TMDB's own unmodified logo from its [logos and attribution page](https://www.themoviedb.org/about/logos-attribution), used only for this attribution, and it is not covered by the GPL.
+
 ## License compatibility
 
 Cinephage chose GPLv3 because its main inspirations (Radarr, Sonarr, Prowlarr) use it, and because it keeps the project free and open source. Cineplague keeps the same license. In practice:
 
 - You can use, modify and distribute Cineplague freely.
 - Modified versions you distribute must also be licensed under GPLv3 or later, with their source code.
-- Cineplague's own artwork (the logo, favicon and banner) is part of the repository and licensed the same way.
+- Cineplague's own artwork (the logo, favicon and banner) is part of the repository and licensed the same way. Third-party logos, such as TMDB's, are not.
 
 For the complete license text, see [LICENSE](LICENSE).

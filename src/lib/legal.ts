@@ -17,3 +17,5 @@ export const LEGAL_LICENSE_URL = `${GITHUB_REPO_URL}/blob/main/LICENSE`;
 export const LEGAL_NOTICES_URL = `${GITHUB_REPO_URL}/blob/main/THIRD-PARTY-NOTICES.md`;
 export const LEGAL_UPSTREAM_URL = 'https://github.com/Cinephage/Cinephage';
 export const LEGAL_TMDB_URL = 'https://www.themoviedb.org/';
+/** TMDB's own "primary short" logo, unmodified, from themoviedb.org/about/logos-attribution. */
+export const LEGAL_TMDB_LOGO_PATH = '/attribution/tmdb.svg';
