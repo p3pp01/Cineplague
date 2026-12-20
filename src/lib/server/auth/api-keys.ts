@@ -1,4 +1,4 @@
-import { and, eq, like, desc, asc, notInArray } from 'drizzle-orm';
+import { and, eq, like, notLike, or, isNull, desc, asc, notInArray } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.js';
 import { authApiKeys, user, userApiKeySecrets } from '#lib/server/db/schema.js';
 import { decryptApiKey } from '#lib/server/crypto/apiKeyCrypto.js';
@@ -191,20 +191,42 @@ export async function ensureStreamingApiKeyRateLimit(userId?: string): Promise<n
 }
 
 /**
- * Enable or disable every API key owned by an account. The ban flow uses this
- * to neutralize keys (verifyApiKey rejects disabled keys immediately, closing
- * the streaming surface that sessions-based revocation never covered); unbans
- * re-enable them. Idempotent by design - managed keys have no other disabled
- * state in this app, so re-running on unrelated user updates is a no-op.
+ * Bring an account's API keys in line with its current status. The user
+ * update hook runs this after every user update (bans, role changes and
+ * unrelated edits alike), so it must be idempotent:
+ * - a banned account loses every key;
+ * - main and streaming keys work only for admins (viewers never stream);
+ * - the calendar feed key works for any account that is not banned, so an
+ *   unrelated edit to a viewer no longer breaks their .ics subscription.
+ * Managed keys have no other disabled state in this app.
  */
-export async function setManagedApiKeysEnabled(userId: string, enabled: boolean): Promise<number> {
-	const result = await db
-		.update(authApiKeys)
-		.set({ enabled: enabled ? 1 : 0 })
-		.where(eq(authApiKeys.referenceId, userId))
-		.returning({ id: authApiKeys.id });
+export async function syncManagedApiKeysWithAccount(
+	userId: string,
+	account: { role?: string | null; banned?: boolean | null }
+): Promise<void> {
+	const banned = Boolean(account.banned);
+	const fullAccess = !banned && account.role === 'admin';
 
-	return result.length;
+	db.transaction((tx) => {
+		tx.update(authApiKeys)
+			.set({ enabled: banned ? 0 : 1 })
+			.where(
+				and(
+					eq(authApiKeys.referenceId, userId),
+					like(authApiKeys.metadata, CALENDAR_FEED_KEY_FILTER)
+				)
+			)
+			.run();
+		tx.update(authApiKeys)
+			.set({ enabled: fullAccess ? 1 : 0 })
+			.where(
+				and(
+					eq(authApiKeys.referenceId, userId),
+					or(isNull(authApiKeys.metadata), notLike(authApiKeys.metadata, CALENDAR_FEED_KEY_FILTER))
+				)
+			)
+			.run();
+	});
 }
 
 export async function ensureDefaultApiKeysForUser(

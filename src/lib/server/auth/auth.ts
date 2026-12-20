@@ -390,12 +390,14 @@ export const auth = betterAuth({
 					// role change demotes an admin to user, count the remaining
 					// admins and refuse if this is the last one.
 					if (data.role === 'user' && ctx?.context?.session?.user?.role === 'admin') {
-						// The admin-plugin routes carry the target in the body;
-						// a self-update targets the session user.
-						const targetId =
-							(ctx?.context as { body?: { userId?: string } } | undefined)?.body?.userId ??
-							ctx?.context?.session?.user?.id;
-						if (targetId && (await getUserRoleById(targetId)) === 'admin') {
+						// The admin-plugin routes carry the target in the request
+						// body (ctx.body, not ctx.context.body); a self-update
+						// targets the session user.
+						const targetId = (ctx as { body?: { userId?: unknown } } | null | undefined)?.body
+							?.userId;
+						const resolvedTargetId =
+							typeof targetId === 'string' ? targetId : ctx?.context?.session?.user?.id;
+						if (resolvedTargetId && (await getUserRoleById(resolvedTargetId)) === 'admin') {
 							if ((await getAdminCount()) <= 1) {
 								throw new APIError('FORBIDDEN', {
 									message: 'Cannot demote the only admin account.'
@@ -410,15 +412,19 @@ export const auth = betterAuth({
 					// the admin plugin revokes sessions, but a key would otherwise
 					// keep authenticating (and streaming) for the account - a
 					// demoted admin's main key still passes the full-access check.
-					// Unbanning (or re-promoting) re-enables them. Runs
+					// Unbanning (or re-promoting) re-enables them; a viewer's
+					// calendar feed key stays on unless they are banned. Runs
 					// post-commit, so a failed update never strands keys in the
-					// wrong state - and the check is idempotent for unrelated
+					// wrong state - and the sync is idempotent for unrelated
 					// user updates.
 					const userId = typeof updated?.id === 'string' ? updated.id : null;
 					if (userId) {
 						try {
-							const { setManagedApiKeysEnabled } = await import('./api-keys.js');
-							await setManagedApiKeysEnabled(userId, !updated.banned && updated.role === 'admin');
+							const { syncManagedApiKeysWithAccount } = await import('./api-keys.js');
+							await syncManagedApiKeysWithAccount(userId, {
+								role: typeof updated.role === 'string' ? updated.role : null,
+								banned: Boolean(updated.banned)
+							});
 						} catch (error) {
 							logger.error(
 								{ err: error, userId, logDomain: 'auth' },
