@@ -369,6 +369,18 @@ describe('real Better Auth instance - last-admin guards', () => {
 		).rejects.toThrow(/only admin/);
 	});
 
+	it("lets the last admin set a viewer's role without tripping the last-admin guard", async () => {
+		// The guard must look at the target in the request body, not at the
+		// acting admin: setting role "user" on a viewer demotes nobody.
+		const headers = await adminSessionHeaders();
+		const viewerId = userIdByUsername('testviewer');
+		await harness.withStore(adminCall(), () =>
+			harness.auth.api.setRole({ body: { userId: viewerId, role: 'user' }, headers })
+		);
+		const row = db.select().from(user).where(eq(user.id, viewerId)).get();
+		expect(row?.role).toBe('user');
+	});
+
 	it('blocks an admin from removing themselves (plugin guard; the delete.before hook is defense-in-depth)', async () => {
 		const headers = await adminSessionHeaders();
 		// Self-removal is refused by the admin plugin itself. Deleting the
@@ -615,6 +627,82 @@ describe('real Better Auth instance - ban lifecycle', () => {
 		);
 		await waitForHook();
 		expect(keysFor().every((key) => Boolean(key.enabled))).toBe(true);
+	});
+});
+
+describe('real Better Auth instance - calendar feed key lifecycle', () => {
+	it("keeps a viewer's calendar key through unrelated updates, off only while banned", async () => {
+		const signIn = await harness.authRequest('/sign-in/username', {
+			method: 'POST',
+			body: JSON.stringify({ username: 'secondadmin', password: 'second-admin-password' })
+		});
+		expect(signIn.status).toBe(200);
+		const adminHeaders = new Headers({
+			cookie: harness.cookieHeader(harness.extractCookies(signIn))
+		});
+		const viewerId = db
+			.select()
+			.from(user)
+			.all()
+			.find((row) => row.username === 'testviewer')!.id;
+
+		const { ensureCalendarFeedSubscription } = await import('./api-keys.js');
+		const subscription = await ensureCalendarFeedSubscription(viewerId);
+		const verifyFeed = () =>
+			harness.auth.api.verifyApiKey({
+				body: { key: subscription.key!, permissions: { calendar: ['read'] } }
+			});
+		const keyState = () =>
+			db
+				.select()
+				.from(authApiKeys)
+				.all()
+				.filter((key) => key.referenceId === viewerId)
+				.map((key) => ({
+					calendar: (key.metadata ?? '').includes('"type":"calendar"'),
+					enabled: Boolean(key.enabled)
+				}));
+		const waitForHook = () => new Promise((resolve) => setTimeout(resolve, 50));
+		const admin = <T>(path: string, call: () => Promise<T>) =>
+			harness.withStore(harness.makeEvent('POST', path).event, call);
+
+		expect((await verifyFeed()).valid).toBe(true);
+
+		// An unrelated edit by an admin used to switch the feed key off for good.
+		await admin('/api/auth/admin/update-user', () =>
+			harness.auth.api.adminUpdateUser({
+				body: { userId: viewerId, data: { name: 'Renamed Viewer' } },
+				headers: adminHeaders
+			})
+		);
+		await waitForHook();
+		expect((await verifyFeed()).valid).toBe(true);
+		// Full-access keys of the viewer stay off all the same.
+		expect(
+			keyState()
+				.filter((key) => !key.calendar)
+				.every((key) => !key.enabled)
+		).toBe(true);
+
+		await admin('/api/auth/admin/ban-user', () =>
+			harness.auth.api.banUser({
+				body: { userId: viewerId, banReason: 'calendar key test' },
+				headers: adminHeaders
+			})
+		);
+		await waitForHook();
+		expect((await verifyFeed()).valid).toBe(false);
+
+		await admin('/api/auth/admin/unban-user', () =>
+			harness.auth.api.unbanUser({ body: { userId: viewerId }, headers: adminHeaders })
+		);
+		await waitForHook();
+		expect((await verifyFeed()).valid).toBe(true);
+		expect(
+			keyState()
+				.filter((key) => !key.calendar)
+				.every((key) => !key.enabled)
+		).toBe(true);
 	});
 });
 
