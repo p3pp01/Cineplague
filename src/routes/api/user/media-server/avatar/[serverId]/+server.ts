@@ -9,6 +9,7 @@
 
 import type { RequestHandler } from './$types.js';
 import { mediaServerLinkService } from '#lib/server/mediaServerLink/MediaServerLinkService.js';
+import { untrustedImageHeaders } from '#lib/server/http/image-sniff.js';
 
 export const GET: RequestHandler = async ({ locals, params }) => {
 	if (!locals.user) {
@@ -20,10 +21,5 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 		return new Response(null, { status: 404 });
 	}
 
-	return new Response(avatar.body, {
-		headers: {
-			'Content-Type': avatar.contentType,
-			'Cache-Control': 'public, max-age=86400'
-		}
-	});
+	return new Response(avatar.body, { headers: untrustedImageHeaders(avatar.contentType) });
 };

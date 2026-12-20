@@ -56,7 +56,7 @@ const { GET: selfGet } = await import('./+server.js');
 const { GET: adminGet } =
 	await import('../../../../settings/users/[userId]/media-server/avatar/[serverId]/+server.js');
 
-const AVATAR = { body: new ArrayBuffer(8), contentType: 'image/png' };
+const AVATAR = { body: new Uint8Array(8), contentType: 'image/png' };
 
 afterAll(() => {
 	destroyTestDb(testDb);
@@ -79,6 +79,9 @@ describe('GET /api/user/media-server/avatar/[serverId]', () => {
 		expect(status).toBe(200);
 		expect(response.headers.get('content-type')).toBe('image/png');
 		expect(response.headers.get('cache-control')).toContain('max-age=86400');
+		expect(response.headers.get('cache-control')).toContain('private');
+		expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+		expect(response.headers.get('x-content-type-options')).toBe('nosniff');
 		expect(fetchAvatarMock).toHaveBeenCalledWith('test-user-user', 's1');
 	});
 
