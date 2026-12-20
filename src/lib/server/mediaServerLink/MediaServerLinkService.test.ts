@@ -494,3 +494,44 @@ describe('mediaServerLinkService - Plex account linking', () => {
 		expect(result.outcome).toBe('conflict');
 	});
 });
+
+describe('mediaServerLinkService - avatar proxy (SEC-15)', () => {
+	function linkViewer() {
+		testDb.db
+			.insert(userMediaServerLinks)
+			.values({
+				userId: viewerUserId,
+				serverId: SERVER_ID,
+				serverUserId: 'jf-viewer',
+				serverUsername: 'Viewer'
+			})
+			.run();
+	}
+
+	it('serves a real image with the type read from its bytes', async () => {
+		linkViewer();
+		const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+		// The server mislabels it; the bytes decide.
+		fetchMock.mockResolvedValue(
+			new Response(png, { status: 200, headers: { 'content-type': 'text/html' } })
+		);
+
+		const avatar = await mediaServerLinkService.fetchAvatar(viewerUserId, SERVER_ID);
+
+		expect(avatar?.contentType).toBe('image/png');
+		expect(Array.from(avatar!.body)).toEqual(Array.from(png));
+	});
+
+	it('refuses an SVG or HTML "avatar", whatever its Content-Type', async () => {
+		linkViewer();
+		for (const [body, type] of [
+			['<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>', 'image/svg+xml'],
+			['<html><script>alert(1)</script></html>', 'image/png']
+		]) {
+			fetchMock.mockResolvedValueOnce(
+				new Response(body, { status: 200, headers: { 'content-type': type } })
+			);
+			expect(await mediaServerLinkService.fetchAvatar(viewerUserId, SERVER_ID)).toBeNull();
+		}
+	});
+});

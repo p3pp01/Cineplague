@@ -58,6 +58,23 @@ export async function findIdentityForUser(
 }
 
 /**
+ * True when the account carries a sign-in identity from a provider other
+ * than its password and `exceptProviderId` - a Plex, Jellyfin or Emby
+ * identity. Such accounts were usually created by that provider's sign-in,
+ * with an email the provider reported and nobody here verified.
+ */
+export async function hasOtherExternalIdentity(
+	userId: string,
+	exceptProviderId: string
+): Promise<boolean> {
+	const rows = await db
+		.select({ providerId: account.providerId })
+		.from(account)
+		.where(eq(account.userId, userId));
+	return rows.some((row) => row.providerId !== 'credential' && row.providerId !== exceptProviderId);
+}
+
+/**
  * The local account with this email, compared case-insensitively. Only for a
  * provider that opted in to linking by a verified address (see oidcSignIn.ts):
  * the default match is by subject alone.

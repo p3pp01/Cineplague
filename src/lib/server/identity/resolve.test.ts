@@ -164,3 +164,35 @@ describe('resolveIdentity', () => {
 		expect(result).toEqual({ outcome: 'account-unavailable', reason: 'invalid-username' });
 	});
 });
+
+describe('OIDC link by verified email (SEC-05)', () => {
+	const identity = (email: string, sub: string) => ({
+		sub,
+		email,
+		emailVerified: true,
+		preferredUsername: null,
+		picture: null,
+		groups: []
+	});
+
+	it('adopts a local account by its email', async () => {
+		const { findUserIdByVerifiedEmail } = await import('#lib/server/auth/oidcSignIn.js');
+		const local = await seedUser({ username: 'localperson', email: 'local@corp.example' });
+		await seedIdentity(local, 'credential', local);
+
+		expect(await findUserIdByVerifiedEmail(identity('LOCAL@corp.example', 'sso-local'))).toBe(
+			local
+		);
+	});
+
+	it('never adopts an account whose email came from Plex, Jellyfin or Emby', async () => {
+		const { findUserIdByVerifiedEmail } = await import('#lib/server/auth/oidcSignIn.js');
+		for (const providerId of ['plex', 'jellyfin', 'emby']) {
+			const email = `victim-${providerId}@corp.example`;
+			const provisioned = await seedUser({ username: `from${providerId}`, email });
+			await seedIdentity(provisioned, providerId, `${providerId}-subject`);
+
+			expect(await findUserIdByVerifiedEmail(identity(email, `sso-${providerId}`))).toBeNull();
+		}
+	});
+});

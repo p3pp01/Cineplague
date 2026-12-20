@@ -21,12 +21,10 @@ export function safeExternalUrl(value: string | null | undefined): string | null
 	const trimmed = value.trim();
 	if (!trimmed) return null;
 
-	// Protocol-relative navigates off-origin: `?returnTo=//evil.example` would
-	// turn a back link into an open redirect. Reject it.
-	if (trimmed.startsWith('//')) return null;
-
-	// Root-relative path or fragment: same origin, nothing to abuse.
-	if (trimmed.startsWith('/') || trimmed.startsWith('#')) return trimmed;
+	// Root-relative path or fragment: same origin, nothing to abuse - once
+	// protocol-relative tricks are ruled out by safeInternalPath.
+	if (trimmed.startsWith('#')) return trimmed;
+	if (trimmed.startsWith('/')) return safeInternalPath(trimmed);
 
 	let parsed: URL;
 	try {
@@ -35,6 +33,30 @@ export function safeExternalUrl(value: string | null | undefined): string | null
 		return null;
 	}
 	return SAFE_HREF_SCHEMES.has(parsed.protocol) ? trimmed : null;
+}
+
+/**
+ * Return `value` when it is a path on this origin (`/settings/...`), else
+ * null. For return-to and back-link targets taken from a URL parameter,
+ * where an absolute URL would be an open redirect.
+ *
+ * Browsers read `//host`, `/\host` and `\\host` as another origin, and
+ * strip tabs and newlines before parsing (`/\t/host` becomes `//host`),
+ * so backslashes and control characters are refused outright.
+ */
+export function safeInternalPath(value: string | null | undefined): string | null {
+	if (!value) return null;
+	const trimmed = value.trim();
+	if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return null;
+	// eslint-disable-next-line no-control-regex
+	if (/[\\\u0000-\u001f\u007f]/.test(trimmed)) return null;
+	try {
+		const base = 'http://internal.invalid';
+		if (new URL(trimmed, base).origin !== base) return null;
+	} catch {
+		return null;
+	}
+	return trimmed;
 }
 
 /** True when `value` is an http(s) or magnet URL. */

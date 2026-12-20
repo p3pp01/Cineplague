@@ -30,8 +30,13 @@ import {
 	QUICK_CONNECT_TTL_MS
 } from '#lib/server/identity/providers/jellyfin.js';
 import { pendingChallenges } from '#lib/server/identity/pending.js';
+import { readBodyWithLimit } from '#lib/server/http/safe-fetch.js';
+import { sniffRasterImageType, type RasterImageType } from '#lib/server/http/image-sniff.js';
 
 const logger = createChildLogger({ module: 'MediaServerLink', logDomain: 'auth' });
+
+/** Avatars are small; anything bigger is refused rather than buffered. */
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
 /** Device identity for pairing calls; distinct from the notifier's device. */
 type LinkPairingValue = { link: LinkRecord } | { conflict: string };
@@ -663,12 +668,15 @@ class MediaServerLinkService {
 	/**
 	 * Fetch a linked account's avatar image from its media server. Returns
 	 * the raw body plus content type, or null when the user has no link on
-	 * that server or the server has no image for the account.
+	 * that server, the server has no image for the account, or the body is
+	 * not a PNG/JPEG/WebP/GIF image. The type comes from the bytes, never
+	 * from the server's Content-Type: an SVG or HTML "avatar" served on the
+	 * app origin would run script there.
 	 */
 	async fetchAvatar(
 		userId: string,
 		serverId: string
-	): Promise<{ body: ArrayBuffer; contentType: string } | null> {
+	): Promise<{ body: Uint8Array<ArrayBuffer>; contentType: RasterImageType } | null> {
 		const links = await this.getLinks(userId);
 		const link = links.find((entry) => entry.serverId === serverId);
 		if (!link || !PASSWORD_LINKABLE_SERVER_TYPES.has(link.serverType)) {
@@ -686,12 +694,18 @@ class MediaServerLinkService {
 				`/Users/${encodeURIComponent(link.serverUserId)}/Images/Primary`
 			);
 			if (!response.ok) {
+				await response.body?.cancel().catch(() => {});
 				return null;
 			}
-			return {
-				body: await response.arrayBuffer(),
-				contentType: response.headers.get('content-type') ?? 'image/png'
-			};
+			const bytes = await readBodyWithLimit(response, MAX_AVATAR_BYTES);
+			const body = new Uint8Array(bytes.byteLength);
+			body.set(bytes);
+			const contentType = sniffRasterImageType(body);
+			if (!contentType) {
+				logger.debug({ serverId }, '[MediaServerLink] Avatar is not a raster image; ignored');
+				return null;
+			}
+			return { body, contentType };
 		} catch (error) {
 			logger.debug({ err: error, serverId }, '[MediaServerLink] Avatar fetch failed');
 			return null;

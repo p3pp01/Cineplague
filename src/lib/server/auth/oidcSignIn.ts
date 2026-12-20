@@ -23,6 +23,7 @@ import {
 	findIdentityForUser,
 	findUserIdByEmail,
 	findUserIdByIdentity,
+	hasOtherExternalIdentity,
 	resolveIdentity
 } from '#lib/server/identity/resolve.js';
 import type { OidcPolicy, OidcRoleMapping } from './oidc-config.js';
@@ -136,8 +137,11 @@ export async function findOidcSubjectForUser(userId: string): Promise<string | n
  * The account an unknown `sub` may adopt by its verified email, or null.
  * Refuses unverified and placeholder addresses (a provider could otherwise
  * claim `bob@plex.users.local`), a `sub` that is already linked (the normal
- * path signs it in), and an account that already has a different SSO
- * identity.
+ * path signs it in), an account that already has a different SSO identity,
+ * and an account with a Plex/Jellyfin/Emby identity: its email came from
+ * that provider unverified, so matching on it could hand the SSO identity
+ * (and, with syncRole, the SSO role) to whoever registered that address
+ * there.
  */
 export async function findUserIdByVerifiedEmail(identity: OidcIdentity): Promise<string | null> {
 	if (!identity.email || !identity.emailVerified || isPlaceholderEmail(identity.email)) {
@@ -147,6 +151,7 @@ export async function findUserIdByVerifiedEmail(identity: OidcIdentity): Promise
 	const userId = await findUserIdByEmail(identity.email);
 	if (!userId) return null;
 	if (await findIdentityForUser(OIDC_PROVIDER_ID, userId)) return null;
+	if (await hasOtherExternalIdentity(userId, OIDC_PROVIDER_ID)) return null;
 	return userId;
 }
 
