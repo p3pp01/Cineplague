@@ -151,6 +151,12 @@ export interface M3uConfig {
 	url?: string;
 	fileContent?: string;
 	epgUrl?: string;
+	/**
+	 * Set when epgUrl was taken from the playlist's url-tvg/x-tvg-url header
+	 * rather than typed by an admin: such a URL is third-party content and is
+	 * fetched with SSRF protection when it is on another origin.
+	 */
+	epgUrlSource?: 'playlist-header';
 	refreshIntervalHours?: number;
 	lastRefreshAt?: string;
 	autoRefresh?: boolean;

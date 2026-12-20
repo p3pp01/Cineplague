@@ -33,10 +33,27 @@ import { recordToAccount } from '../LiveTvAccountManager.js';
 import { encryptLivetvConfig } from '../configCrypto.js';
 import { reconcileProviderChannels, type ProviderChannelRow } from './channel-reconciler.js';
 import { resolveHttpUrl } from '../urlGuards.js';
+import { readBodyWithLimit, safeFetch } from '#lib/server/http/safe-fetch.js';
 import { extractXmltvDvrMetadata, extractXmltvTexts, parseXmltv } from '../epg/xmltv.js';
 
 const gunzipAsync = promisify(gunzip);
 const inflateAsync = promisify(inflate);
+
+/** Caps for an XMLTV guide: the download and what it may inflate to. */
+export const MAX_XMLTV_DOWNLOAD_BYTES = 100 * 1024 * 1024;
+export const MAX_XMLTV_DECODED_BYTES = 300 * 1024 * 1024;
+const DEFAULT_EPG_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
+
+type EpgUrlSource = 'configured' | 'playlist-header';
+
+function originOf(value: string | undefined): string | null {
+	if (!value) return null;
+	try {
+		return new URL(value).origin;
+	} catch {
+		return null;
+	}
+}
 
 // Parsed M3U entry
 interface M3uEntry {
@@ -227,7 +244,9 @@ export class M3uProvider implements LiveTvProvider {
 				const nextConfig: M3uConfig = {
 					...config,
 					...(fetchedFromUrl && config.autoRefresh ? { lastRefreshAt: now } : {}),
-					...(derivedEpgUrl ? { epgUrl: derivedEpgUrl } : {})
+					...(derivedEpgUrl
+						? { epgUrl: derivedEpgUrl, epgUrlSource: 'playlist-header' as const }
+						: {})
 				};
 
 				await db
@@ -502,8 +521,11 @@ export class M3uProvider implements LiveTvProvider {
 			}
 
 			let epgUrl = config.epgUrl;
+			let epgSource: EpgUrlSource =
+				config.epgUrlSource === 'playlist-header' ? 'playlist-header' : 'configured';
 
 			if (!epgUrl) {
+				epgSource = 'playlist-header';
 				let playlistContent: string | null = null;
 
 				if (config.fileContent) {
@@ -549,7 +571,8 @@ export class M3uProvider implements LiveTvProvider {
 							// plaintext on every EPG sync.
 							m3uConfig: encryptLivetvConfig(account.id, {
 								...config,
-								epgUrl
+								epgUrl,
+								epgUrlSource: 'playlist-header'
 							} as unknown as Record<string, unknown>) as unknown as M3uConfig,
 							updatedAt: new Date().toISOString()
 						})
@@ -579,15 +602,8 @@ export class M3uProvider implements LiveTvProvider {
 				return [];
 			}
 			logger.info({ epgUrl }, '[M3uProvider] Fetching XMLTV EPG');
-			const headers = this.buildRequestHeaders(config);
-			if (!headers['User-Agent']) {
-				headers['User-Agent'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
-			}
-
-			const response = await fetch(epgUrl, {
-				headers,
-				signal: AbortSignal.timeout(60000) // 60s timeout for potentially large XML files
-			});
+			// 60s timeout for potentially large XML files
+			const response = await this.fetchEpgResponse(epgUrl, epgSource, config, 60000);
 
 			if (!response.ok) {
 				throw new Error(`Failed to fetch XMLTV: HTTP ${response.status}`);
@@ -918,15 +934,7 @@ export class M3uProvider implements LiveTvProvider {
 		}
 
 		try {
-			const headers = this.buildRequestHeaders(config);
-			if (!headers['User-Agent']) {
-				headers['User-Agent'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
-			}
-
-			const response = await fetch(epgUrl, {
-				headers,
-				signal: AbortSignal.timeout(30000)
-			});
+			const response = await this.fetchEpgResponse(epgUrl, source ?? 'configured', config, 30000);
 
 			if (!response.ok) {
 				return {
@@ -975,10 +983,42 @@ export class M3uProvider implements LiveTvProvider {
 	}
 
 	/**
+	 * Fetch an XMLTV guide. A URL the admin typed, or one on the playlist's own
+	 * origin, is fetched like the playlist itself (LAN hosts allowed, playlist
+	 * headers sent). A URL the playlist's `url-tvg`/`x-tvg-url` header points
+	 * at another origin is third-party content: it goes through safeFetch
+	 * (public addresses only, every redirect re-validated and pinned) and gets
+	 * no playlist headers, which may carry the provider's credentials.
+	 */
+	private async fetchEpgResponse(
+		epgUrl: string,
+		source: EpgUrlSource,
+		config: M3uConfig | undefined,
+		timeoutMs: number
+	): Promise<Response> {
+		const headers = this.buildRequestHeaders(config);
+		if (!headers['User-Agent']) headers['User-Agent'] = DEFAULT_EPG_USER_AGENT;
+
+		const sameOriginAsPlaylist =
+			originOf(epgUrl) !== null && originOf(epgUrl) === originOf(config?.url);
+		if (source === 'configured' || sameOriginAsPlaylist) {
+			return fetch(epgUrl, { headers, signal: AbortSignal.timeout(timeoutMs) });
+		}
+
+		const { response } = await safeFetch(
+			epgUrl,
+			{ headers: { 'User-Agent': headers['User-Agent'] } },
+			{ timeoutMs, stripAllHeadersOnCrossOrigin: true }
+		);
+		return response;
+	}
+
+	/**
 	 * Read XMLTV response body, transparently handling gzip payloads (.gz).
+	 * The download and every decompression pass are capped.
 	 */
 	private async readXmltvContent(response: Response, epgUrl: string): Promise<string> {
-		const raw = new Uint8Array(await response.arrayBuffer());
+		const raw = new Uint8Array(await readBodyWithLimit(response, MAX_XMLTV_DOWNLOAD_BYTES));
 		if (raw.length === 0) {
 			return '';
 		}
@@ -1015,14 +1055,15 @@ export class M3uProvider implements LiveTvProvider {
 
 			const beforeLength = xmlBuffer.length;
 			try {
+				const limit = { maxOutputLength: MAX_XMLTV_DECODED_BYTES };
 				if (hasGzipMagic) {
-					xmlBuffer = await gunzipAsync(xmlBuffer);
+					xmlBuffer = await gunzipAsync(xmlBuffer, limit);
 				} else if (hasZlibDeflateMagic) {
-					xmlBuffer = await inflateAsync(xmlBuffer);
+					xmlBuffer = await inflateAsync(xmlBuffer, limit);
 				} else if (hasDeflateMetadataHint) {
-					xmlBuffer = await inflateAsync(xmlBuffer);
+					xmlBuffer = await inflateAsync(xmlBuffer, limit);
 				} else {
-					xmlBuffer = await gunzipAsync(xmlBuffer);
+					xmlBuffer = await gunzipAsync(xmlBuffer, limit);
 				}
 				decompressed = true;
 				logger.debug(
