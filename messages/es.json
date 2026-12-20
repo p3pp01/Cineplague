@@ -100,6 +100,7 @@
 	"activity_detail_downloadResumed": "Descarga reanudada",
 	"activity_detail_downloadRetryInitiated": "Reintento de descarga iniciado",
 	"activity_detail_failAndSearch": "Marcar como fallido, bloquear y buscar",
+	"activity_detail_failAndSearchConfirm": "Abandonar y buscar de nuevo",
 	"activity_detail_failAndSearchDone": "Marcado como fallido, buscando de nuevo",
 	"activity_detail_failAndSearchMessage": "El torrent y sus archivos se eliminan del cliente de descargas, el release se bloquea y empieza una nueva búsqueda para este elemento.",
 	"activity_detail_failAndSearchTitle": "¿Abandonar esta descarga?",

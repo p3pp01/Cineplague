@@ -100,6 +100,7 @@
 	"activity_detail_downloadResumed": "Загрузка возобновлена",
 	"activity_detail_downloadRetryInitiated": "Повторная попытка запущена",
 	"activity_detail_failAndSearch": "Отметить как неудачную, заблокировать и искать",
+	"activity_detail_failAndSearchConfirm": "Отказаться и искать снова",
 	"activity_detail_failAndSearchDone": "Отмечено как неудачная, идёт новый поиск",
 	"activity_detail_failAndSearchMessage": "Торрент и его файлы удаляются из клиента загрузок, релиз блокируется, и начинается новый поиск для этого элемента.",
 	"activity_detail_failAndSearchTitle": "Отказаться от этой загрузки?",

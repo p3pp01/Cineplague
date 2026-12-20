@@ -100,6 +100,7 @@
 	"activity_detail_downloadResumed": "Download ripreso",
 	"activity_detail_downloadRetryInitiated": "Nuovo tentativo avviato",
 	"activity_detail_failAndSearch": "Segna come non riuscito, metti in blocklist e cerca",
+	"activity_detail_failAndSearchConfirm": "Rinuncia e cerca di nuovo",
 	"activity_detail_failAndSearchDone": "Segnato come non riuscito, nuova ricerca in corso",
 	"activity_detail_failAndSearchMessage": "Il torrent e i suoi file vengono rimossi dal client di download, la release viene messa in blocklist e parte una nuova ricerca per questo elemento.",
 	"activity_detail_failAndSearchTitle": "Rinunciare a questo download?",

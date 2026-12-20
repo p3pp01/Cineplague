@@ -100,6 +100,7 @@
 	"activity_detail_downloadResumed": "Download fortgesetzt",
 	"activity_detail_downloadRetryInitiated": "Wiederholung initiiert",
 	"activity_detail_failAndSearch": "Als fehlgeschlagen markieren, blockieren und suchen",
+	"activity_detail_failAndSearchConfirm": "Aufgeben und neu suchen",
 	"activity_detail_failAndSearchDone": "Als fehlgeschlagen markiert, neue Suche läuft",
 	"activity_detail_failAndSearchMessage": "Der Torrent und seine Dateien werden aus dem Download-Client entfernt, das Release wird blockiert und eine neue Suche für dieses Element startet.",
 	"activity_detail_failAndSearchTitle": "Diesen Download aufgeben?",
