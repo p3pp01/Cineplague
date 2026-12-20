@@ -26,6 +26,7 @@ import { randomUUID } from 'node:crypto';
 import type { TimeSpan } from './types.js';
 import { createTimeSpan } from './types.js';
 import { assertStrmTargetSafe } from '#lib/server/library/strm-probe-trust.js';
+import { inputProtocolArgs } from '#lib/server/library/ffmpeg-input.js';
 import { videoReadTimeoutMs, withVideoRead } from '../video-reads.js';
 
 const execFileAsync = promisify(execFile);
@@ -227,6 +228,7 @@ export async function extractSpeechSegments(
 		}
 
 		ffmpegArgs.push(
+			...inputProtocolArgs(inputPath),
 			'-i',
 			inputPath,
 			'-vn', // No video
