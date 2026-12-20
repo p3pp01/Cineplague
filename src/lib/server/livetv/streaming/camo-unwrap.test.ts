@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { crc32, deflateRawSync } from 'node:zlib';
+import { crc32, deflateRawSync, gzipSync as nodeGzipSync } from 'node:zlib';
 import { gzipSync, zlibSync } from 'fflate';
-import { CamoUnwrapError, createCamoUnwrapTransform, unwrapCamoSegment } from './camo-unwrap';
+import {
+	CamoUnwrapError,
+	MAX_CAMO_DECODED_BYTES,
+	createCamoUnwrapTransform,
+	unwrapCamoSegment
+} from './camo-unwrap';
 
 const TS_PACKET_BYTES = 188;
 
@@ -282,6 +287,23 @@ describe('unwrapCamoSegment', () => {
 		const result = unwrapCamoSegment(container);
 		expect(result.format).toBe('tikti-tsgz');
 		expect(Array.from(result.data)).toEqual(Array.from(ts));
+	});
+
+	it('refuses a gzip payload that would inflate past the ceiling (decompression bomb)', () => {
+		// Valid TS packets, so only the size ceiling can reject it: a few MB on
+		// the wire, just over 128 MB once inflated.
+		const packet = tsPackets(1);
+		const inflated = new Uint8Array(
+			(Math.floor(MAX_CAMO_DECODED_BYTES / packet.byteLength) + 1) * packet.byteLength
+		);
+		for (let offset = 0; offset < inflated.byteLength; offset += packet.byteLength) {
+			inflated.set(packet, offset);
+		}
+		const bomb = nodeGzipSync(inflated, { level: 1 });
+		expect(bomb.byteLength).toBeLessThan(8 * 1024 * 1024);
+		const container = concat([ascii('TIKTITSGZ'), bomb]);
+
+		expect(() => unwrapCamoSegment(container)).toThrow(CamoUnwrapError);
 	});
 
 	it('scans forward to the first TS sync pair (format 6)', () => {
