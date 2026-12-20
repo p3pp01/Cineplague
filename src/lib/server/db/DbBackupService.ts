@@ -12,8 +12,8 @@
  */
 
 import Database from 'better-sqlite3';
-import { chmod, mkdir, readdir, stat, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { chmod, mkdir, readdir, realpath, stat, unlink } from 'node:fs/promises';
+import { join, parse, relative, resolve, isAbsolute } from 'node:path';
 import { db } from '#lib/server/db/index.js';
 import { settings } from '#lib/server/db/schema.js';
 import { eq } from 'drizzle-orm';
@@ -31,6 +31,46 @@ const SETTINGS_KEY_ENABLED = 'db_backup.scheduled.enabled';
 const SETTINGS_KEY_DIRECTORY = 'db_backup.scheduled.directory';
 const SETTINGS_KEY_RETENTION = 'db_backup.scheduled.retention_count';
 const DEFAULT_RETENTION = 7;
+
+// Only files this service wrote are ever listed or pruned. A directory can hold
+// other databases (cinephage.db itself, manual copies), and rotation must never
+// touch them.
+const SCHEDULED_BACKUP_PATTERN = /^cinephage-backup-\d{4}-\d{2}-\d{2}-\d{6}\.db$/;
+const PRE_UPDATE_BACKUP_PATTERN = /^cinephage-pre-update-[^/\\]+-schema\d+-\d{8}\.db$/;
+
+export class BackupDirectoryError extends Error {}
+
+async function canonical(path: string): Promise<string> {
+	const absolute = resolve(path);
+	try {
+		return await realpath(absolute);
+	} catch {
+		return absolute;
+	}
+}
+
+function isSameOrInside(child: string, parent: string): boolean {
+	const rel = relative(parent, child);
+	return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+/**
+ * Why a scheduled-backup directory is refused, or null when it is fine.
+ * The data directory itself, any folder that contains it and filesystem roots
+ * are refused: rotation deletes files there, so a backup folder must be a
+ * folder of its own.
+ */
+export async function backupDirectoryProblem(
+	directory: string,
+	dataDir: string = DATA_DIR
+): Promise<string | null> {
+	const dir = await canonical(directory);
+	const data = await canonical(dataDir);
+	if (dir === parse(dir).root) return 'The backup directory cannot be a filesystem root';
+	if (isSameOrInside(data, dir))
+		return 'The backup directory cannot be the data directory or a folder that contains it';
+	return null;
+}
 
 export interface DbBackupFile {
 	filename: string;
@@ -73,10 +113,10 @@ async function ensureDir(dir: string): Promise<void> {
 	await mkdir(dir, { recursive: true });
 }
 
-async function listBackupFiles(dir: string): Promise<DbBackupFile[]> {
+async function listBackupFiles(dir: string, pattern: RegExp): Promise<DbBackupFile[]> {
 	try {
 		const entries = await readdir(dir);
-		const dbFiles = entries.filter((f) => f.endsWith('.db')).sort();
+		const dbFiles = entries.filter((f) => pattern.test(f)).sort();
 		const files: DbBackupFile[] = [];
 		for (const filename of dbFiles) {
 			const filePath = join(dir, filename);
@@ -148,8 +188,8 @@ function checkIntegrity(backupPath: string): boolean {
 // Rotation: keep the N most recent files; delete the rest
 // ---------------------------------------------------------------------------
 
-async function pruneBackups(dir: string, keep: number): Promise<void> {
-	const files = await listBackupFiles(dir);
+async function pruneBackups(dir: string, pattern: RegExp, keep: number): Promise<void> {
+	const files = await listBackupFiles(dir, pattern);
 
 	// Remove excess .db files (oldest first) along with any companion files
 	if (files.length > keep) {
@@ -173,6 +213,7 @@ async function pruneBackups(dir: string, keep: number): Promise<void> {
 		for (const entry of entries) {
 			if (!entry.endsWith('.db-shm') && !entry.endsWith('.db-wal')) continue;
 			const base = entry.replace(/-(shm|wal)$/, '');
+			if (!pattern.test(base)) continue;
 			const dbPath = join(dir, base);
 			try {
 				await stat(dbPath);
@@ -244,7 +285,7 @@ export class DbBackupService {
 			{ destPath, durationMs: Date.now() - start },
 			'[DbBackup] Pre-update backup complete'
 		);
-		await pruneBackups(PRE_UPDATE_DIR, PRE_UPDATE_KEEP);
+		await pruneBackups(PRE_UPDATE_DIR, PRE_UPDATE_BACKUP_PATTERN, PRE_UPDATE_KEEP);
 	}
 
 	/**
@@ -256,6 +297,8 @@ export class DbBackupService {
 	): Promise<{ path: string; sizeBytes: number }> {
 		const settings = await this.getSettings();
 		const dir = settings.directory || DEFAULT_SCHEDULED_DIR;
+		const problem = await backupDirectoryProblem(dir);
+		if (problem) throw new BackupDirectoryError(`${problem}: ${dir}`);
 
 		await ensureDir(dir);
 		const filename = buildScheduledFilename();
@@ -279,7 +322,7 @@ export class DbBackupService {
 			'[DbBackup] Scheduled backup complete'
 		);
 
-		await pruneBackups(dir, settings.retentionCount);
+		await pruneBackups(dir, SCHEDULED_BACKUP_PATTERN, settings.retentionCount);
 		return { path: destPath, sizeBytes: s.size };
 	}
 
@@ -297,13 +340,20 @@ export class DbBackupService {
 	}
 
 	async updateSettings(patch: Partial<DbBackupSettings>): Promise<void> {
-		if (patch.enabled !== undefined) await setSetting(SETTINGS_KEY_ENABLED, String(patch.enabled));
+		// Validate before writing anything, so a refused directory saves nothing.
+		let directory: string | undefined;
 		if (patch.directory !== undefined) {
 			// Normalize: treat the default path the same as blank so DATA_DIR moves don't break backups
-			const normalized =
-				patch.directory.trim() === DEFAULT_SCHEDULED_DIR ? '' : patch.directory.trim();
-			await setSetting(SETTINGS_KEY_DIRECTORY, normalized);
+			const trimmed = patch.directory.trim();
+			directory = trimmed === DEFAULT_SCHEDULED_DIR ? '' : trimmed;
+			if (directory) {
+				const problem = await backupDirectoryProblem(directory);
+				if (problem) throw new BackupDirectoryError(problem);
+			}
 		}
+
+		if (patch.enabled !== undefined) await setSetting(SETTINGS_KEY_ENABLED, String(patch.enabled));
+		if (directory !== undefined) await setSetting(SETTINGS_KEY_DIRECTORY, directory);
 		if (patch.retentionCount !== undefined)
 			await setSetting(SETTINGS_KEY_RETENTION, String(patch.retentionCount));
 	}
@@ -311,11 +361,11 @@ export class DbBackupService {
 	async listScheduledBackups(): Promise<DbBackupFile[]> {
 		const cfg = await this.getSettings();
 		const dir = cfg.directory || DEFAULT_SCHEDULED_DIR;
-		return listBackupFiles(dir);
+		return listBackupFiles(dir, SCHEDULED_BACKUP_PATTERN);
 	}
 
 	async listPreUpdateBackups(): Promise<DbBackupFile[]> {
-		return listBackupFiles(PRE_UPDATE_DIR);
+		return listBackupFiles(PRE_UPDATE_DIR, PRE_UPDATE_BACKUP_PATTERN);
 	}
 }
 

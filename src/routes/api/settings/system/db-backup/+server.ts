@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
 import { requireAdmin } from '#lib/server/auth/authorization.js';
-import { dbBackupService } from '#lib/server/db/DbBackupService.js';
+import { BackupDirectoryError, dbBackupService } from '#lib/server/db/DbBackupService.js';
 
 export const GET: RequestHandler = async (event) => {
 	const authError = requireAdmin(event);
@@ -27,7 +27,14 @@ export const PUT: RequestHandler = async (event) => {
 	if (typeof body.retentionCount === 'number' && body.retentionCount >= 1)
 		patch.retentionCount = Math.floor(body.retentionCount);
 
-	await dbBackupService.updateSettings(patch);
+	try {
+		await dbBackupService.updateSettings(patch);
+	} catch (error) {
+		if (error instanceof BackupDirectoryError) {
+			return Response.json({ success: false, error: error.message }, { status: 400 });
+		}
+		throw error;
+	}
 	const updated = await dbBackupService.getSettings();
 	return Response.json({ success: true, settings: updated });
 };
