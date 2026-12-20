@@ -17,6 +17,7 @@
 	import { ActiveTranslations } from '#lib/components/subtitleTranslation/active-translations.svelte.js';
 	import SubtitleSyncModal from '#lib/components/subtitles/SubtitleSyncModal.svelte';
 	import SubtitleRequirementsSection from '#lib/components/subtitles/SubtitleRequirementsSection.svelte';
+	import AudioPreferenceSection from '#lib/components/library/AudioPreferenceSection.svelte';
 	import { deriveSeriesSubtitleProgress } from '#lib/utils/subtitle-status-display.js';
 	import type { SubtitleRequirement } from '#lib/shared/language-profile.js';
 	import DeleteConfirmationModal from '#lib/components/ui/modal/DeleteConfirmationModal.svelte';
@@ -1913,12 +1914,20 @@
 		readOnly={!isAdminUser}
 	/>
 
+	<!-- Audio languages in force (read-only, from the language profile) -->
+	<AudioPreferenceSection
+		audio={data.audioPreference}
+		profileName={data.effectiveLanguageProfile?.profile.name ?? null}
+		source={data.effectiveLanguageProfile?.source ?? null}
+		audioShortfall={data.series.languageShortfall ?? false}
+		showSettingsLink={isAdminUser}
+	/>
+
 	<!-- Subtitle requirements (series-level fallback for all episodes) -->
 	<SubtitleRequirementsSection
 		requirements={data.effectiveSubtitleRequirements?.requirements ?? []}
 		source={data.effectiveSubtitleRequirements?.source ?? null}
 		profileName={data.effectiveLanguageProfile?.profile.name ?? null}
-		audioShortfall={data.series.languageShortfall ?? false}
 		editable={isAdminUser}
 		saving={savingRequirements || searchingRequirements}
 		onSave={handleRequirementsSave}

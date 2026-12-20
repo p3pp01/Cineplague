@@ -21,6 +21,8 @@ import { ACTIVE_DOWNLOAD_STATUSES } from '#lib/types/queue.js';
 import { getMetadataProviderConfig } from '#lib/server/metadata/provider-settings.js';
 import { getLanguageProfileService } from '#lib/server/subtitles/services/LanguageProfileService.js';
 import { getLanguageSettingsService } from '#lib/server/subtitles/services/LanguageSettingsService.js';
+import { getAudioPreferenceDisplay } from '#lib/server/languages/audio-preference-display.js';
+import type { AudioPreferenceDisplay } from '#lib/shared/audio-preference-display.js';
 import type { SubtitleStatus } from '#lib/server/subtitles/types.js';
 import type {
 	EffectiveLanguageProfile,
@@ -91,6 +93,8 @@ export interface LibraryMoviePageData {
 	/** Requirement-aware subtitle status for the movie (effective profile applied). */
 	subtitleStatus: SubtitleStatus;
 	effectiveSubtitleRequirements: EffectiveSubtitleRequirements | null;
+	/** Read-only audio preference in force, with the files' measured audio. */
+	audioPreference: AudioPreferenceDisplay;
 	/** The profile governing the movie plus the level it was resolved from. */
 	effectiveLanguageProfile: EffectiveLanguageProfile | null;
 	/** Language profiles available for the per-item subtitle profile override. */
@@ -223,7 +227,14 @@ export const load: PageServerLoad = async ({ params }): Promise<LibraryMoviePage
 		profileService.getEffectiveProfileForMovie(id),
 		profileService.getEffectiveSubtitleRequirements({ movieId: id })
 	]);
-	const languageSettings = await getLanguageSettingsService().get();
+	const [languageSettings, audioPreference] = await Promise.all([
+		getLanguageSettingsService().get(),
+		getAudioPreferenceDisplay(
+			'movie',
+			id,
+			files.map((file) => (file.mediaInfo as MovieFile['mediaInfo'])?.audioLanguages ?? null)
+		)
+	]);
 	const preferOriginalTitleDefault = languageSettings.preferOriginalTitle;
 
 	const movieWithFiles: LibraryMovie = {
@@ -463,6 +474,7 @@ export const load: PageServerLoad = async ({ params }): Promise<LibraryMoviePage
 		subtitleStatus,
 		effectiveLanguageProfile,
 		effectiveSubtitleRequirements,
+		audioPreference,
 		languageProfiles,
 		preferOriginalTitleDefault
 	};
