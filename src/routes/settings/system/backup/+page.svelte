@@ -216,6 +216,8 @@
 				setTimeout(() => {
 					dbBackupSuccess = null;
 				}, 3000);
+			} else {
+				dbBackupError = data.error ?? m.settings_system_backup_db_errorSave();
 			}
 		} catch {
 			dbBackupError = m.settings_system_backup_db_errorSave();

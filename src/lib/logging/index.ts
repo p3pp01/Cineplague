@@ -90,7 +90,34 @@ const SENSITIVE_QUERY_KEYS = [
 	'sig',
 	'policy',
 	'signature',
-	'hdnts'
+	'hdnts',
+	'jwt',
+	'authkey',
+	'torrent_pass'
+];
+
+// Query parameters are matched more broadly than free text: by exact name, or
+// by a credential-shaped suffix whatever precedes it (`play_token`,
+// `apitoken`, `torrent_pass`, `authkey`). Session and user ids that trackers
+// and portals put next to a passkey are hidden too.
+const SENSITIVE_QUERY_PARAM_NAMES = new Set([
+	...SENSITIVE_QUERY_KEYS.map((key) => key.toLowerCase()),
+	'sid',
+	'uid',
+	'sessionid',
+	'jsessionid'
+]);
+const SENSITIVE_QUERY_PARAM_SUFFIXES = [
+	'token',
+	'pass',
+	'passwd',
+	'password',
+	'passkey',
+	'secret',
+	'apikey',
+	'api_key',
+	'api-key',
+	'authkey'
 ];
 
 const SENSITIVE_OBJECT_KEYS = [
@@ -116,7 +143,10 @@ const SENSITIVE_OBJECT_KEYS = [
 	'sig',
 	'policy',
 	'signature',
-	'hdnts'
+	'hdnts',
+	'jwt',
+	'pass',
+	'authkey'
 ];
 
 function getRuntimeEnv(key: string): string | undefined {
@@ -205,6 +235,18 @@ function isSensitiveObjectKey(key: string): boolean {
 	});
 }
 
+function isSensitiveQueryParam(rawKey: string): boolean {
+	let key = rawKey;
+	try {
+		key = decodeURIComponent(rawKey);
+	} catch {
+		// keep the raw key
+	}
+	const lower = key.toLowerCase();
+	if (SENSITIVE_QUERY_PARAM_NAMES.has(lower)) return true;
+	return SENSITIVE_QUERY_PARAM_SUFFIXES.some((suffix) => lower.endsWith(suffix));
+}
+
 function redactString(input: string): string {
 	if (!input || isRedactionBypassed()) return input;
 
@@ -220,12 +262,39 @@ function redactString(input: string): string {
 	);
 
 	redacted = redacted.replace(
-		new RegExp(`([?&](?:${queryKeyPattern})=)[^&\\s;]+`, 'gi'),
-		(_match, prefix: string) => `${prefix}${REDACTED}`
+		/([?&;]([^=&\s;#?]+)=)([^&\s;#]+)/g,
+		(match, prefix: string, key: string) =>
+			isSensitiveQueryParam(key) ? `${prefix}${REDACTED}` : match
 	);
 
 	// Debrid/portal links carry the credential as a path segment (`/d/<token>`).
 	redacted = redacted.replace(/(\/d\/)[A-Za-z0-9_-]{8,}/g, `$1${REDACTED}`);
+
+	// Credentials carried in the path rather than the query string.
+	// Xtream Codes: /live/<user>/<pass>/<id>.ts, /movie/..., /series/...,
+	// /timeshift/<user>/<pass>/...
+	// Movie and episode files always carry an extension, which keeps this off
+	// Cinephage's own /series/<id>/<segment>/<n> routes.
+	redacted = redacted.replace(
+		/(\/(?:movie|series)\/)[^/\s?#]+\/[^/\s?#]+(\/\d+\.\w+)/g,
+		`$1${REDACTED}/${REDACTED}$2`
+	);
+	redacted = redacted.replace(
+		/(\/live\/)[^/\s?#]+\/[^/\s?#]+(\/\d+(?:\.\w+)?(?=$|[\s?#"',;)]))/g,
+		`$1${REDACTED}/${REDACTED}$2`
+	);
+	redacted = redacted.replace(
+		/(\/timeshift\/)[^/\s?#]+\/[^/\s?#]+\//g,
+		`$1${REDACTED}/${REDACTED}/`
+	);
+	// Telegram bot API: /bot<id>:<secret>/method
+	redacted = redacted.replace(/(\/bot)\d+:[A-Za-z0-9_-]+/g, `$1${REDACTED}`);
+	// Discord and Slack incoming webhooks: the last segment is the secret.
+	redacted = redacted.replace(/(\/api\/webhooks\/\d+\/)[A-Za-z0-9_.-]+/g, `$1${REDACTED}`);
+	redacted = redacted.replace(
+		/(hooks\.slack\.com\/services\/[A-Z0-9]+\/[A-Z0-9]+\/)[A-Za-z0-9]+/g,
+		`$1${REDACTED}`
+	);
 
 	// camelCase compounds: `sessionToken=...`, `apiToken: ...`. The `\b` below
 	// never matches inside a camelCase word, so a token logged as part of a

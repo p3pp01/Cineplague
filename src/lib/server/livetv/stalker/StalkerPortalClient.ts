@@ -832,7 +832,9 @@ export class StalkerPortalClient {
 			throw new Error(`create_link returned invalid URL: ${cmdStr}`);
 		}
 
-		logger.info({ streamUrl }, '[StalkerPortal] createLink returning URL');
+		// The URL carries a single-use play_token: debug level, and the log filter
+		// hides the token.
+		logger.debug({ streamUrl }, '[StalkerPortal] createLink returning URL');
 
 		return streamUrl;
 	}

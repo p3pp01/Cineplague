@@ -63,6 +63,32 @@ describe('getAuthSecret', () => {
 		expect(mod.getAuthSecret()).toBe('build-time-placeholder-do-not-use-in-production');
 	});
 
+	it('does not fall back to the placeholder when only NODE_ENV=test is set', async () => {
+		process.env.NODE_ENV = 'test';
+		const mod = await loadSecretModule();
+		expect(() => mod.getAuthSecret()).toThrowError(/BETTER_AUTH_SECRET is not set/);
+	});
+
+	it('refuses the public placeholder as a runtime secret', async () => {
+		process.env.BETTER_AUTH_SECRET = 'build-time-placeholder-do-not-use-in-production';
+		const mod = await loadSecretModule();
+		expect(() => mod.getAuthSecret()).toThrowError(/public build placeholder/);
+	});
+
+	it('refuses a secret shorter than 32 bytes in production', async () => {
+		process.env.NODE_ENV = 'production';
+		process.env.BETTER_AUTH_SECRET = 'short-but-not-empty-secret';
+		const mod = await loadSecretModule();
+		expect(() => mod.getAuthSecret()).toThrowError(/at least 32 bytes/);
+	});
+
+	it('accepts a 32-byte secret in production', async () => {
+		process.env.NODE_ENV = 'production';
+		process.env.BETTER_AUTH_SECRET = 'a'.repeat(32);
+		const mod = await loadSecretModule();
+		expect(mod.getAuthSecret()).toBe('a'.repeat(32));
+	});
+
 	it('throws in runtime when BETTER_AUTH_SECRET is missing', async () => {
 		process.env.NODE_ENV = 'production';
 		const mod = await loadSecretModule();

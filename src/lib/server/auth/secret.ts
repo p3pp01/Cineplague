@@ -35,12 +35,28 @@ function getConfiguredExternalUrl(): string | null {
 	}
 }
 
+const MIN_SECRET_BYTES = 32;
+
+const GENERATE_HINT =
+	'Generate one with: openssl rand -base64 32 ' +
+	"or node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\" " +
+	'or python3 -c "import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"';
+
+/**
+ * Builds and test runs only. NODE_ENV alone does not count: a server started
+ * with NODE_ENV=test must not sign sessions with the public placeholder.
+ */
+function isBuildOrTestContext(): boolean {
+	return Boolean(process.env.VITE_SSR_BUILD || process.env.VITEST);
+}
+
 /**
  * Get the Better Auth secret from environment.
  *
  * The secret MUST be provided via the BETTER_AUTH_SECRET environment variable
  * at runtime. Test/build contexts use a fixed placeholder so type-checking and
- * vitest imports do not fail.
+ * vitest imports do not fail. In production the secret must be at least 32
+ * bytes and never the placeholder.
  *
  * WARNING: Changing this value will invalidate all active sessions and make
  * encrypted API keys in the database permanently unrecoverable.
@@ -52,6 +68,24 @@ export function getAuthSecret(): string {
 	// declared $app/env/private bindings are captured at module load instead.
 	const secret = process.env.BETTER_AUTH_SECRET?.trim();
 	if (secret) {
+		if (!isBuildOrTestContext()) {
+			if (secret === BUILD_TIME_PLACEHOLDER) {
+				throw new Error(
+					'BETTER_AUTH_SECRET is set to the public build placeholder. ' + GENERATE_HINT
+				);
+			}
+			if (
+				process.env.NODE_ENV === 'production' &&
+				Buffer.byteLength(secret, 'utf8') < MIN_SECRET_BYTES
+			) {
+				throw new Error(
+					`BETTER_AUTH_SECRET must be at least ${MIN_SECRET_BYTES} bytes long. ` +
+						'Changing it signs everyone out and affects data encrypted with it: ' +
+						'read the BETTER_AUTH_SECRET notes in .env.example before rotating. ' +
+						GENERATE_HINT
+				);
+			}
+		}
 		return secret;
 	}
 
@@ -61,18 +95,14 @@ export function getAuthSecret(): string {
 	// must also apply to build workers running under NODE_ENV=production -
 	// VITE_SSR_BUILD is only ever set by `npm run build`, never by the built
 	// server's runtime (server.js / systemd), which still fails closed here.
-	const isBuildOrTestContext =
-		process.env.VITE_SSR_BUILD || process.env.VITEST || process.env.NODE_ENV === 'test';
-	if (isBuildOrTestContext) {
+	if (isBuildOrTestContext()) {
 		return BUILD_TIME_PLACEHOLDER;
 	}
 
 	throw new Error(
 		'BETTER_AUTH_SECRET is not set. ' +
 			'Add it to your .env file or pass it as an environment variable. ' +
-			'Generate one with: openssl rand -base64 32 ' +
-			"or node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\" " +
-			'or python3 -c "import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"'
+			GENERATE_HINT
 	);
 }
 
