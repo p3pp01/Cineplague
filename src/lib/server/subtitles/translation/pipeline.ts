@@ -31,6 +31,17 @@ import {
 	SHORTEN_BATCH,
 	SHORTEN_SCHEMA
 } from './shorten.js';
+import {
+	applyReview,
+	buildReviewPrompt,
+	findFlaggedBatches,
+	glossaryConflicts,
+	REVIEW_SCHEMA,
+	type GlossaryConflict,
+	type ReviewCategory,
+	type ReviewCorrection,
+	type ReviewReason
+} from './review.js';
 import { summarizeEpisode } from './summary.js';
 import { buildBatches, buildGroups } from './segment.js';
 import { checkBatch } from './validate.js';
@@ -58,6 +69,8 @@ export interface TranslateDocumentInput {
 	backend: TranslationBackend;
 	/** Used only for items the main backend refuses. */
 	fallback?: TranslationBackend;
+	/** Reviews the flagged batches once everything is translated; none means no review. */
+	reviewer?: TranslationBackend;
 	glossary?: GlossaryEntry[];
 	/** Style notes and previous episodes from the series memory. */
 	memory?: ContextMemory;
@@ -87,7 +100,18 @@ export type PipelineEvent =
 	| { type: 'failed'; ids: string[]; reason: string }
 	| { type: 'characters'; count: number; error?: string }
 	| { type: 'start'; lines: number; batches: number }
-	| { type: 'phase'; phase: 'characters' | 'dialogue' | 'shorten' | 'signs' | 'summary' }
+	| {
+			type: 'phase';
+			phase: 'characters' | 'dialogue' | 'shorten' | 'signs' | 'review' | 'summary';
+	  }
+	| {
+			type: 'reviewed';
+			batches: number;
+			lines: number;
+			corrections: number;
+			failed: number;
+			calls: number;
+	  }
 	| { type: 'shortened'; lines: number; shortened: number; calls: number }
 	| { type: 'scene'; summary: string };
 
@@ -111,6 +135,40 @@ export interface TranslateDocumentStats {
 	longLines: number;
 	/** Of those, lines the shortening pass made shorter. */
 	shortened: number;
+	/** Flagged batches sent to the reviewer, and corrections it made. */
+	reviewBatches: number;
+	reviewCorrections: number;
+}
+
+/** Raw text of one file line before and after the review, to undo it. */
+export interface ReviewedUnit {
+	unitId: string;
+	before: string;
+	after: string;
+}
+
+/** What the review pass did; null when no reviewer is set. */
+export interface TranslationReview {
+	model: string;
+	/** Flagged batches and the lines in them. */
+	batches: number;
+	lines: number;
+	/** Batches flagged for each reason (a batch can have both). */
+	reasons: Record<ReviewReason, number>;
+	/** Glossary conflicts met by the translator. */
+	conflicts: GlossaryConflict[];
+	/** Review calls that failed or were refused. */
+	failed: number;
+	corrections: Array<{
+		unitIds: string[];
+		/** Plain texts, for display. */
+		source: string;
+		before: string;
+		after: string;
+		category: ReviewCategory;
+		note: string;
+	}>;
+	units: ReviewedUnit[];
 }
 
 export interface TranslateDocumentResult {
@@ -132,6 +190,7 @@ export interface TranslateDocumentResult {
 	costUsd: number | null;
 	servedBy: string[];
 	stats: TranslateDocumentStats;
+	review: TranslationReview | null;
 	durationMs: number;
 }
 
@@ -184,7 +243,9 @@ export async function translateDocument(
 		keptOriginal: 0,
 		overLength: 0,
 		longLines: 0,
-		shortened: 0
+		shortened: 0,
+		reviewBatches: 0,
+		reviewCorrections: 0
 	};
 	for (const u of doc.units) stats.unitsByRole[u.role] = (stats.unitsByRole[u.role] ?? 0) + 1;
 
@@ -201,6 +262,13 @@ export async function translateDocument(
 	let storySoFar = '';
 	const translated = new Map<string, string>(); // group id -> token text
 	const failed = new Map<string, string>(); // group id -> reason
+	// For the review: groups that needed the repair ladder, and glossary
+	// terms an answer rendered another way.
+	const repaired = new Set<string>();
+	const conflicts = new Map<string, GlossaryConflict[]>();
+	const markRepaired = (items: TranslationGroup[]) => {
+		for (const g of items) repaired.add(g.id);
+	};
 
 	const dialogueGroups = groups.filter((g) => g.role === 'dialogue');
 	const dialogueIndex = new Map(dialogueGroups.map((g, i) => [g.id, i]));
@@ -318,6 +386,7 @@ export async function translateDocument(
 
 		if (result.refusal) {
 			stats.refusals++;
+			markRepaired(items);
 			input.onEvent?.({
 				type: 'refusal',
 				reason: result.refusal,
@@ -339,6 +408,7 @@ export async function translateDocument(
 			? `invalid answer (finish: ${result.finishReason})`
 			: check?.batchError;
 		if (batchError || !check) {
+			markRepaired(items);
 			if (round === 0) {
 				stats.retries++;
 				input.onEvent?.({ type: 'retry', reason: batchError ?? 'invalid', items: items.length });
@@ -356,10 +426,16 @@ export async function translateDocument(
 		}
 
 		for (const [id, text] of check.accepted) translated.set(id, text);
+		const contradicting = glossaryConflicts(input.glossary ?? [], response!.newTerms);
+		if (contradicting.length) {
+			for (const g of items)
+				conflicts.set(g.id, [...(conflicts.get(g.id) ?? []), ...contradicting]);
+		}
 		mergeTerms(response!.newTerms);
 
 		if (check.rejected.size) {
 			const rejectedItems = items.filter((g) => check.rejected.has(g.id));
+			markRepaired(rejectedItems);
 			if (round < MAX_LINE_ROUNDS) {
 				stats.retries++;
 				input.onEvent?.({ type: 'retry', reason: 'line problems', items: rejectedItems.length });
@@ -509,31 +585,158 @@ export async function translateDocument(
 		})
 	);
 
+	// Review (§ 7.10): a stronger model reads again the flagged batches.
+	let reviewCorrections: ReviewCorrection[] = [];
+	let review: TranslationReview | null = null;
+	if (input.reviewer) {
+		const reviewer = input.reviewer;
+		const flagged = findFlaggedBatches(batches, repaired, conflicts);
+		let reviewCalls = 0;
+		let reviewFailed = 0;
+		let reviewLines = 0;
+		if (flagged.length) input.onEvent?.({ type: 'phase', phase: 'review' });
+		for (const item of flagged) {
+			const items = item.batch.groups.filter((g) => translated.has(g.id));
+			if (!items.length) continue;
+			reviewLines += items.length;
+			const { previous, following } =
+				item.batch.kind === 'dialogue'
+					? neighbours(item.batch.groups)
+					: { previous: [], following: [] };
+			try {
+				input.signal?.throwIfAborted();
+				stats.calls++;
+				reviewCalls++;
+				const result = await reviewer.complete({
+					system,
+					context,
+					prompt: buildReviewPrompt({
+						flagged: item,
+						translated,
+						targetLanguage: options.targetLanguage,
+						limits,
+						thresholdPercent: options.shortenThresholdPercent,
+						previous,
+						following
+					}),
+					schema: REVIEW_SCHEMA as unknown as Record<string, unknown>,
+					signal: input.signal
+				});
+				account(reviewer, result);
+				if (result.refusal) {
+					reviewFailed++;
+					continue;
+				}
+				reviewCorrections = reviewCorrections.concat(
+					applyReview(
+						items,
+						result.data,
+						translated,
+						requireItalian,
+						limits,
+						options.shortenThresholdPercent
+					)
+				);
+			} catch (err) {
+				if (input.signal?.aborted) throw err;
+				// The review is a refinement: on failure the batch stays as it was.
+				reviewFailed++;
+			}
+		}
+		stats.reviewBatches = flagged.length;
+		stats.reviewCorrections = reviewCorrections.length;
+		if (flagged.length) {
+			input.onEvent?.({
+				type: 'reviewed',
+				batches: flagged.length,
+				lines: reviewLines,
+				corrections: reviewCorrections.length,
+				failed: reviewFailed,
+				calls: reviewCalls
+			});
+		}
+		const uniqueConflicts = new Map<string, GlossaryConflict>();
+		for (const list of conflicts.values()) {
+			for (const c of list) uniqueConflicts.set(c.source.toLowerCase(), c);
+		}
+		review = {
+			model: reviewer.config.model,
+			batches: flagged.length,
+			lines: reviewLines,
+			reasons: {
+				repaired: flagged.filter((f) => f.reasons.includes('repaired')).length,
+				glossary: flagged.filter((f) => f.reasons.includes('glossary')).length
+			},
+			conflicts: [...uniqueConflicts.values()],
+			failed: reviewFailed,
+			corrections: [],
+			units: []
+		};
+	}
+
 	// Assemble: re-wrap dialogue, restore markup per unit, write back.
 	const isAss = doc.format === 'ass' || doc.format === 'ssa';
 	const unitById = new Map(doc.units.map((u) => [u.id, u]));
 	const texts = new Map<string, string>();
 	const unitTranslations = new Map<string, string>();
 	const failedDialogue: string[] = [];
-	for (const g of groups) {
-		let text = translated.get(g.id);
-		if (text === undefined) {
-			if (g.role === 'dialogue') failedDialogue.push(...g.unitIds);
-			else stats.keptOriginal += g.unitIds.length;
-			continue;
-		}
+
+	/** A group's translation as written in the file: wrapped, markup back per unit. */
+	function render(g: TranslationGroup, translation: string) {
+		let text = translation;
 		if (g.role === 'dialogue') {
 			const force = g.encoded.hadBreak && stripTokens(text).length > 30;
 			if (!isAss || g.encoded.hadBreak) {
 				text = wrapDialogue(text, isAss ? '\\N' : '\n', force, options.maxLineChars);
 			}
-			if (stripTokens(text).length > options.maxLineChars * 2) stats.overLength++;
 		}
+		const units = new Map<string, string>();
 		for (const unitId of g.unitIds) {
 			const unit = unitById.get(unitId)!;
 			const ownEncoding = encodeUnitText(unit.rawText, unit.role, doc.format);
-			texts.set(unitId, decodeUnitText(ownEncoding, text));
-			unitTranslations.set(unitId, stripTokens(text.replace(/\\N|\n/g, ' ')));
+			units.set(unitId, decodeUnitText(ownEncoding, text));
+		}
+		return { text, plain: stripTokens(text.replace(/\\N|\n/g, ' ')), units };
+	}
+
+	const groupById = new Map(groups.map((g) => [g.id, g]));
+	for (const g of groups) {
+		const translation = translated.get(g.id);
+		if (translation === undefined) {
+			if (g.role === 'dialogue') failedDialogue.push(...g.unitIds);
+			else stats.keptOriginal += g.unitIds.length;
+			continue;
+		}
+		const rendered = render(g, translation);
+		if (g.role === 'dialogue' && stripTokens(rendered.text).length > options.maxLineChars * 2) {
+			stats.overLength++;
+		}
+		for (const [unitId, raw] of rendered.units) {
+			texts.set(unitId, raw);
+			unitTranslations.set(unitId, rendered.plain);
+		}
+	}
+
+	if (review) {
+		for (const c of reviewCorrections) {
+			const g = groupById.get(c.groupId)!;
+			const before = render(g, c.before);
+			const after = render(g, translated.get(g.id)!);
+			review.corrections.push({
+				unitIds: g.unitIds,
+				source: g.encoded.plain,
+				before: before.plain,
+				after: after.plain,
+				category: c.category,
+				note: c.note
+			});
+			for (const unitId of g.unitIds) {
+				review.units.push({
+					unitId,
+					before: before.units.get(unitId)!,
+					after: texts.get(unitId)!
+				});
+			}
 		}
 	}
 
@@ -571,6 +774,7 @@ export async function translateDocument(
 		costUsd: cost,
 		servedBy: [...servedBy],
 		stats,
+		review,
 		durationMs: Date.now() - started
 	};
 }

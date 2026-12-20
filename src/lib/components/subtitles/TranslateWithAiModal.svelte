@@ -47,6 +47,14 @@
 	const alternatives = $derived(
 		single && ready.length === 1 ? ready[0].alternatives : ([] as TranslationSourceView[])
 	);
+	const breakdown = $derived(plan?.costBreakdown ?? null);
+	// With a model that has no price, the part with one is still a floor worth showing.
+	const knownCost = $derived.by(() => {
+		if (!breakdown) return null;
+		const { translationUsd, reviewUsd } = breakdown;
+		if (translationUsd === null && reviewUsd === null) return null;
+		return (translationUsd ?? 0) + (reviewUsd ?? 0);
+	});
 	const skipCounts = $derived.by(() => {
 		const counts = new Map<TranslationSkipReason, number>();
 		for (const item of skipped) counts.set(item.skip!, (counts.get(item.skip!) ?? 0) + 1);
@@ -204,11 +212,26 @@
 						{m.library_subtitleTranslation_estimatedCost({
 							amount: formatUsd(plan.estimatedCostUsd)
 						})}
+					{:else if knownCost !== null}
+						{m.library_subtitleTranslation_estimatedCostAtLeast({ amount: formatUsd(knownCost) })}
 					{:else}
 						{m.library_subtitleTranslation_estimatedCostUnknown()}
 					{/if}
 					{#if loading}<Loader2 size={12} class="ml-1 inline animate-spin" />{/if}
 				</p>
+				{#if breakdown?.hasReviewer}
+					<p class="text-xs text-base-content/70" data-testid="cost-breakdown">
+						{breakdown.translationUsd !== null
+							? m.library_subtitleTranslation_costTranslation({
+									amount: formatUsd(breakdown.translationUsd)
+								})
+							: m.library_subtitleTranslation_costTranslationNoPrice()}
+						·
+						{breakdown.reviewUsd !== null
+							? m.library_subtitleTranslation_costReview({ amount: formatUsd(breakdown.reviewUsd) })
+							: m.library_subtitleTranslation_costReviewNoPrice()}
+					</p>
+				{/if}
 				<p class="text-xs text-base-content/50">{m.library_subtitleTranslation_estimateNote()}</p>
 			{:else}
 				<p>{m.library_subtitleTranslation_nothing()}</p>

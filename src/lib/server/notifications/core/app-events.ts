@@ -509,6 +509,83 @@ export function publishSearchRetriesExhausted(params: {
 	);
 }
 
+/**
+ * AI subtitle translations of one movie or series ended and nothing is left in
+ * the queue for it: one message for a whole season or series. It is an
+ * attention event when any job stopped and needs the user.
+ */
+export function publishSubtitleTranslations(params: {
+	movieId?: string | null;
+	seriesId?: string | null;
+	/** Episodes to list: those needing attention, or else those translated. */
+	episodeIds?: string[];
+	translated: number;
+	attention: number;
+	skipped: number;
+	languages: string[];
+	costUsd: number | null;
+	errors: string[];
+}): void {
+	const event =
+		params.attention > 0 ? 'subtitle_translation_attention' : 'subtitle_translation_completed';
+	swallow(
+		event,
+		(async () => {
+			const media = params.movieId
+				? await movieRef(params.movieId)
+				: params.seriesId
+					? await seriesRef(params.seriesId)
+					: null;
+			const refs = await episodeRefs(params.episodeIds);
+			const parts = [`${params.translated} translated`];
+			if (params.attention) parts.push(`${params.attention} need attention`);
+			if (params.skipped) parts.push(`${params.skipped} skipped (a subtitle arrived)`);
+			await getNotificationDeliveryService().publish(event, {
+				event,
+				media: media ?? undefined,
+				episodes: refs.length > 0 ? refs : undefined,
+				translation: {
+					translated: params.translated,
+					attention: params.attention,
+					skipped: params.skipped,
+					languages: params.languages,
+					costUsd: params.costUsd,
+					errors: params.errors
+				},
+				link: await buildLink('/activity?tab=translations'),
+				summary: `AI subtitle translation: ${parts.join(', ')}`
+			});
+		})()
+	);
+}
+
+/** AI translations stopped because this month's budget is spent (once a month). */
+export function publishTranslationBudgetReached(params: {
+	budgetUsd: number;
+	spentUsd: number;
+	languages: string[];
+}): void {
+	swallow(
+		'subtitle_translation_attention',
+		(async () => {
+			await getNotificationDeliveryService().publish('subtitle_translation_attention', {
+				event: 'subtitle_translation_attention',
+				translation: {
+					reason: 'budget',
+					translated: 0,
+					attention: 0,
+					skipped: 0,
+					languages: params.languages,
+					budgetUsd: params.budgetUsd,
+					spentUsd: params.spentUsd
+				},
+				link: await buildLink('/settings/integrations/subtitle-translation'),
+				summary: `This month's AI translation budget of $${params.budgetUsd.toFixed(2)} is reached: new translations wait until next month or a higher budget`
+			});
+		})()
+	);
+}
+
 /** A root folder's free space fell below the configured threshold. */
 export function publishLowDiskSpace(params: {
 	path: string;

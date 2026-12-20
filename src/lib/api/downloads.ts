@@ -87,9 +87,12 @@ export async function getQueue(params?: Record<string, string>) {
 	return apiGet<QueueListResponse>('/api/queue', params);
 }
 
-/** Queue counters only (GET /api/queue/stats), for the app shell's badge. */
+/**
+ * Queue counters only (GET /api/queue/stats), for the app shell's badge, plus
+ * when the most recent failed download was recorded (null when none).
+ */
 export async function getQueueStats() {
-	return apiGet<{ data: { stats: QueueStats } }>('/api/queue/stats');
+	return apiGet<{ data: { stats: QueueStats; latestFailedAt: string | null } }>('/api/queue/stats');
 }
 
 /**

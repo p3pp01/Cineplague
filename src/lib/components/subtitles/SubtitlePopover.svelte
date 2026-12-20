@@ -57,6 +57,7 @@
 	}: Props = $props();
 
 	let confirmDeleteId = $state<string | null>(null);
+	let panel = $state<HTMLDivElement | null>(null);
 
 	const externalSubtitles = $derived(subtitles.filter((s) => !s.isEmbedded));
 	const embeddedSubtitles = $derived(subtitles.filter((s) => s.isEmbedded));
@@ -69,13 +70,23 @@
 		return `${prefix}${rounded}s`;
 	}
 
+	// The popover is a daisyUI dropdown, open only while focus is inside it, so
+	// the focused delete button must never leave the DOM: one button serves
+	// both steps, and focus moves to the panel before the row goes away.
 	function handleDelete(subtitleId: string) {
 		if (confirmDeleteId === subtitleId) {
+			panel?.focus({ preventScroll: true });
 			onDelete?.(subtitleId);
 			confirmDeleteId = null;
 		} else {
 			confirmDeleteId = subtitleId;
 		}
+	}
+
+	// A disabled button loses focus too, which would close the popover.
+	function handleSync(subtitleId: string) {
+		panel?.focus({ preventScroll: true });
+		onSync?.(subtitleId);
 	}
 
 	function cancelDelete() {
@@ -84,6 +95,7 @@
 </script>
 
 <div
+	bind:this={panel}
 	tabindex="0"
 	role="dialog"
 	class="dropdown-content z-50 w-72 rounded-lg border border-base-300 bg-base-200 p-3 shadow-xl sm:w-80"
@@ -177,7 +189,7 @@
 							{#if onSync}
 								<button
 									class="btn btn-ghost btn-xs"
-									onclick={() => onSync?.(sub.id)}
+									onclick={() => handleSync(sub.id)}
 									disabled={syncingId === sub.id}
 									title={m.settings_subtitles_reSyncSubtitle()}
 								>
@@ -189,27 +201,22 @@
 								</button>
 							{/if}
 							{#if onDelete}
-								{#if confirmDeleteId === sub.id}
-									<button
-										class="btn btn-error btn-xs"
-										onclick={() => handleDelete(sub.id)}
-										disabled={deletingId === sub.id}
-									>
-										{#if deletingId === sub.id}
-											<Loader2 size={12} class="animate-spin" />
-										{:else}
-											{m.settings_subtitles_confirmDelete()}
-										{/if}
-									</button>
-								{:else}
-									<button
-										class="btn btn-ghost text-error/60 btn-xs hover:text-error"
-										onclick={() => handleDelete(sub.id)}
-										title={m.settings_subtitles_deleteSubtitle()}
-									>
+								<button
+									class="btn btn-xs {confirmDeleteId === sub.id || deletingId === sub.id
+										? 'btn-error'
+										: 'btn-ghost text-error/60 hover:text-error'}"
+									onclick={() => handleDelete(sub.id)}
+									disabled={deletingId === sub.id}
+									title={m.settings_subtitles_deleteSubtitle()}
+								>
+									{#if deletingId === sub.id}
+										<Loader2 size={12} class="animate-spin" />
+									{:else if confirmDeleteId === sub.id}
+										{m.settings_subtitles_confirmDelete()}
+									{:else}
 										<Trash2 size={12} />
-									</button>
-								{/if}
+									{/if}
+								</button>
 							{/if}
 						</div>
 					</div>

@@ -33,13 +33,13 @@ const { SubtitleTranslationJobService, TRANSLATION_RETRY_DELAYS_MS } = await imp
 const { withCallCache } = await import('./cached-backend.js');
 const { rankSource, sourceLanguageOrder, accessibilityAllows, baseLanguage } =
 	await import('./source.js');
-const { addTranslationMarker, parseRequirementKey, runTranslationJob } =
+const { addTranslationMarker, parseRequirementKey, runTranslationJob, TranslationShutdownError } =
 	await import('./run-job.js');
 const { castCharacters } = await import('./title-context.js');
 const { isPartialTrack, sourceTracks } = await import('./embedded-source.js');
 const { coverageOf, onlyAiCovers } = await import('./retranslate.js');
 const { loadCharacters, saveCharacters, upsertCharacterByUser } = await import('./memory.js');
-const { estimateTranslation } = await import('../estimate.js');
+const { estimateTranslation, knownCostUsd } = await import('../estimate.js');
 const { updateTranslationSettings } = await import('./settings.js');
 const { SubtitleTranslationSupersededError } =
 	await import('../../services/SubtitleDownloadService.js');
@@ -306,7 +306,8 @@ describe('source choice', () => {
 	});
 
 	it('only accepts a matching source for strict HI requirements', () => {
-		expect(accessibilityAllows({ ...requirement, accessibility: 'exclude-hi' }, true)).toBe(false);
+		// Notes are removed before translating: an HI source serves a plain subtitle.
+		expect(accessibilityAllows({ ...requirement, accessibility: 'exclude-hi' }, true)).toBe(true);
 		expect(accessibilityAllows({ ...requirement, accessibility: 'require-hi' }, false)).toBe(false);
 		expect(accessibilityAllows({ ...requirement, accessibility: 'any' }, true)).toBe(true);
 	});
@@ -368,6 +369,30 @@ describe('helpers', () => {
 		expect(estimate.units).toBe(2);
 		expect(estimate.characters).toBeGreaterThan(0);
 		expect(estimate.costUsd).not.toBeNull();
+		expect(estimate.hasReviewer).toBe(false);
+	});
+
+	it('splits the estimate between translator and reviewer', () => {
+		const srt = '1\n00:00:01,000 --> 00:00:02,000\nHello there, how are you today?\n';
+		const base = {
+			text: srt,
+			format: 'srt' as const,
+			options: { translateSigns: true, translateSongs: true },
+			model: 'gpt-6.1-terra',
+			kind: 'openai' as const
+		};
+		const priced = estimateTranslation({ ...base, reviewer: { model: 'gemini-3.8-flash' } });
+		expect(priced.translationCostUsd).toBeGreaterThan(0);
+		expect(priced.reviewCostUsd).toBeGreaterThan(0);
+		expect(priced.costUsd).toBeCloseTo(priced.translationCostUsd! + priced.reviewCostUsd!);
+
+		const unpriced = estimateTranslation({ ...base, reviewer: { model: 'model-with-no-price' } });
+		expect(unpriced).toMatchObject({ costUsd: null, reviewCostUsd: null, hasReviewer: true });
+		expect(unpriced.translationCostUsd).toBeCloseTo(priced.translationCostUsd!);
+		expect(knownCostUsd(unpriced)).toBeCloseTo(priced.translationCostUsd!);
+		expect(knownCostUsd({ costUsd: null, translationCostUsd: null, reviewCostUsd: null })).toBe(
+			null
+		);
 	});
 });
 
@@ -433,12 +458,15 @@ describe('runTranslationJob', () => {
 
 	function deps(overrides: Record<string, unknown> = {}) {
 		const saved: Array<{ content: string; input: unknown }> = [];
+		const notified: unknown[] = [];
 		const statuses = [missing, missing];
 		return {
 			saved,
+			notified,
 			deps: {
 				jobs: service,
 				backends: () => [backendRow] as never,
+				reviewer: () => null,
 				createBackend: () =>
 					({ config: { kind: 'openai', apiKey: '', model: 'gpt-6.1-terra' } }) as never,
 				loadSource: async () => ({
@@ -475,6 +503,7 @@ describe('runTranslationJob', () => {
 				translate: async () => result(),
 				coverage: () => ({ aiSubtitleIds: [], hasOther: false }),
 				deleteSubtitle: async () => {},
+				notifyLibrary: (scope: unknown) => notified.push(scope),
 				...overrides
 			}
 		};
@@ -487,8 +516,9 @@ describe('runTranslationJob', () => {
 
 	it('translates, marks and saves, then remembers the characters', async () => {
 		const job = claimed();
-		const { saved, deps: d } = deps();
+		const { saved, notified, deps: d } = deps();
 		expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+		expect(notified).toEqual([{ scopeType: 'series', scopeId: 'series-1' }]);
 		expect(saved[0].content).toContain('; Cinephage-AI-Translation: v1 source=en');
 		expect(saved[0].content).toContain('Ciao');
 		expect(saved[0].input).toMatchObject({
@@ -538,6 +568,266 @@ describe('runTranslationJob', () => {
 		});
 		const phases = detail.log.flatMap((e) => (e.type === 'phase' ? [e.phase] : []));
 		expect(phases).toEqual(['preparing', 'characters', 'dialogue', 'saving', 'finished']);
+	});
+
+	it('puts a job stopped by a shutdown back in the queue without using up its attempt', async () => {
+		const job = claimed();
+		expect(job.attempt).toBe(1);
+		const controller = new AbortController();
+		// The client rejects with its own error once the signal aborts.
+		const translate = (input: { signal: AbortSignal }) =>
+			new Promise<TranslateDocumentResult>((_, reject) => {
+				input.signal.addEventListener('abort', () => reject(new Error('Request was aborted.')));
+				queueMicrotask(() => controller.abort(new TranslationShutdownError()));
+			});
+		const { deps: d } = deps({ translate });
+		expect(await runTranslationJob(job, { signal: controller.signal, deps: d as never })).toBe(
+			'interrupted'
+		);
+		const queued = service.getJob(job.id)!;
+		expect(queued).toMatchObject({
+			status: 'queued',
+			attempt: 0,
+			nextAttemptAt: null,
+			lastError: 'Interrupted by a restart'
+		});
+		expect(service.claimNext()?.id).toBe(job.id);
+	});
+
+	it('still counts a timeout as a failed attempt', async () => {
+		const job = claimed();
+		const controller = new AbortController();
+		const translate = (input: { signal: AbortSignal }) =>
+			new Promise<TranslateDocumentResult>((_, reject) => {
+				input.signal.addEventListener('abort', () => reject(new Error('Request was aborted.')));
+				queueMicrotask(() => controller.abort(new Error('The translation took too long')));
+			});
+		const { deps: d } = deps({ translate });
+		expect(await runTranslationJob(job, { signal: controller.signal, deps: d as never })).toBe(
+			'retry_scheduled'
+		);
+		const waiting = service.getJob(job.id)!;
+		expect(waiting.attempt).toBe(1);
+		expect(waiting.nextAttemptAt).not.toBeNull();
+		expect(service.claimNext()).toBeNull();
+	});
+
+	it('saves the kept translation on the next attempt without calling the model again', async () => {
+		const job = claimed();
+		let calls = 0;
+		const translate = async () => {
+			calls++;
+			return result();
+		};
+		const failing = deps({
+			translate,
+			save: async () => {
+				throw new Error('ENAMETOOLONG: name too long');
+			}
+		});
+		expect(await runTranslationJob(job, { deps: failing.deps as never })).toBe('retry_scheduled');
+
+		clock = new Date(clock.getTime() + 60 * 60_000);
+		const retry = service.claimNext()!;
+		expect(retry.id).toBe(job.id);
+		const working = deps({ translate });
+		expect(await runTranslationJob(retry, { deps: working.deps as never })).toBe('completed');
+		expect(calls).toBe(1);
+		expect(working.saved[0].content).toContain('Ciao');
+		expect(working.saved[0].content).toContain('; Cinephage-AI-Translation: v1');
+		const done = service.getJob(job.id)!;
+		expect(done.progressDetail!.log).toContainEqual(expect.objectContaining({ type: 'resumed' }));
+		// The kept file is not a model call: it costs nothing.
+		expect(service.jobSpendUsd(job.id)).toBe(0);
+	});
+
+	describe('notes for the hearing impaired', () => {
+		const hiAss =
+			ass +
+			'Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,(door slams)\n' +
+			'Dialogue: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,[Ko] Who is there?\n';
+
+		function hiSource(flagged: boolean) {
+			return {
+				candidate: {
+					kind: 'sidecar' as const,
+					subtitleId: 'sub-en',
+					streamIndex: null,
+					trackTitle: null,
+					isDefault: false,
+					language: 'en',
+					format: 'ass' as const,
+					isForced: false,
+					isHearingImpaired: flagged,
+					wasSynced: true,
+					syncOffset: 0,
+					matchScore: null,
+					isHashMatch: false,
+					movieFileId: null,
+					path: '/x.en.hi.ass'
+				},
+				text: hiAss,
+				hash: 'h1'
+			};
+		}
+
+		it('removes them from an HI source before translating a plain subtitle', async () => {
+			const job = claimed();
+			let translated = '';
+			const { deps: d } = deps({
+				loadSource: async () => hiSource(true),
+				translate: async (input: { text: string }) => {
+					translated = input.text;
+					return result();
+				}
+			});
+			expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+			expect(translated).not.toContain('door slams');
+			expect(translated).toContain(',,Who is there?');
+			expect(translated).toContain(',,Hello');
+			const done = service.getJob(job.id)!;
+			expect(done.result).toMatchObject({ hearingImpaired: { changed: 1, removed: 1 } });
+			expect(done.progressDetail!.log).toContainEqual(
+				expect.objectContaining({ type: 'hearingImpaired', changed: 1, removed: 1 })
+			);
+		});
+
+		it('keeps them for an HI subtitle', async () => {
+			const job = claimed();
+			testDb.db
+				.update(subtitleTranslationJobs)
+				.set({ isHearingImpaired: true })
+				.where(eq(subtitleTranslationJobs.id, job.id))
+				.run();
+			let translated = '';
+			const { deps: d } = deps({
+				loadSource: async () => hiSource(true),
+				translate: async (input: { text: string }) => {
+					translated = input.text;
+					return result();
+				}
+			});
+			await runTranslationJob({ ...job, isHearingImpaired: true }, { deps: d as never });
+			expect(translated).toBe(hiAss);
+			expect(service.getJob(job.id)!.result).toMatchObject({ hearingImpaired: null });
+		});
+	});
+
+	describe('source timing', () => {
+		const synced = ass.replace('0:00:01.00,0:00:02.00', '0:00:00.50,0:00:01.50');
+
+		function unsyncedSource(text: string, hash: string, wasSynced: boolean) {
+			return {
+				candidate: {
+					kind: 'sidecar' as const,
+					subtitleId: 'sub-en',
+					streamIndex: null,
+					trackTitle: null,
+					isDefault: false,
+					language: 'en',
+					format: 'ass' as const,
+					isForced: false,
+					isHearingImpaired: false,
+					wasSynced,
+					syncOffset: wasSynced ? -500 : 0,
+					matchScore: null,
+					isHashMatch: false,
+					movieFileId: null,
+					path: '/x.en.ass'
+				},
+				text,
+				hash
+			};
+		}
+
+		it('syncs a never-synced sidecar in place before translating it', async () => {
+			const job = claimed();
+			const other = enqueue(addMovie());
+			let syncedOnDisk = false;
+			const syncCalls: string[] = [];
+			let translated = '';
+			const { saved, deps: d } = deps({
+				loadSource: async () =>
+					syncedOnDisk ? unsyncedSource(synced, 'h2', true) : unsyncedSource(ass, 'h1', false),
+				syncSource: async (id: string) => {
+					syncCalls.push(id);
+					syncedOnDisk = true;
+					return { success: true, offsetMs: -500, referenceSource: 'embedded' };
+				},
+				translate: async (input: { text: string }) => {
+					translated = input.text;
+					return result();
+				}
+			});
+			expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+			expect(syncCalls).toEqual(['sub-en']);
+			expect(translated).toBe(synced);
+			expect(saved[0].input).toMatchObject({ sourceWasSynced: true, sourceSyncOffset: -500 });
+			const done = service.getJob(job.id)!;
+			expect(done.result).toMatchObject({
+				sourceSync: { outcome: 'synced', offsetMs: -500, reference: 'embedded' }
+			});
+			const log = done.progressDetail!.log;
+			expect(log).toContainEqual(
+				expect.objectContaining({ type: 'sync', outcome: 'synced', offsetMs: -500 })
+			);
+			expect(log.flatMap((e) => (e.type === 'phase' ? [e.phase] : []))).toContain('sync');
+			// The other job reading the same file follows its new text instead of being superseded.
+			expect(service.getJob(other.jobId)!.sourceHash).toBe('h2');
+		});
+
+		it('translates the file as it is when the sync is not sure', async () => {
+			const job = claimed();
+			let loads = 0;
+			let translated = '';
+			const { deps: d } = deps({
+				loadSource: async () => {
+					loads++;
+					return unsyncedSource(ass, 'h1', false);
+				},
+				syncSource: async () => ({ success: true, offsetMs: 0, unchanged: true }),
+				translate: async (input: { text: string }) => {
+					translated = input.text;
+					return result();
+				}
+			});
+			expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+			expect(loads).toBe(1);
+			expect(translated).toBe(ass);
+			expect(service.getJob(job.id)!.result).toMatchObject({
+				sourceSync: { outcome: 'unchanged', offsetMs: 0 }
+			});
+		});
+
+		it('goes on when the sync fails', async () => {
+			const job = claimed();
+			const { deps: d } = deps({
+				loadSource: async () => unsyncedSource(ass, 'h1', false),
+				syncSource: async () => {
+					throw new Error('ffmpeg missing');
+				}
+			});
+			expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+			const done = service.getJob(job.id)!;
+			expect(done.result).toMatchObject({ sourceSync: { outcome: 'failed' } });
+			expect(done.progressDetail!.log).toContainEqual(
+				expect.objectContaining({ type: 'sync', outcome: 'failed', error: 'ffmpeg missing' })
+			);
+		});
+
+		it('leaves alone a sidecar that was already synced', async () => {
+			const job = claimed();
+			let calls = 0;
+			const { deps: d } = deps({
+				syncSource: async () => {
+					calls++;
+					return { success: true, offsetMs: 0 };
+				}
+			});
+			expect(await runTranslationJob(job, { deps: d as never })).toBe('completed');
+			expect(calls).toBe(0);
+			expect(service.getJob(job.id)!.result).toMatchObject({ sourceSync: null });
+		});
 	});
 
 	it('keeps the previous attempt log on a retry', async () => {
@@ -656,6 +946,16 @@ describe('runTranslationJob', () => {
 		expect(service.getJob(job.id)?.lastError).toMatch(/budget/);
 	});
 
+	it('still checks the monthly budget when the reviewer has no price', async () => {
+		updateTranslationSettings({ monthlyBudgetUsd: 0 });
+		const job = claimed('manual');
+		const { deps: d } = deps({
+			reviewer: () => ({ ...backendRow, id: 'r1', model: 'model-with-no-price' })
+		});
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('needs_attention');
+		expect(service.getJob(job.id)?.lastError).toMatch(/budget.*this job at least \$/);
+	});
+
 	it('needs attention when dialogue could not be translated', async () => {
 		const job = claimed();
 		const { saved, deps: d } = deps({ translate: async () => result(false) });
@@ -771,6 +1071,24 @@ describe('SubtitleTranslationWorker', () => {
 		await worker.runNext();
 		expect(aborted).toBe(true);
 		expect(service.getJob(jobId)?.status).toBe('cancelled');
+	});
+
+	it('queues the running job again on stop, with its attempt given back', async () => {
+		const { jobId } = enqueue(addMovie());
+		const worker = new SubtitleTranslationWorker({
+			service,
+			run: (_job, signal) =>
+				new Promise((_, reject) => {
+					signal.addEventListener('abort', () => reject(new Error('Request was aborted.')));
+					queueMicrotask(() => void worker.stop());
+				})
+		});
+		await worker.runNext();
+		expect(service.getJob(jobId)).toMatchObject({
+			status: 'queued',
+			attempt: 0,
+			nextAttemptAt: null
+		});
 	});
 });
 

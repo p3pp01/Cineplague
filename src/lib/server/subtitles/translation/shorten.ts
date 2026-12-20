@@ -44,6 +44,22 @@ export const SHORTEN_SCHEMA = {
 	}
 } as const;
 
+/**
+ * The most visible characters a dialogue line may have before it counts as
+ * too long: its reading-speed budget plus the tolerance, or its source's
+ * length when that is longer (a line is never asked to be shorter than what
+ * the viewer of the source reads).
+ */
+export function lengthLimitFor(
+	group: TranslationGroup,
+	limits: LineLimits,
+	thresholdPercent: number
+): number {
+	const budget = maxCharsFor(group.endMs - group.startMs, limits);
+	const sourceLength = stripTokens(group.encoded.text).length;
+	return Math.max(Math.floor(budget * (1 + thresholdPercent / 100)), sourceLength);
+}
+
 /** Dialogue lines to shorten, in document order. */
 export function findLongLines(
 	groups: TranslationGroup[],
@@ -59,8 +75,7 @@ export function findLongLines(
 		const length = stripTokens(text).length;
 		const sourceLength = stripTokens(group.encoded.text).length;
 		const budget = maxCharsFor(group.endMs - group.startMs, limits);
-		if (length <= budget * (1 + thresholdPercent / 100)) continue;
-		if (length <= sourceLength) continue;
+		if (length <= lengthLimitFor(group, limits, thresholdPercent)) continue;
 		lines.push({ group, text, length, budget, target: Math.max(budget, sourceLength) });
 	}
 	return lines;

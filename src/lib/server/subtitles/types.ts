@@ -286,6 +286,8 @@ export interface SubtitleSyncResult {
 	unchanged?: boolean;
 	/** Framerate factor applied before the offset (1 when none); constant mode only. */
 	framerateRatio?: number;
+	/** What the subtitle was aligned against: the audio, a track inside the video or a file. */
+	referenceSource?: 'audio' | 'embedded' | 'subtitle';
 	error?: string;
 }
 

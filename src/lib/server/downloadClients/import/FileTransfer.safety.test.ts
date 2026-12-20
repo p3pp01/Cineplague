@@ -76,8 +76,14 @@ vi.mock('fs', async (importOriginal) => {
 	};
 });
 
-const { transferFile, transferFileWithMode, moveFile, createSymlinkImport, ImportMode } =
-	await import('./FileTransfer');
+const {
+	transferFile,
+	transferFileWithMode,
+	moveFile,
+	createSymlinkImport,
+	ImportMode,
+	partialPathFor
+} = await import('./FileTransfer');
 
 const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
 
@@ -314,6 +320,48 @@ describe('FileTransfer safety', () => {
 			expect(result.success).toBe(false);
 			expect(lstatSync(file).isSymbolicLink()).toBe(false);
 			expect(await readFile(file, 'utf8')).toBe('only copy');
+		});
+	});
+
+	describe('a long destination name', () => {
+		const bytes = (value: string) => Buffer.byteLength(value, 'utf8');
+		// 251 bytes: a valid name whose temporary ".<name>.<id>.cinephage-partial"
+		// sibling used to exceed 255 bytes and fail with ENAMETOOLONG.
+		const longName = `${'Anche il consiglio studentesco cade in fallo’ '.repeat(5)}`.slice(0, 200);
+		const fileName = () => {
+			let name = longName;
+			while (bytes(name + '.mkv') < 251) name += 'x';
+			return name + '.mkv';
+		};
+
+		it('keeps the partial name within the filesystem limit', () => {
+			const partial = partialPathFor(join(dir, fileName()));
+			const name = partial.slice(dir.length + 1);
+
+			expect(bytes(name)).toBeLessThanOrEqual(255);
+			expect(name.startsWith('.')).toBe(true);
+			expect(name.endsWith('.cinephage-partial')).toBe(true);
+		});
+
+		it('leaves a short partial name readable', () => {
+			const partial = partialPathFor(join(dir, 'movie.mkv'));
+
+			expect(partial).toMatch(/\/\.movie\.mkv\.[0-9a-f]{8}\.cinephage-partial$/);
+		});
+
+		it.each([
+			['hardlinks', true],
+			['copies', false]
+		])('%s onto a destination near the limit', async (_label, preferHardlink) => {
+			const source = join(dir, 'source.mkv');
+			const dest = join(dir, fileName());
+			await writeFile(source, 'new release');
+
+			const result = await transferFile(source, dest, preferHardlink);
+
+			expect(result.success).toBe(true);
+			expect(await readFile(dest, 'utf8')).toBe('new release');
+			expect(await partials()).toEqual([]);
 		});
 	});
 });

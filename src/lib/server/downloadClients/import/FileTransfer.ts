@@ -52,13 +52,33 @@ async function copyFileNoChmod(source: string, dest: string): Promise<void> {
 	await pipeline(createReadStream(source), createWriteStream(dest));
 }
 
+/** Filesystems cap one path component at 255 bytes (ENAMETOOLONG beyond). */
+const MAX_NAME_BYTES = 255;
+
 /**
  * Where a new destination file is written before it replaces `dest`: the same
  * directory, so the final rename never crosses a filesystem, under a dot name
  * the library watcher ignores and an extension no scanner treats as video.
+ * The prefix and suffix add 28 bytes, so a long destination name is cut to
+ * keep the partial name itself within the filesystem limit: a destination
+ * that is valid must never fail just because of its temporary name.
  */
-function partialPathFor(dest: string): string {
-	return join(dirname(dest), `.${basename(dest)}.${randomUUID().slice(0, 8)}.cinephage-partial`);
+export function partialPathFor(dest: string): string {
+	const suffix = `.${randomUUID().slice(0, 8)}.cinephage-partial`;
+	const room = MAX_NAME_BYTES - Buffer.byteLength(`.${suffix}`, 'utf8');
+	let name = basename(dest);
+	if (Buffer.byteLength(name, 'utf8') > room) {
+		let bytes = 0;
+		let cut = '';
+		for (const char of name) {
+			const size = Buffer.byteLength(char, 'utf8');
+			if (bytes + size > room) break;
+			bytes += size;
+			cut += char;
+		}
+		name = cut;
+	}
+	return join(dirname(dest), `.${name}${suffix}`);
 }
 
 /** Best-effort removal of a partial file left by a failed transfer. */
@@ -661,6 +681,8 @@ export async function transferFileWithMode(
 			result = await transferFile(source, dest, preferHardlink, preserveSymlinks);
 			break;
 	}
+	// Read now: deleting the source below rewrites result.mode to 'move'.
+	const hardlinked = result.success && result.mode === 'hardlink';
 
 	// If transfer succeeded and we should delete source, do it now. Not when
 	// the destination already was the source: that would delete the only copy.
@@ -690,8 +712,16 @@ export async function transferFileWithMode(
 	// The transfer owns the destination's final mode: a copy lands at the
 	// process umask (0600 in the container) and a move inherits whatever the
 	// source had, so normalizing here is the only place that sees both.
+	// A hardlink is the download client's own file (same inode), so its mode is
+	// the client's policy (e.g. 660 for a shared media group) and a chmod would
+	// change the seeding file too - usually failing anyway, since the importer
+	// does not own it. It is only fixed when nobody but its owner could read it.
 	if (result.success && permissionMode !== null && result.mode !== 'symlink') {
-		await applyFileMode(dest, permissionMode);
+		if (hardlinked) {
+			await applyHardlinkFileMode(dest, permissionMode);
+		} else {
+			await applyFileMode(dest, permissionMode);
+		}
 	}
 
 	return result;
@@ -974,10 +1004,9 @@ const DEFAULT_MEDIA_FILE_MODE = 0o644;
  * a process-wide `umask 077` to keep app-internal secrets private, but that
  * also applies to a freshly copied/moved media file, which would otherwise
  * land `0600` - unreadable by a media server running under a different UID
- * (e.g. Plex). A hardlinked file shares the source's inode/mode already, so
- * this intentionally still normalizes it to 644 for consistency across
- * transfer modes rather than leaving it at whatever the source happened to
- * have. See GitHub issue #617.
+ * (e.g. Plex). See GitHub issue #617. A hardlinked file shares the source's
+ * inode, so transferFileWithMode keeps the download client's mode on it unless
+ * no one but the owner can read it (applyHardlinkFileMode).
  *
  * This must run before the transfer: a move deletes the source, and stat-ing
  * a path that no longer exists used to leave the destination at the umask
@@ -1010,11 +1039,39 @@ export async function resolvePermissionMode(
 }
 
 /**
+ * Applies `mode` to a hardlinked import only when the file is unreadable to
+ * everyone but its owner (the umask-0600 case of issue #617). Any other mode
+ * was set by the download client for the inode both paths share, and is kept.
+ * Never throws.
+ */
+export async function applyHardlinkFileMode(destPath: string, mode: number): Promise<void> {
+	let current: number;
+	try {
+		current = (await stat(destPath)).mode & 0o777;
+	} catch (err) {
+		logger.warn(
+			{ destPath, error: (err as Error).message },
+			'[FileTransfer] Could not read hardlinked file permissions'
+		);
+		return;
+	}
+	if ((current & 0o044) !== 0) {
+		logger.debug(
+			{ destPath, mode: current.toString(8) },
+			"[FileTransfer] Keeping the download client's permissions on a hardlinked file"
+		);
+		return;
+	}
+	await applyFileMode(destPath, mode);
+}
+
+/**
  * Applies an already-resolved mode to `destPath` after a transfer.
  * Never throws - logs a warning on failure so a permission error never blocks an import.
  */
 export async function applyFileMode(destPath: string, mode: number): Promise<void> {
 	try {
+		if (((await stat(destPath)).mode & 0o777) === mode) return;
 		await chmod(destPath, mode);
 	} catch (err) {
 		logger.warn(

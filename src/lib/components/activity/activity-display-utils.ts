@@ -214,6 +214,10 @@ export function getCompactStatusLabel(
 	fallbackLabel: string
 ): string | undefined {
 	const tag = getActivityCategoryTag(activity);
+	// "Download Downloading" says the same thing twice: the status alone does.
+	if (tag?.label === m.activity_tag_download() && activity.status === 'downloading') {
+		return getStatusLabel(activity, fallbackLabel);
+	}
 	if (tag) return `${tag.label} ${getStatusLabel(activity, fallbackLabel)}`;
 	return getStatusLabel(activity, fallbackLabel);
 }

@@ -14,7 +14,7 @@ import { requirementKey, type SubtitleRequirement } from '#lib/shared/language-p
 import { getLanguageProfileService } from '../../services/LanguageProfileService.js';
 import type { BackendKind } from '../backends/types.js';
 import { estimateTranslation, type TranslationEstimate } from '../estimate.js';
-import { activeBackends, priceFor } from './backends-store.js';
+import { activeBackends, priceFor, reviewerEstimate, reviewerRow } from './backends-store.js';
 import { subtitleTranslationJobService, type EnqueueTranslationJobResult } from './jobs.js';
 import { getTranslationSettings, translationOptionsFor } from './settings.js';
 import {
@@ -187,7 +187,8 @@ export async function planTranslation(
 			options: translationOptionsFor(settings, item.source.language, requirement.tag),
 			model: backend.model,
 			kind: backend.kind as BackendKind,
-			price: priceFor(backend)
+			price: priceFor(backend),
+			reviewer: reviewerEstimate(reviewerRow(settings))
 		});
 	}
 	return items;

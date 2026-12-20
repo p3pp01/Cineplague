@@ -2727,6 +2727,20 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 	}
 
 	/**
+	 * When the most recent failed download was recorded in the history, or null
+	 * when the history has no failures. The app shell compares it with the last
+	 * time the Activity page was opened to flag failures that are new.
+	 */
+	async getLatestFailureAt(): Promise<string | null> {
+		const row = await db
+			.select({ latest: sql<string | null>`max(${downloadHistory.createdAt})` })
+			.from(downloadHistory)
+			.where(eq(downloadHistory.status, 'failed'))
+			.get();
+		return row?.latest ?? null;
+	}
+
+	/**
 	 * Add a new item to the queue (called by grab endpoint)
 	 */
 	async addToQueue(params: {

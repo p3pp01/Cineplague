@@ -621,6 +621,23 @@
 		// $derived sort recomputation on every progress tick.
 	}
 
+	/**
+	 * Follow-up reads after an import retry. The import runs in the background
+	 * and its outcome does not always reach a history row through the stream,
+	 * so the row would keep its interim status until the page was reloaded.
+	 */
+	let importRetryRefreshTimers: ReturnType<typeof setTimeout>[] = [];
+
+	function scheduleImportRetryRefreshes(): void {
+		for (const delayMs of [4_000, 20_000]) {
+			const timer = setTimeout(() => {
+				importRetryRefreshTimers = importRetryRefreshTimers.filter((t) => t !== timer);
+				void refreshActivityData({ force: true, silent: true });
+			}, delayMs);
+			importRetryRefreshTimers.push(timer);
+		}
+	}
+
 	function scheduleActivityRefresh(): void {
 		if (refreshDebounceTimer !== null) clearTimeout(refreshDebounceTimer);
 		refreshDebounceTimer = setTimeout(() => {
@@ -810,6 +827,8 @@
 				clearTimeout(refreshDebounceTimer);
 				refreshDebounceTimer = null;
 			}
+			for (const timer of importRetryRefreshTimers) clearTimeout(timer);
+			importRetryRefreshTimers = [];
 			window.removeEventListener('focus', handleFocus);
 			document.removeEventListener('visibilitychange', handleVisibilityChange);
 			window.removeEventListener('pageshow', handlePageShow);
@@ -1469,7 +1488,9 @@
 				importStatus === 'pending_retry'
 					? m.activity_retryMode_waitingForPath()
 					: m.activity_retryMode_importInProgress();
-			applyQueueStatusLocally(id, 'downloading', reason);
+			// The file is already downloaded: what runs now is the import.
+			applyQueueStatusLocally(id, 'importing', reason);
+			scheduleImportRetryRefreshes();
 		} else {
 			applyQueueStatusLocally(id, 'downloading');
 		}

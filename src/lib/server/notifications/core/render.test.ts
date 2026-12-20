@@ -202,4 +202,57 @@ describe('health and disk event rendering', () => {
 			])
 		);
 	});
+
+	it('sums up the AI translations of a series', () => {
+		const rendered = renderNotification({
+			event: 'subtitle_translation_completed',
+			media: { type: 'series', title: 'Show', year: 2002 },
+			translation: {
+				translated: 3,
+				attention: 0,
+				skipped: 1,
+				languages: ['it'],
+				costUsd: 0.0421,
+				errors: []
+			},
+			summary: 'AI subtitle translation: 3 translated'
+		});
+
+		expect(rendered.title).toBe('Subtitles translated: Show (2002)');
+		expect(rendered.color).toBe(eventColor('subtitle_translation_completed'));
+		expect(rendered.fields).toEqual(
+			expect.arrayContaining([
+				{ name: 'Language', value: 'IT' },
+				{ name: 'Translated', value: '3' },
+				{ name: 'Skipped', value: '1' },
+				{ name: 'Cost', value: '$0.04' }
+			])
+		);
+		expect(rendered.fields.some((f) => f.name === 'Needs attention')).toBe(false);
+	});
+
+	it('shows the budget and the spend when the monthly budget stops translations', () => {
+		const rendered = renderNotification({
+			event: 'subtitle_translation_attention',
+			translation: {
+				reason: 'budget',
+				translated: 0,
+				attention: 1,
+				skipped: 0,
+				languages: ['it'],
+				budgetUsd: 5,
+				spentUsd: 4.98
+			},
+			summary: "This month's AI translation budget is reached"
+		});
+
+		expect(rendered.title).toBe('Subtitle translation needs attention');
+		expect(rendered.fields).toEqual(
+			expect.arrayContaining([
+				{ name: 'Monthly budget', value: '$5.00' },
+				{ name: 'Spent', value: '$4.98' }
+			])
+		);
+		expect(rendered.fields.some((f) => f.name === 'Translated')).toBe(false);
+	});
 });

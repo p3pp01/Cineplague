@@ -31,6 +31,7 @@ import { isLikelyAnimeMedia } from '#lib/shared/anime-classification.js';
 import { resolveLanguage } from '#lib/server/metadata/metadata-refresh.js';
 import { libraryMediaEvents } from '#lib/server/library/LibraryMediaEvents.js';
 import { createChildLogger } from '#lib/logging/index.js';
+import { backfillXemAbsoluteNumbers } from '#lib/server/metadata/xem-absolute-backfill.js';
 import {
 	orderingFromColumns,
 	orderingToColumns,
@@ -222,6 +223,8 @@ export const POST: RequestHandler = async ({ params, request }) => {
 				}
 
 				if (resolution.kind === 'ordering-unavailable') {
+					// The rows stay, but XEM may list episodes it did not before.
+					await backfillXemAbsoluteNumbers(id);
 					const [current] = await db
 						.select({
 							episodeCount: series.episodeCount,
@@ -373,6 +376,10 @@ export const POST: RequestHandler = async ({ params, request }) => {
 				) {
 					getLibraryScheduler().queueFolderScan(seriesData.rootFolderId);
 				}
+
+				// Anime absolute numbers (TheXEM), for episodes the rebuild added
+				// or renumbered. Best effort: never fails the refresh.
+				await backfillXemAbsoluteNumbers(id);
 
 				// File links need no repair here: persistEpisodePlan keeps each
 				// episode's row (and therefore its UUID) and prunes only the links

@@ -6,6 +6,7 @@ import { libraryJobWorker, LibraryJobWorker } from '#lib/server/library/jobs/Lib
 import { getSearchJobWorker } from '#lib/server/search-jobs/SearchJobWorker.js';
 import { getSubtitleTranslationWorker } from '#lib/server/subtitles/translation/service/SubtitleTranslationWorker.js';
 import { getSubtitleComparisonRunner } from '#lib/server/subtitles/translation/compare/runner.js';
+import { getTranslationNotifier } from '#lib/server/subtitles/translation/service/notifier.js';
 import { isFFprobeAvailable, getFFprobeVersion } from '#lib/server/library/ffprobe.js';
 import { getDownloadMonitor } from '#lib/server/downloadClients/monitoring/index.js';
 import { getImportService } from '#lib/server/downloadClients/import/ImportService.js';
@@ -140,6 +141,8 @@ async function initializeServices(): Promise<void> {
 
 			// AI subtitle translations (manual by default; the automatic task only queues).
 			serviceManager.register(getSubtitleTranslationWorker());
+			// One notification per movie or series when its translations end.
+			serviceManager.register(getTranslationNotifier());
 			// "Compare models" tests from the AI translation settings.
 			serviceManager.register(getSubtitleComparisonRunner());
 

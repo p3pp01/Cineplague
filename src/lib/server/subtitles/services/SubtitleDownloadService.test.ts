@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fsPromises from 'node:fs/promises';
+import { basename } from 'node:path';
 import { createTestDb, destroyTestDb, type TestDatabase } from '../../../../test/db-helper';
 import {
 	movieFiles,
@@ -436,6 +437,27 @@ describe('SubtitleDownloadService', () => {
 		expect(saved).not.toContain('�');
 	});
 
+	it('removes ASS fields left in front of the text of an SRT', async () => {
+		const movieId = await seedMovie();
+		const service = SubtitleDownloadService.getInstance();
+		providerDownloadMock.mockResolvedValue(
+			Buffer.from(
+				'1\n00:00:01,000 --> 00:00:02,000\n0,Default,,0,0,0,,Bonjour\n\n' +
+					'2\n00:00:03,000 --> 00:00:04,000\n0,Default,,0,0,0,,Au revoir\n',
+				'utf-8'
+			)
+		);
+
+		const result = await service.downloadForMovie(movieId, buildSearchResult());
+
+		const saved = await fsPromises.readFile(result.path, 'utf-8');
+		expect(saved).toBe(
+			'1\n00:00:01,000 --> 00:00:02,000\nBonjour\n\n2\n00:00:03,000 --> 00:00:04,000\nAu revoir\n'
+		);
+		const rows = await testDb.db.select().from(subtitles);
+		expect(rows[0].size).toBe(Buffer.byteLength(saved));
+	});
+
 	it('detects VTT content', async () => {
 		const movieId = await seedMovie();
 		const service = SubtitleDownloadService.getInstance();
@@ -531,6 +553,25 @@ describe('SubtitleDownloadService', () => {
 
 		const result = await service.downloadForMovie(movieId, buildSearchResult());
 		expect(result.path.endsWith('.srt')).toBe(true);
+	});
+
+	it('saves next to a video whose name leaves no room for a long temporary name', async () => {
+		const movieId = await seedMovie();
+		// 207 bytes, as a real anime release: the sidecar fits 255, name + UUID would not.
+		const base =
+			"Show (2026) - S01E02 - 002 - Savior Tan The Seven Mysteries of the Academy and the Council's Night Patrol Komaro Is Here! [WEB-DL-1080p][8bit][x265][AAC 2.0]-ToonsHub".padEnd(
+				207,
+				'x'
+			);
+		await testDb.db.update(movieFiles).set({ relativePath: `${base}.mkv` });
+		const service = SubtitleDownloadService.getInstance();
+
+		const result = await service.downloadForMovie(movieId, buildSearchResult());
+
+		expect(Buffer.byteLength(basename(result.path))).toBeLessThanOrEqual(255);
+		expect(basename(result.path).startsWith(base)).toBe(true);
+		const entries = await fsPromises.readdir(`${ROOT_PATH}/Test Movie (2024)`);
+		expect(entries.filter((name) => name.endsWith('.tmp'))).toHaveLength(0);
 	});
 
 	it('cleans up the temp file and leaves no partial sidecar when the atomic rename fails', async () => {

@@ -17,7 +17,7 @@
  * path) and inserts/updates/deletes in one transaction per media item.
  */
 
-import { readdir, realpath, stat } from 'fs/promises';
+import { open, readdir, realpath, stat } from 'fs/promises';
 import { existsSync } from 'node:fs';
 import { join, basename, extname, posix, relative } from 'path';
 import { db } from '#lib/server/db/index.js';
@@ -45,6 +45,11 @@ const logger = createChildLogger({ logDomain: 'subtitles' as const });
 import { normalizeLanguageCode } from '#lib/shared/languages.js';
 import { normalizeLanguageTag } from '#lib/server/languages/normalize.js';
 import { LanguageSettingsService } from './LanguageSettingsService.js';
+import {
+	AI_MARKER_SCAN_BYTES,
+	parseAiTranslationMarker,
+	type AiTranslationMarker
+} from '../translation/marker.js';
 
 /** Common subtitle file extensions */
 const SUBTITLE_EXTENSIONS = ['.srt', '.sub', '.ass', '.ssa', '.vtt', '.idx'];
@@ -220,6 +225,32 @@ interface DiscoveredSubtitle {
 	videoFileName?: string;
 }
 
+/** The marker of an ASS/SSA file's head; null when absent or unreadable. */
+export async function readAiTranslationMarker(path: string): Promise<AiTranslationMarker | null> {
+	try {
+		const handle = await open(path, 'r');
+		try {
+			const buffer = Buffer.alloc(AI_MARKER_SCAN_BYTES);
+			const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+			return parseAiTranslationMarker(buffer.subarray(0, bytesRead).toString('utf8'));
+		} finally {
+			await handle.close();
+		}
+	} catch {
+		return null;
+	}
+}
+
+/** Row columns of a sidecar found with the AI marker. */
+export function aiTranslationColumns(marker: AiTranslationMarker | null | undefined) {
+	if (!marker) return {};
+	return {
+		origin: 'ai_translation',
+		translationJobId: marker.jobId,
+		providerSubtitleId: marker.jobId ? `job:${marker.jobId}` : null
+	};
+}
+
 /** A sidecar that the scanner should persist, keyed by owner + stored path. */
 interface DesiredSubtitle {
 	/** movieId or episodeId, depending on the scanned media item. */
@@ -234,6 +265,8 @@ interface DesiredSubtitle {
 	format: SubtitleFormat;
 	size: number;
 	movieFileId: string | null;
+	/** Set when the file carries the AI translation marker (ASS/SSA only). */
+	aiTranslation?: AiTranslationMarker | null;
 }
 
 /** Result counters for a scan, surfaced by the scan API. */
@@ -624,6 +657,7 @@ class SubtitleScannerService {
 				where: eq(subtitles.movieId, movieId)
 			});
 			const storedAbsPaths = await resolveStoredSubtitlePaths(storedRows);
+			await this.readAiMarkers('movie', desired, storedRows);
 
 			this.reconcileItem(result, 'movie', desired, storedRows, storedAbsPaths);
 		} catch (error) {
@@ -747,6 +781,7 @@ class SubtitleScannerService {
 						})
 					: [];
 			const storedAbsPaths = await resolveStoredSubtitlePaths(storedRows);
+			await this.readAiMarkers('episode', desired, storedRows);
 
 			this.reconcileItem(result, 'episode', desired, storedRows, storedAbsPaths);
 		} catch (error) {
@@ -854,6 +889,30 @@ class SubtitleScannerService {
 	}
 
 	/**
+	 * Look for the AI translation marker in the ASS/SSA sidecars that have no
+	 * row yet, or whose row does not say where it came from: a translation
+	 * found again after a rename stays an AI subtitle (replaceable by a real
+	 * one) instead of passing for a downloaded file.
+	 */
+	private async readAiMarkers(
+		ownerType: 'movie' | 'episode',
+		desired: DesiredSubtitle[],
+		storedRows: StoredSubtitleRow[]
+	): Promise<void> {
+		const stored = new Map<string, StoredSubtitleRow>();
+		for (const row of storedRows) {
+			const ownerId = (ownerType === 'movie' ? row.movieId : row.episodeId) ?? '';
+			stored.set(`${ownerId}::${row.relativePath}`, row);
+		}
+		for (const item of desired) {
+			if (item.format !== 'ass' && item.format !== 'ssa') continue;
+			const row = stored.get(`${item.ownerId}::${item.relativePath}`);
+			if (row && row.origin) continue;
+			item.aiTranslation = await readAiTranslationMarker(item.absPath);
+		}
+	}
+
+	/**
 	 * Reconcile discovered sidecars against stored rows for one media item.
 	 * Runs in a single transaction: insert new, update changed metadata, delete
 	 * rows whose file no longer exists (with a `deleted` history row).
@@ -904,6 +963,7 @@ class SubtitleScannerService {
 							isHearingImpaired: item.isHearingImpaired,
 							format: item.format,
 							size: item.size,
+							...aiTranslationColumns(item.aiTranslation),
 							dateAdded: new Date().toISOString()
 						})
 						.run();
@@ -923,7 +983,8 @@ class SubtitleScannerService {
 					continue;
 				}
 
-				if (this.metadataChanged(existing, item)) {
+				const markAi = !existing.origin && !!item.aiTranslation;
+				if (markAi || this.metadataChanged(existing, item)) {
 					tx.update(subtitles)
 						.set({
 							language: item.language,
@@ -931,7 +992,8 @@ class SubtitleScannerService {
 							isHearingImpaired: item.isHearingImpaired,
 							movieFileId: item.movieFileId,
 							format: item.format,
-							size: item.size
+							size: item.size,
+							...(markAi ? aiTranslationColumns(item.aiTranslation) : {})
 						})
 						.where(eq(subtitles.id, existing.id))
 						.run();

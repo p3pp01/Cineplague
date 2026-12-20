@@ -79,6 +79,8 @@ export interface SubtitleTranslationSettings {
 	maxLineChars: number;
 	shortenLongLines: boolean;
 	shortenThresholdPercent: number;
+	/** Backend reviewing the flagged batches; null means no review. */
+	reviewBackendId: string | null;
 	updatedAt?: string;
 }
 
@@ -133,6 +135,9 @@ export interface TranslationJobResultSummary {
 		/** Absent in jobs from before the shortening pass. */
 		longLines?: number;
 		shortened?: number;
+		/** Absent in jobs from before the review pass. */
+		reviewBatches?: number;
+		reviewCorrections?: number;
 	};
 	servedBy?: string[];
 	durationMs?: number;
@@ -141,6 +146,39 @@ export interface TranslationJobResultSummary {
 	/** Ids of dialogue lines left untranslated (first 20). */
 	failedDialogue?: string[];
 	failure?: string | null;
+	/** Sync of a sidecar source to its video before translating; absent when not needed. */
+	sourceSync?: {
+		outcome: 'synced' | 'unchanged' | 'failed';
+		offsetMs: number;
+		reference?: 'audio' | 'embedded' | 'subtitle';
+	} | null;
+	/** Notes for the hearing impaired removed from the source; null or absent when none were. */
+	hearingImpaired?: { changed: number; removed: number } | null;
+	/** Review of the flagged batches; null or absent when no reviewer was set. */
+	review?: TranslationReviewSummary | null;
+}
+
+export type TranslationReviewCategory =
+	'accuracy' | 'fluency' | 'terminology' | 'register' | 'length';
+
+export interface TranslationReviewSummary {
+	model: string;
+	batches: number;
+	lines: number;
+	reasons: { repaired: number; glossary: number };
+	conflicts: Array<{ source: string; expected: string; proposed: string }>;
+	failed: number;
+	corrections: Array<{
+		unitIds: string[];
+		source: string;
+		before: string;
+		after: string;
+		category: TranslationReviewCategory;
+		note: string;
+	}>;
+	/** Set once the review was undone in the file. */
+	revertedAt?: string | null;
+	revertedLines?: number;
 }
 
 /** What to translate: one movie, one episode, a season or a whole series. */
@@ -194,10 +232,20 @@ export interface TranslationPlanItemView {
 	replaceSubtitleId?: string;
 }
 
+/** The estimated total split by model; a null part has no known price. */
+export interface TranslationCostBreakdown {
+	translationUsd: number | null;
+	/** Null also when there is no reviewer: see `hasReviewer`. */
+	reviewUsd: number | null;
+	hasReviewer: boolean;
+}
+
 export interface TranslationEstimateResponse {
 	items: TranslationPlanItemView[];
 	translatable: number;
+	/** Translator plus reviewer; null when either has no known price. */
 	estimatedCostUsd: number | null;
+	costBreakdown: TranslationCostBreakdown;
 	sourceLanguages: Record<string, number>;
 }
 

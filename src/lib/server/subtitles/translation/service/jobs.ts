@@ -7,7 +7,7 @@
  */
 
 import { EventEmitter } from 'node:events';
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, like, lte, ne, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.js';
 import {
 	episodes,
@@ -23,6 +23,17 @@ export type TranslationJobStatus =
 	'queued' | 'running' | 'completed' | 'superseded' | 'needs_attention' | 'failed' | 'cancelled';
 
 export const ACTIVE_STATUSES: TranslationJobStatus[] = ['queued', 'running', 'needs_attention'];
+
+/** Statuses a job ends in; each end emits `finished` on the service's events. */
+export const FINISHED_STATUSES: TranslationJobStatus[] = [
+	'completed',
+	'needs_attention',
+	'superseded',
+	'cancelled'
+];
+
+/** Start of the reason a job stops on when this month's budget would be exceeded. */
+export const BUDGET_ATTENTION_PREFIX = "This month's AI translation budget";
 
 /** Manual jobs go before scheduled ones. */
 export const TRANSLATION_JOB_PRIORITY = { manual: 10, scheduled: 0 } as const;
@@ -255,7 +266,42 @@ export class SubtitleTranslationJobService {
 		});
 	}
 
+	/**
+	 * A source file was re-timed in place (synced to its video): the active
+	 * jobs that read it follow the new text, so its changed hash does not
+	 * supersede them. A job whose new key another active job already holds
+	 * keeps the old one.
+	 */
+	updateSourceHash(sourceSubtitleId: string, from: string, to: string): void {
+		const rows = db
+			.select()
+			.from(subtitleTranslationJobs)
+			.where(
+				and(
+					eq(subtitleTranslationJobs.sourceSubtitleId, sourceSubtitleId),
+					eq(subtitleTranslationJobs.sourceHash, from),
+					inArray(subtitleTranslationJobs.status, ACTIVE_STATUSES)
+				)
+			)
+			.all();
+		for (const row of rows) {
+			try {
+				this.update(row.id, {
+					sourceHash: to,
+					dedupeKey: translationDedupeKey({ ...row, sourceHash: to })
+				});
+			} catch {
+				// Unique active key taken: leave this job as it was.
+			}
+		}
+	}
+
 	/** Live phase, counters and event log (see TranslationProgressRecorder). */
+	/** Replace a finished job's result summary (e.g. after undoing its review). */
+	setResult(id: string, result: Record<string, unknown>): void {
+		this.update(id, { result });
+	}
+
 	setProgressDetail(id: string, detail: TranslationJobProgress): void {
 		this.update(id, { progressDetail: detail });
 	}
@@ -293,6 +339,7 @@ export class SubtitleTranslationJobService {
 			lastError: null,
 			completedAt: timestamp
 		});
+		this.events.emit('finished', id);
 	}
 
 	/** Ended without writing: a real subtitle arrived, or the requirement is met. */
@@ -303,6 +350,7 @@ export class SubtitleTranslationJobService {
 			...(costUsd !== undefined ? { costUsd } : {}),
 			completedAt: this.now().toISOString()
 		});
+		this.events.emit('finished', id);
 	}
 
 	/** Needs the user: over a spending cap, dialogue not translatable, no source. */
@@ -318,6 +366,7 @@ export class SubtitleTranslationJobService {
 			...(extra.result ? { result: extra.result } : {}),
 			completedAt: this.now().toISOString()
 		});
+		this.events.emit('finished', id);
 	}
 
 	/** A run that failed for a reason worth retrying later (network, outage). */
@@ -345,12 +394,29 @@ export class SubtitleTranslationJobService {
 		return 'retry_scheduled';
 	}
 
+	/**
+	 * A run stopped by a shutdown: back to the queue at once with its attempt
+	 * given back, since the restart is not the job's fault.
+	 */
+	markInterrupted(id: string, costUsd?: number | null): void {
+		const job = this.getJob(id);
+		if (!job || job.status !== 'running') return;
+		this.update(id, {
+			status: 'queued',
+			attempt: Math.max(job.attempt - 1, 0),
+			lastError: 'Interrupted by a restart',
+			nextAttemptAt: null,
+			...(costUsd !== undefined ? { costUsd } : {})
+		});
+	}
+
 	markCancelled(id: string): void {
 		this.update(id, {
 			status: 'cancelled',
 			cancelRequested: false,
 			completedAt: this.now().toISOString()
 		});
+		this.events.emit('finished', id);
 	}
 
 	/** At startup: running jobs were interrupted; back to the queue, or give up after max attempts. */
@@ -429,10 +495,67 @@ export class SubtitleTranslationJobService {
 			cancelRequested: false,
 			nextAttemptAt: null,
 			lastError: null,
-			completedAt: null
+			completedAt: null,
+			notifiedAt: null
 		});
 		this.events.emit('enqueued', id);
 		return 'requeued';
+	}
+
+	/**
+	 * Jobs of one movie, or of all episodes of one series, in the given
+	 * statuses; `unnotified` keeps only those not yet in a notification.
+	 */
+	titleJobs(
+		title: { movieId: string } | { seriesId: string },
+		statuses: TranslationJobStatus[],
+		options: { unnotified?: boolean } = {}
+	): TranslationJob[] {
+		const owner =
+			'movieId' in title
+				? eq(subtitleTranslationJobs.movieId, title.movieId)
+				: inArray(
+						subtitleTranslationJobs.episodeId,
+						db
+							.select({ id: episodes.id })
+							.from(episodes)
+							.where(eq(episodes.seriesId, title.seriesId))
+					);
+		return db
+			.select()
+			.from(subtitleTranslationJobs)
+			.where(
+				and(
+					owner,
+					inArray(subtitleTranslationJobs.status, statuses),
+					options.unnotified ? isNull(subtitleTranslationJobs.notifiedAt) : undefined
+				)
+			)
+			.all();
+	}
+
+	markNotified(ids: string[]): void {
+		if (!ids.length) return;
+		db.update(subtitleTranslationJobs)
+			.set({ notifiedAt: this.now().toISOString() })
+			.where(inArray(subtitleTranslationJobs.id, ids))
+			.run();
+	}
+
+	/** Other jobs stopped on the monthly budget since `since`. */
+	budgetStopsSince(since: Date, exceptId: string): number {
+		return db
+			.select({ id: subtitleTranslationJobs.id })
+			.from(subtitleTranslationJobs)
+			.where(
+				and(
+					eq(subtitleTranslationJobs.status, 'needs_attention'),
+					like(subtitleTranslationJobs.lastError, `${BUDGET_ATTENTION_PREFIX}%`),
+					gte(subtitleTranslationJobs.completedAt, since.toISOString()),
+					ne(subtitleTranslationJobs.id, exceptId)
+				)
+			)
+			.all().length;
 	}
 
 	getJob(id: string): TranslationJob | null {

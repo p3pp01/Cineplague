@@ -2,6 +2,8 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { getContext } from 'svelte';
 	import { localAirTimeLabel } from '#lib/utils/airTime.js';
+	import AiTranslationBadge from '#lib/components/subtitleTranslation/AiTranslationBadge.svelte';
+	import type { TranslationJobView } from '#lib/types/subtitle-translation.js';
 	import { viewportDropdown } from '#lib/actions/viewport-dropdown.js';
 	import {
 		CheckCircle,
@@ -102,6 +104,8 @@
 		subtitleAutoSearching?: boolean;
 		subtitleSyncingId?: string | null;
 		subtitleDeletingId?: string | null;
+		/** AI translation jobs of this episode still queued, running or needing attention. */
+		aiTranslationJobs?: TranslationJobView[];
 		onMonitorToggle?: (episodeId: string, newValue: boolean) => void;
 		onSearch?: (episode: Episode) => void;
 		onAutoSearch?: (episode: Episode) => void;
@@ -129,6 +133,7 @@
 		subtitleAutoSearching = false,
 		subtitleSyncingId = null,
 		subtitleDeletingId = null,
+		aiTranslationJobs = [],
 		onMonitorToggle,
 		onSearch,
 		onAutoSearch,
@@ -397,6 +402,7 @@
 					{#if !readOnly && onSubtitleTranslate && hasEpisodeFile}
 						<button
 							class="btn btn-square btn-ghost btn-sm"
+							class:text-primary={aiTranslationJobs.length > 0}
 							onclick={() => onSubtitleTranslate(episode)}
 							title={m.library_subtitleTranslation_action()}
 							aria-label={m.library_subtitleTranslation_action()}
@@ -540,6 +546,9 @@
 							{#if subtitleProgress}
 								<SubtitleRequirementBadge progress={subtitleProgress} size="xs" />
 							{/if}
+							{#if aiTranslationJobs.length}
+								<AiTranslationBadge jobs={aiTranslationJobs} />
+							{/if}
 						</div>
 						{#if !readOnly}
 							<SubtitlePopover
@@ -625,6 +634,9 @@
 						{/if}
 						{#if subtitleProgress}
 							<SubtitleRequirementBadge progress={subtitleProgress} size="xs" />
+						{/if}
+						{#if aiTranslationJobs.length}
+							<AiTranslationBadge jobs={aiTranslationJobs} />
 						{/if}
 					</div>
 					{#if !readOnly}
@@ -743,6 +755,7 @@
 			{#if !readOnly && onSubtitleTranslate && hasEpisodeFile}
 				<button
 					class="btn btn-ghost btn-xs"
+					class:text-primary={aiTranslationJobs.length > 0}
 					onclick={() => onSubtitleTranslate(episode)}
 					title={m.library_subtitleTranslation_action()}
 					aria-label={m.library_subtitleTranslation_action()}

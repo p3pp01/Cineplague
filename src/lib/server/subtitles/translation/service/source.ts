@@ -25,6 +25,7 @@ import { subtitles } from '#lib/server/db/schema.js';
 import type { SubtitleRequirement } from '#lib/shared/language-profile.js';
 import { decodeToUtf8 } from '../../encoding.js';
 import { resolveStoredSubtitlePaths } from '../../subtitle-paths.js';
+import { stripLeakedAssFields } from '../../subtitle-content.js';
 import type { EmbeddedSubtitleTrack } from '../../sync/embedded-tracks.js';
 import type { TranslatableFormat } from '../types.js';
 import {
@@ -94,15 +95,13 @@ function wantsHearingImpaired(requirement: SubtitleRequirement): boolean {
 }
 
 /**
- * Notes for the hearing impaired are not removed or added yet (phase 2), so a
- * source must already match a strict requirement: plain for `exclude-hi`,
- * HI for `require-hi`.
+ * Notes for the hearing impaired can be removed (an HI source serves a plain
+ * subtitle) but not invented: `require-hi` needs an HI source.
  */
 export function accessibilityAllows(
 	requirement: SubtitleRequirement,
 	sourceIsHi: boolean
 ): boolean {
-	if (requirement.accessibility === 'exclude-hi') return !sourceIsHi;
 	if (requirement.accessibility === 'require-hi') return sourceIsHi;
 	return true;
 }
@@ -263,7 +262,12 @@ export async function loadSource(
 		const loaded = { ...candidate, format: read.format };
 		return { candidate: loaded, text: read.text, hash: hashSourceText(read.text) };
 	}
-	const text = decodeToUtf8(await readFile(candidate.path));
+	let text = decodeToUtf8(await readFile(candidate.path));
+	// A file saved before downloads were cleaned can still carry ASS fields
+	// in its SRT text: the model would copy them and count them as length.
+	if (candidate.format === 'srt' || candidate.format === 'vtt') {
+		text = stripLeakedAssFields(text).text;
+	}
 	return { candidate, text, hash: hashSourceText(text) };
 }
 

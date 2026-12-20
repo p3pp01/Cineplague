@@ -2,6 +2,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import type { MovieFile } from '#lib/types/library.js';
 	import FileCard from './FileCard.svelte';
+	import type { TranslationJobView } from '#lib/types/subtitle-translation.js';
 	import { FileX, Search } from '@lucide/svelte';
 	import { formatBytes } from '#lib/utils/format.js';
 	import type { SubtitleRequirementProgress } from '#lib/utils/subtitle-status-display.js';
@@ -30,6 +31,8 @@
 		onSubtitleAutoSearch?: () => void;
 		subtitleAutoSearching?: boolean;
 		onSubtitleTranslate?: () => void;
+		/** AI translation jobs of this movie still to finish. */
+		aiTranslationJobs?: TranslationJobView[];
 	}
 
 	let {
@@ -43,7 +46,8 @@
 		onSubtitleSearch,
 		onSubtitleAutoSearch,
 		subtitleAutoSearching = false,
-		onSubtitleTranslate
+		onSubtitleTranslate,
+		aiTranslationJobs = []
 	}: Props = $props();
 
 	// Calculate total size for display
@@ -81,6 +85,7 @@
 					{onSubtitleAutoSearch}
 					{onSubtitleTranslate}
 					autoSearching={subtitleAutoSearching}
+					{aiTranslationJobs}
 				/>
 			{/each}
 		</div>

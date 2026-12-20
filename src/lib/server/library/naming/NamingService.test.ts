@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
 	NamingService,
 	DEFAULT_NAMING_CONFIG,
+	MAX_FILE_NAME_BYTES,
 	releaseToNamingInfo,
 	type MediaNamingInfo
 } from './NamingService';
@@ -868,6 +869,87 @@ describe('NamingService', () => {
 				tmdbId: 1
 			};
 			expect(service.generateMovieFolderName(info)).toBe('Mr. Robot (2015)');
+		});
+	});
+
+	describe('File name length limit', () => {
+		const bytes = (value: string) => Buffer.byteLength(value, 'utf8');
+		// A real anime episode whose six sketch titles, joined, pushed the
+		// generated name past the 255-byte filesystem limit (ENAMETOOLONG).
+		const longAnimeEpisode: MediaNamingInfo = {
+			title: 'Anche il consiglio studentesco cade in fallo!',
+			year: 2026,
+			isAnime: true,
+			seasonNumber: 1,
+			episodeNumbers: [8],
+			absoluteNumber: 8,
+			episodeTitle:
+				'A Day in Satomi’s Life / Cleanup Duty and Boobs / Get Well Soon! / ' +
+				'Ume’s Playboy Allegations / Tan’s Scheme / Cold Alone, Warm Together',
+			resolution: '1080p',
+			source: 'webdl',
+			repack: true,
+			bitDepth: '8',
+			codec: 'x264',
+			audioCodec: 'aac',
+			audioChannels: '2.0',
+			releaseGroup: 'ToonsHub',
+			originalExtension: '.mkv'
+		};
+
+		it('shortens a long episode title so the name fits, keeping numbering and quality', () => {
+			const result = new NamingService().generateEpisodeFileName(longAnimeEpisode);
+
+			expect(bytes(result)).toBeLessThanOrEqual(MAX_FILE_NAME_BYTES);
+			expect(
+				result.startsWith(
+					'Anche il consiglio studentesco cade in fallo! (2026) - S01E08 - 008 - A Day in Satomi’s Life'
+				)
+			).toBe(true);
+			expect(result).toContain('…');
+			expect(result.endsWith('[Repack WEB-DL-1080p][8bit][x264][AAC 2.0]-ToonsHub.mkv')).toBe(true);
+		});
+
+		it('leaves a name that already fits untouched', () => {
+			const info = { ...longAnimeEpisode, episodeTitle: 'Komaro’s Challenge' };
+			const result = new NamingService().generateEpisodeFileName(info);
+
+			expect(result).toBe(
+				'Anche il consiglio studentesco cade in fallo! (2026) - S01E08 - 008 - Komaro’s Challenge [Repack WEB-DL-1080p][8bit][x264][AAC 2.0]-ToonsHub.mkv'
+			);
+		});
+
+		it('cuts on a character boundary for multi-byte titles', () => {
+			const info = { ...longAnimeEpisode, episodeTitle: '生徒会にも穴はある！'.repeat(12) };
+			const result = new NamingService().generateEpisodeFileName(info);
+
+			expect(bytes(result)).toBeLessThanOrEqual(MAX_FILE_NAME_BYTES);
+			expect(result).not.toContain('\uFFFD');
+			expect(result.endsWith('-ToonsHub.mkv')).toBe(true);
+		});
+
+		it('cuts the name itself when the format has no episode title to give up', () => {
+			const service = new NamingService({
+				animeEpisodeFormat: '{SeriesCleanTitle} - S{Season:00}E{Episode:00}'
+			});
+			const info = { ...longAnimeEpisode, title: 'Very Long Series Title '.repeat(15) };
+			const result = service.generateEpisodeFileName(info);
+
+			expect(bytes(result)).toBeLessThanOrEqual(MAX_FILE_NAME_BYTES);
+			expect(result.endsWith('.mkv')).toBe(true);
+		});
+
+		it('caps movie file names too', () => {
+			const result = new NamingService().generateMovieFileName({
+				title: 'An Absurdly Long Movie Title '.repeat(12),
+				year: 2024,
+				resolution: '1080p',
+				source: 'bluray',
+				originalExtension: '.mkv'
+			});
+
+			expect(bytes(result)).toBeLessThanOrEqual(MAX_FILE_NAME_BYTES);
+			expect(result.endsWith('.mkv')).toBe(true);
 		});
 	});
 });

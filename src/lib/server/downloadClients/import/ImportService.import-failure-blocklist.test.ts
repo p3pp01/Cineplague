@@ -13,6 +13,7 @@ import {
 	blocklist,
 	downloadClients,
 	downloadQueue,
+	importFailures,
 	movies,
 	rootFolders
 } from '#lib/server/db/schema.js';
@@ -194,5 +195,95 @@ describe('ImportService terminal-import-failure blocklist', () => {
 		expect(result.success).toBe(false);
 		const entries = await testDb.db.select().from(blocklist).where(eq(blocklist.movieId, movieId));
 		expect(entries).toHaveLength(0);
+	});
+
+	describe('a local filesystem failure', () => {
+		it('does not blocklist when the row carries a local error', async () => {
+			const movieId = randomUUID();
+			await seedMovie(movieId);
+			const queueItem = makeQueueItem({
+				movieId,
+				isAutomatic: true,
+				importAttempts: 10,
+				errorMessage: 'Failed to import any episodes: ENAMETOOLONG: name too long, link ...'
+			});
+			await testDb.db.insert(downloadQueue).values(queueItem);
+
+			const result = await runProcessImport(queueItem.id!);
+
+			expect(result.success).toBe(false);
+			expect(await testDb.db.select().from(blocklist)).toHaveLength(0);
+		});
+
+		it('falls back to the last recorded failure when the row error was reset', async () => {
+			const movieId = randomUUID();
+			await seedMovie(movieId);
+			const queueItem = makeQueueItem({
+				movieId,
+				isAutomatic: true,
+				importAttempts: 10,
+				// Unique: earlier tests leave fire-and-forget failure rows behind.
+				title: `Local.Failure.${randomUUID()}.1080p.WEB-DL-GROUP`
+			});
+			await testDb.db.insert(downloadQueue).values(queueItem);
+			await testDb.db.insert(importFailures).values([
+				{
+					id: randomUUID(),
+					correlationId: 'c1',
+					releaseTitle: queueItem.title!,
+					failureStage: 'transfer',
+					reason: 'transfer_failed',
+					reasonDetail: 'Failed to import any episodes',
+					failedAt: '2026-12-19T19:40:00.000Z',
+					status: 'failed'
+				},
+				{
+					id: randomUUID(),
+					correlationId: 'c2',
+					releaseTitle: queueItem.title!,
+					failureStage: 'transfer',
+					reason: 'transfer_failed',
+					reasonDetail: 'Failed to import any episodes: ENOSPC: no space left on device',
+					failedAt: '2026-12-19T19:41:00.000Z',
+					status: 'failed'
+				}
+			]);
+
+			await runProcessImport(queueItem.id!);
+
+			expect(await testDb.db.select().from(blocklist)).toHaveLength(0);
+		});
+
+		it('still blocklists when the recorded failure is about the release', async () => {
+			const movieId = randomUUID();
+			await seedMovie(movieId);
+			const queueItem = makeQueueItem({
+				movieId,
+				isAutomatic: true,
+				importAttempts: 10,
+				// Unique: earlier tests leave fire-and-forget failure rows behind.
+				title: `Local.Failure.${randomUUID()}.1080p.WEB-DL-GROUP`
+			});
+			await testDb.db.insert(downloadQueue).values(queueItem);
+			await testDb.db.insert(importFailures).values({
+				id: randomUUID(),
+				correlationId: 'c1',
+				releaseTitle: queueItem.title!,
+				failureStage: 'transfer',
+				reason: 'transfer_failed',
+				reasonDetail: 'No video files found in download',
+				failedAt: '2026-12-19T19:40:00.000Z',
+				status: 'failed'
+			});
+
+			await runProcessImport(queueItem.id!);
+
+			const entries = await testDb.db
+				.select()
+				.from(blocklist)
+				.where(eq(blocklist.movieId, movieId));
+			expect(entries).toHaveLength(1);
+			expect(entries[0].message).toContain('No video files found in download');
+		});
 	});
 });

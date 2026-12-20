@@ -5,7 +5,16 @@
  */
 
 export type TranslationPhase =
-	'preparing' | 'characters' | 'dialogue' | 'shorten' | 'signs' | 'summary' | 'saving' | 'finished';
+	| 'preparing'
+	| 'sync'
+	| 'characters'
+	| 'dialogue'
+	| 'shorten'
+	| 'signs'
+	| 'review'
+	| 'summary'
+	| 'saving'
+	| 'finished';
 
 export type TranslationLogEntry =
 	| { at: string; type: 'phase'; phase: TranslationPhase }
@@ -14,7 +23,37 @@ export type TranslationLogEntry =
 	| { at: string; type: 'split'; items: number }
 	| { at: string; type: 'refusal'; reason: string; items: number; backend: string }
 	| { at: string; type: 'failed'; lines: number; reason: string }
-	| { at: string; type: 'shortened'; lines: number; shortened: number };
+	| { at: string; type: 'shortened'; lines: number; shortened: number }
+	/** An earlier attempt's translation, saved again without new model calls. */
+	| { at: string; type: 'resumed' }
+	| {
+			at: string;
+			type: 'hearingImpaired';
+			/** Source cues that lost a note, and cues dropped because nothing was left. */
+			changed: number;
+			removed: number;
+	  }
+	| {
+			at: string;
+			type: 'reviewed';
+			/** Flagged batches sent to the reviewer, lines in them, corrections applied. */
+			batches: number;
+			lines: number;
+			corrections: number;
+			/** Review calls that failed or were refused (their batch stays as it was). */
+			failed: number;
+	  }
+	| {
+			at: string;
+			type: 'sync';
+			/** synced: re-timed; unchanged: no clearly better timing found; failed: error. */
+			outcome: SourceSyncOutcome;
+			offsetMs: number;
+			reference?: 'audio' | 'embedded' | 'subtitle';
+			error?: string;
+	  };
+
+export type SourceSyncOutcome = 'synced' | 'unchanged' | 'failed';
 
 export interface TranslationJobProgress {
 	phase: TranslationPhase;

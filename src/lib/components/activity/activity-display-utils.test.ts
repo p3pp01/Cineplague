@@ -47,4 +47,20 @@ describe('getCompactStatusLabel', () => {
 		);
 		expect(label).toBe('Imported');
 	});
+
+	it('does not repeat "Download" in front of a downloading status', () => {
+		const label = getCompactStatusLabel(
+			{ ...baseActivity, activitySource: 'queue', status: 'downloading' },
+			'Downloading'
+		);
+		expect(label).toBe('Downloading');
+	});
+
+	it('keeps the "Download" tag on other queue statuses', () => {
+		const label = getCompactStatusLabel(
+			{ ...baseActivity, activitySource: 'queue', status: 'importing' },
+			'Importing'
+		);
+		expect(label).toBe('Download Importing');
+	});
 });

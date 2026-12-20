@@ -4,8 +4,8 @@
  * two batches at once, so one job at a time is enough.
  *
  * Cancel: the job is flagged and its pipeline aborted at once. Stop: running
- * jobs are aborted; their finished calls are cached, so the next start
- * resumes them at no extra cost.
+ * jobs are aborted and queued again without losing an attempt; their finished
+ * calls are cached, so the next start resumes them at no extra cost.
  */
 
 import { createChildLogger } from '#lib/logging/index.js';
@@ -16,7 +16,11 @@ import {
 	type TranslationJob,
 	type TranslationJobCancelResult
 } from './jobs.js';
-import { runTranslationJob, type TranslationJobOutcome } from './run-job.js';
+import {
+	runTranslationJob,
+	TranslationShutdownError,
+	type TranslationJobOutcome
+} from './run-job.js';
 
 const logger = createChildLogger({ module: 'SubtitleTranslationWorker', logDomain: 'subtitles' });
 
@@ -95,7 +99,7 @@ export class SubtitleTranslationWorker implements BackgroundService {
 	async stop(): Promise<void> {
 		this.running = false;
 		this.service.events.off('enqueued', this.onEnqueued);
-		this.current?.controller.abort(new Error('Stopped by a shutdown'));
+		this.current?.controller.abort(new TranslationShutdownError());
 		this.wake();
 		await this.loopDone;
 		this._status = 'pending';
@@ -143,7 +147,11 @@ export class SubtitleTranslationWorker implements BackgroundService {
 			const message = err instanceof Error ? err.message : String(err);
 			logger.error({ jobId: job.id, err }, '[SubtitleTranslationWorker] Translation crashed');
 			try {
-				this.service.markFailedAttempt(job.id, message);
+				if (controller.signal.reason instanceof TranslationShutdownError) {
+					this.service.markInterrupted(job.id);
+				} else {
+					this.service.markFailedAttempt(job.id, message);
+				}
 			} catch {
 				// Recovered at the next start.
 			}

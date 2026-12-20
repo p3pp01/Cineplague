@@ -13,6 +13,7 @@
  *   DB transaction; on failure the previous file state is restored.
  */
 
+import { siblingTempPath } from '../temp-path.js';
 import { db } from '#lib/server/db/index.js';
 import {
 	subtitles,
@@ -61,6 +62,7 @@ import {
 	detectSubtitleFormatFromContent,
 	isZipContent,
 	selectSubtitleZipEntry,
+	stripLeakedAssFields,
 	type ZipEntryLike
 } from '../subtitle-content';
 import { isRarContent, readRarEntries } from '../archive-rar';
@@ -426,6 +428,33 @@ export class SubtitleDownloadService {
 		});
 	}
 
+	/**
+	 * Write new content over an AI translation already saved (undoing its
+	 * review): same file, atomic replace, media servers told. Only AI
+	 * subtitles are rewritten.
+	 */
+	async rewriteTranslated(subtitleId: string, content: Buffer): Promise<{ size: number }> {
+		const row = (await db.select().from(subtitles).where(eq(subtitles.id, subtitleId)).limit(1))[0];
+		if (!row) throw new Error(`Subtitle not found: ${subtitleId}`);
+		if (row.origin !== 'ai_translation') throw new Error('Only AI subtitles can be rewritten');
+		const path = await resolveStoredSubtitlePath(row);
+		if (!path || !existsSync(path)) throw new Error('Subtitle file not found');
+		const finalPath = await resolveDestructivePathWithinBase(dirname(path), basename(path));
+		if (!finalPath) throw new Error('Refusing to replace a retargeted subtitle symlink');
+		const tempPath = siblingTempPath(finalPath);
+		try {
+			await writeFile(tempPath, content);
+			await rename(tempPath, finalPath);
+			await applyMediaFileMode(finalPath);
+		} catch (error) {
+			await this.safeUnlink(tempPath);
+			throw error;
+		}
+		await db.update(subtitles).set({ size: content.length }).where(eq(subtitles.id, subtitleId));
+		getMediaBrowserNotifier().queueUpdate(finalPath, 'Modified', 'upgrade');
+		return { size: content.length };
+	}
+
 	/** Root folder path, '' when there is none, null when it is read-only. */
 	private async writableRootPath(rootFolderId: string | null): Promise<string | null> {
 		if (!rootFolderId) return '';
@@ -703,6 +732,19 @@ export class SubtitleDownloadService {
 		// every later reader (sync, media servers) expects UTF-8.
 		content = subtitleBytesToUtf8(content);
 
+		// Some SRT uploads still carry the ASS fields of the track they came
+		// from ("0,Default,,0,0,0,,Text"), which players show on screen.
+		if (detectedFormat === 'srt' || detectedFormat === 'vtt') {
+			const cleaned = stripLeakedAssFields(content.toString('utf-8'));
+			if (cleaned.stripped > 0) {
+				logger.info(
+					{ provider: result.providerName, lines: cleaned.stripped },
+					'Removed leaked ASS fields from subtitle text'
+				);
+				content = Buffer.from(cleaned.text, 'utf-8');
+			}
+		}
+
 		// Canonicalize through the server boundary: unknown provider language
 		// values become `und`, never an invented or raw non-canonical tag.
 		const normalizedLanguage = normalizeLanguageTag(result.language);
@@ -723,7 +765,7 @@ export class SubtitleDownloadService {
 		if (!finalPath) {
 			throw new Error('Refusing destructive subtitle operation on a symlink or outside path');
 		}
-		const tempPath = join(dirname(finalPath), `.${subtitleFileName}.${randomUUID()}.tmp`);
+		const tempPath = siblingTempPath(finalPath);
 
 		// Check for existing subtitle to upgrade/replace.
 		const existingSubtitle = await this.findExistingSubtitle(

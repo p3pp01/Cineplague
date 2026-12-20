@@ -82,6 +82,13 @@ export function retrySubtitleTranslationJob(id: string) {
 	return apiPost<{ result: string }>(`${BASE}/jobs/${encodeURIComponent(id)}/retry`);
 }
 
+/** Put back, in the saved subtitle, the lines as they were before the review. */
+export function revertSubtitleTranslationReview(id: string) {
+	return apiPost<{ reverted: number; skipped: number }>(
+		`${BASE}/jobs/${encodeURIComponent(id)}/revert-review`
+	);
+}
+
 // --- Compare models ------------------------------------------------------
 
 const COMPARE = `${BASE}/compare`;

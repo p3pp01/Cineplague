@@ -25,6 +25,8 @@ const EVENT_TITLE: Record<NotificationEvent, string> = {
 	health_issue: 'Health issue',
 	low_disk_space: 'Low disk space',
 	search_attention: 'Search needs attention',
+	subtitle_translation_completed: 'Subtitles translated',
+	subtitle_translation_attention: 'Subtitle translation needs attention',
 	test: 'Test notification'
 };
 
@@ -44,6 +46,8 @@ const EVENT_COLOR: Record<NotificationEvent, number> = {
 	health_issue: 0xe67e22,
 	low_disk_space: 0xf1c40f,
 	search_attention: 0xe67e22,
+	subtitle_translation_completed: 0x57f287,
+	subtitle_translation_attention: 0xe67e22,
 	test: 0x3498db
 };
 
@@ -154,6 +158,35 @@ export function renderNotification(payload: NotificationPayload): RenderedNotifi
 
 	if (payload.attention?.error) {
 		fields.push({ name: 'Error', value: payload.attention.error });
+	}
+	const translation = payload.translation;
+	if (translation) {
+		if (translation.languages.length) {
+			fields.push({
+				name: 'Language',
+				value: translation.languages.map((l) => l.toUpperCase()).join(', ')
+			});
+		}
+		if (translation.reason === 'budget') {
+			if (translation.budgetUsd != null) {
+				fields.push({ name: 'Monthly budget', value: `$${translation.budgetUsd.toFixed(2)}` });
+			}
+			if (translation.spentUsd != null) {
+				fields.push({ name: 'Spent', value: `$${translation.spentUsd.toFixed(2)}` });
+			}
+		} else {
+			fields.push({ name: 'Translated', value: String(translation.translated) });
+			if (translation.attention) {
+				fields.push({ name: 'Needs attention', value: String(translation.attention) });
+			}
+			if (translation.skipped) {
+				fields.push({ name: 'Skipped', value: String(translation.skipped) });
+			}
+			if (translation.costUsd != null) {
+				fields.push({ name: 'Cost', value: `$${translation.costUsd.toFixed(2)}` });
+			}
+		}
+		for (const error of translation.errors ?? []) fields.push({ name: 'Error', value: error });
 	}
 
 	const lines: string[] = [];

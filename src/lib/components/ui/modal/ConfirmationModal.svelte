@@ -75,7 +75,7 @@
 		{@render children()}
 	{/if}
 
-	<div class="modal-action">
+	<div class="modal-action flex-wrap">
 		<button type="button" class="btn btn-ghost" onclick={onCancel} disabled={loading}>
 			{cancelLabel}
 		</button>

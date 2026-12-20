@@ -14,6 +14,7 @@
 	import { MediaSearchModal } from '#lib/components/search/index.js';
 	import { SubtitleSearchModal, TranslateWithAiModal } from '#lib/components/subtitles/index.js';
 	import type { TranslationScope } from '#lib/types/subtitle-translation.js';
+	import { ActiveTranslations } from '#lib/components/subtitleTranslation/active-translations.svelte.js';
 	import SubtitleSyncModal from '#lib/components/subtitles/SubtitleSyncModal.svelte';
 	import SubtitleRequirementsSection from '#lib/components/subtitles/SubtitleRequirementsSection.svelte';
 	import { deriveSeriesSubtitleProgress } from '#lib/utils/subtitle-status-display.js';
@@ -66,6 +67,13 @@
 
 	// Viewer accounts browse a read-only library; admin controls stay hidden.
 	const isAdminUser = $derived(data.user?.role === 'admin');
+
+	// AI translations still to finish, live, so each episode shows its own.
+	const aiTranslations = new ActiveTranslations();
+	$effect(() => {
+		if (!isAdminUser) return;
+		return aiTranslations.connect();
+	});
 
 	const activeStatusSet: Set<string> = new Set(ACTIVE_DOWNLOAD_STATUSES);
 
@@ -1982,6 +1990,7 @@
 						subtitleAutoSearchingSeason={subtitleAutoSearchingSeasons.has(season.id)}
 						{subtitleSyncingId}
 						{subtitleDeletingId}
+						aiTranslationJobs={aiTranslations.byEpisode}
 						onToggleOpen={handleSeasonToggle}
 						onSeasonMonitorToggle={handleSeasonMonitorToggle}
 						onEpisodeMonitorToggle={handleEpisodeMonitorToggle}

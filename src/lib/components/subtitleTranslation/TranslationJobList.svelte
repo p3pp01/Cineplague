@@ -9,22 +9,27 @@
 		Loader2,
 		RotateCcw,
 		Settings,
+		Undo2,
 		X
 	} from '@lucide/svelte';
+	import { ConfirmationModal } from '#lib/components/ui/modal/index.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { withBase } from '#lib/paths.js';
 	import { resolvePath } from '#lib/utils/routing.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
 	import {
 		cancelSubtitleTranslationJob,
 		listSubtitleTranslationJobs,
-		retrySubtitleTranslationJob
+		retrySubtitleTranslationJob,
+		revertSubtitleTranslationReview
 	} from '#lib/api/subtitle-translation.js';
+	import { translationPhaseLabel } from './translation-labels.js';
+	import { openTranslationJobsStream } from './translation-jobs-stream.js';
 	import type {
 		TranslationJobStatus,
 		TranslationJobView,
 		TranslationLogEntry,
-		TranslationPhase
+		TranslationPhase,
+		TranslationReviewCategory
 	} from '#lib/types/subtitle-translation.js';
 
 	interface Props {
@@ -38,10 +43,12 @@
 	const FINISHED: TranslationJobStatus[] = ['completed', 'superseded', 'failed', 'cancelled'];
 	const PHASES: TranslationPhase[] = [
 		'preparing',
+		'sync',
 		'characters',
 		'dialogue',
 		'shorten',
 		'signs',
+		'review',
 		'summary',
 		'saving'
 	];
@@ -65,10 +72,8 @@
 
 	onMount(() => {
 		void loadRecent();
-		const source = new EventSource(withBase('/api/subtitles/translation/jobs/events'));
 		let previousIds = '';
-		source.addEventListener('jobs', (event) => {
-			const jobs = JSON.parse((event as MessageEvent).data) as TranslationJobView[];
+		const closeStream = openTranslationJobsStream((jobs) => {
 			const ids = jobs.map((j) => j.id).join(',');
 			// A job left the active list: it is now in the history.
 			if (loaded && ids !== previousIds) void loadRecent();
@@ -78,7 +83,7 @@
 		});
 		const clock = setInterval(() => (now = Date.now()), 1000);
 		return () => {
-			source.close();
+			closeStream();
 			clearInterval(clock);
 		};
 	});
@@ -116,6 +121,34 @@
 		}
 	}
 
+	/** Job whose review the user is about to undo. */
+	let revertTarget = $state<TranslationJobView | null>(null);
+
+	async function revertReview() {
+		const job = revertTarget;
+		if (!job) return;
+		busyId = job.id;
+		try {
+			const { reverted, skipped } = await revertSubtitleTranslationReview(job.id);
+			toasts.success(m.activity_translations_reviewRevertDone({ count: reverted }));
+			if (skipped) toasts.warning(m.activity_translations_reviewRevertSkipped({ count: skipped }));
+			await loadRecent();
+		} catch (e) {
+			toasts.error(e instanceof Error ? e.message : String(e));
+		} finally {
+			busyId = null;
+			revertTarget = null;
+		}
+	}
+
+	const reviewCategoryLabels: Record<TranslationReviewCategory, () => string> = {
+		accuracy: m.activity_translations_reviewCategoryAccuracy,
+		fluency: m.activity_translations_reviewCategoryFluency,
+		terminology: m.activity_translations_reviewCategoryTerminology,
+		register: m.activity_translations_reviewCategoryRegister,
+		length: m.activity_translations_reviewCategoryLength
+	};
+
 	const statusLabels: Record<TranslationJobStatus, () => string> = {
 		queued: m.settings_subtitleTranslation_statusQueued,
 		running: m.settings_subtitleTranslation_statusRunning,
@@ -134,17 +167,6 @@
 		needs_attention: 'badge-warning',
 		failed: 'badge-error',
 		cancelled: 'badge-ghost'
-	};
-
-	const phaseLabels: Record<TranslationPhase, () => string> = {
-		preparing: m.activity_translations_phasePreparing,
-		characters: m.activity_translations_phaseCharacters,
-		dialogue: m.activity_translations_phaseDialogue,
-		shorten: m.activity_translations_phaseShorten,
-		signs: m.activity_translations_phaseSigns,
-		summary: m.activity_translations_phaseSummary,
-		saving: m.activity_translations_phaseSaving,
-		finished: m.activity_translations_phaseFinished
 	};
 
 	function money(value: number | null | undefined): string {
@@ -196,10 +218,21 @@
 		return index === currentIndex ? 'current' : 'todo';
 	}
 
+	function seconds(ms: number): string {
+		const s = (ms / 1000).toFixed(1);
+		return ms > 0 ? `+${s}` : s;
+	}
+
+	function syncReference(reference: 'audio' | 'embedded' | 'subtitle' | undefined): string {
+		if (reference === 'embedded') return m.activity_translations_syncReferenceEmbedded();
+		if (reference === 'subtitle') return m.activity_translations_syncReferenceSubtitle();
+		return m.activity_translations_syncReferenceAudio();
+	}
+
 	function logText(entry: TranslationLogEntry): string {
 		switch (entry.type) {
 			case 'phase':
-				return m.activity_translations_logPhase({ phase: phaseLabels[entry.phase]() });
+				return m.activity_translations_logPhase({ phase: translationPhaseLabel(entry.phase) });
 			case 'characters':
 				return entry.error
 					? m.activity_translations_logCharactersError({ error: entry.error })
@@ -216,17 +249,50 @@
 				});
 			case 'failed':
 				return m.activity_translations_logFailed({ lines: entry.lines, reason: entry.reason });
+			case 'sync':
+				if (entry.outcome === 'synced') {
+					return m.activity_translations_logSyncSynced({
+						offset: seconds(entry.offsetMs),
+						reference: syncReference(entry.reference)
+					});
+				}
+				return entry.outcome === 'unchanged'
+					? m.activity_translations_logSyncUnchanged()
+					: m.activity_translations_logSyncFailed({ error: entry.error ?? '?' });
+			case 'resumed':
+				return m.activity_translations_logResumed();
+			case 'hearingImpaired':
+				return m.activity_translations_logHearingImpaired({
+					changed: entry.changed,
+					removed: entry.removed
+				});
 			case 'shortened':
 				return m.activity_translations_logShortened({
 					shortened: entry.shortened,
 					lines: entry.lines
 				});
+			case 'reviewed':
+				return entry.failed
+					? m.activity_translations_logReviewedWithFailures({
+							batches: entry.batches,
+							corrections: entry.corrections,
+							failed: entry.failed
+						})
+					: m.activity_translations_logReviewed({
+							batches: entry.batches,
+							corrections: entry.corrections
+						});
 		}
 	}
 
 	function logClass(entry: TranslationLogEntry): string {
 		if (entry.type === 'failed') return 'text-error';
-		if (entry.type === 'refusal' || (entry.type === 'characters' && entry.error)) {
+		if (
+			entry.type === 'refusal' ||
+			(entry.type === 'characters' && entry.error) ||
+			(entry.type === 'sync' && entry.outcome !== 'synced') ||
+			(entry.type === 'reviewed' && entry.failed > 0)
+		) {
 			return 'text-warning';
 		}
 		if (entry.type === 'phase') return 'text-base-content/80';
@@ -263,7 +329,7 @@
 						{:else}
 							<Circle size={14} />
 						{/if}
-						{phaseLabels[phase]()}
+						{translationPhaseLabel(phase)}
 					</li>
 				{/each}
 			</ol>
@@ -339,6 +405,23 @@
 				</div>
 				<ul class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-base-content/70">
 					<li>{m.activity_translations_resultLines({ count: result.stats.units })}</li>
+					{#if result.sourceSync?.outcome === 'synced'}
+						<li>
+							{m.activity_translations_sourceSynced({
+								offset: seconds(result.sourceSync.offsetMs)
+							})}
+						</li>
+					{:else if result.sourceSync}
+						<li class="text-warning">{m.activity_translations_sourceSyncNotConfirmed()}</li>
+					{/if}
+					{#if result.hearingImpaired}
+						<li>
+							{m.activity_translations_hearingImpairedRemoved({
+								changed: result.hearingImpaired.changed,
+								removed: result.hearingImpaired.removed
+							})}
+						</li>
+					{/if}
 					{#if result.stats.keptOriginal > 0}
 						<li>{m.activity_translations_keptOriginal({ count: result.stats.keptOriginal })}</li>
 					{/if}
@@ -365,6 +448,93 @@
 						<li>{m.activity_translations_servedBy({ models: result.servedBy.join(', ') })}</li>
 					{/if}
 				</ul>
+			</div>
+		{/if}
+
+		{#if result?.review && !ACTIVE.includes(job.status)}
+			{@const review = result.review}
+			<div>
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<div class="text-xs font-medium text-base-content/60">
+						{m.activity_translations_reviewTitle({ model: review.model })}
+					</div>
+					{#if review.corrections.length && !review.revertedAt && job.status === 'completed'}
+						<button
+							class="btn gap-1 btn-ghost btn-xs"
+							disabled={busyId === job.id}
+							onclick={() => (revertTarget = job)}
+						>
+							<Undo2 size={12} />
+							{m.activity_translations_reviewRevert()}
+						</button>
+					{/if}
+				</div>
+				<ul class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-base-content/70">
+					{#if review.batches === 0}
+						<li>{m.activity_translations_reviewNothingFlagged()}</li>
+					{:else}
+						<li>
+							{m.activity_translations_reviewSummary({
+								batches: review.batches,
+								lines: review.lines,
+								corrections: review.corrections.length
+							})}
+						</li>
+						{#if review.reasons.repaired}
+							<li>
+								{m.activity_translations_reviewReasonRepaired({ count: review.reasons.repaired })}
+							</li>
+						{/if}
+						{#if review.reasons.glossary}
+							<li>
+								{m.activity_translations_reviewReasonGlossary({ count: review.reasons.glossary })}
+							</li>
+						{/if}
+						{#if review.failed}
+							<li class="text-warning">
+								{m.activity_translations_reviewFailed({ count: review.failed })}
+							</li>
+						{/if}
+					{/if}
+				</ul>
+				{#if review.revertedAt}
+					<p class="mt-1 text-xs text-warning">
+						{m.activity_translations_reviewReverted({ count: review.revertedLines ?? 0 })}
+					</p>
+				{/if}
+				{#if review.conflicts.length}
+					<p class="mt-1 text-xs text-base-content/70">
+						{m.activity_translations_reviewConflicts({
+							terms: review.conflicts
+								.map((c) => `${c.source}: ${c.expected} (≠ ${c.proposed})`)
+								.join('; ')
+						})}
+					</p>
+				{/if}
+				{#if review.corrections.length}
+					<details class="mt-1">
+						<summary class="cursor-pointer text-xs text-base-content/70">
+							{m.activity_translations_reviewCorrections({ count: review.corrections.length })}
+						</summary>
+						<ul class="mt-2 max-h-80 space-y-2 overflow-y-auto text-xs">
+							{#each review.corrections as correction, i (i)}
+								<li class="rounded-box bg-base-200 px-3 py-2">
+									<div class="flex flex-wrap items-center gap-2">
+										<span class="badge badge-ghost badge-xs">
+											{reviewCategoryLabels[correction.category]?.() ?? correction.category}
+										</span>
+										<span class="text-base-content/50">{correction.source}</span>
+									</div>
+									<div class="mt-1 text-base-content/50 line-through">{correction.before}</div>
+									<div class="text-success">{correction.after}</div>
+									{#if correction.note}
+										<div class="mt-0.5 text-base-content/50 italic">{correction.note}</div>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					</details>
+				{/if}
 			</div>
 		{/if}
 
@@ -424,7 +594,7 @@
 						>
 					{/if}
 					{#if job.status === 'running' && job.progressDetail}
-						<span class="text-xs text-info">{phaseLabels[job.progressDetail.phase]()}</span>
+						<span class="text-xs text-info">{translationPhaseLabel(job.progressDetail.phase)}</span>
 					{/if}
 				</div>
 				<div class="mt-1 flex flex-wrap gap-x-3 pl-8 text-xs text-base-content/60">
@@ -530,3 +700,16 @@
 		</section>
 	{/if}
 </div>
+
+<ConfirmationModal
+	open={revertTarget !== null}
+	title={m.activity_translations_reviewRevertTitle()}
+	message={m.activity_translations_reviewRevertMessage({
+		count: revertTarget?.result?.review?.corrections.length ?? 0
+	})}
+	confirmLabel={m.activity_translations_reviewRevert()}
+	confirmVariant="warning"
+	loading={busyId !== null && busyId === revertTarget?.id}
+	onConfirm={revertReview}
+	onCancel={() => (revertTarget = null)}
+/>

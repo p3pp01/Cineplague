@@ -6,7 +6,7 @@
 import { asc, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { db } from '#lib/server/db/index.js';
-import { subtitleTranslationBackends } from '#lib/server/db/schema.js';
+import { subtitleTranslationBackends, subtitleTranslationSettings } from '#lib/server/db/schema.js';
 import {
 	decryptCredential,
 	encryptCredential,
@@ -144,6 +144,11 @@ export function deleteBackendRow(id: string): boolean {
 		.delete(subtitleTranslationBackends)
 		.where(eq(subtitleTranslationBackends.id, id))
 		.run();
+	// A deleted reviewer turns the review off.
+	db.update(subtitleTranslationSettings)
+		.set({ reviewBackendId: null })
+		.where(eq(subtitleTranslationSettings.reviewBackendId, id))
+		.run();
 	return result.changes > 0;
 }
 
@@ -160,6 +165,24 @@ export function backendFromRow(
 		baseUrl: row.baseUrl ?? undefined,
 		effort: overrides.effort ?? row.settings?.effort
 	});
+}
+
+/**
+ * Backend set to review the flagged batches; null when the review is off or
+ * the backend is gone. It does not need to be enabled: a disabled backend
+ * does not translate but can still review.
+ */
+export function reviewerRow(settings: {
+	reviewBackendId: string | null;
+}): TranslationBackendRow | null {
+	return settings.reviewBackendId ? getBackendRow(settings.reviewBackendId) : null;
+}
+
+/** Estimate input for the reviewer of `reviewerRow`. */
+export function reviewerEstimate(
+	row: TranslationBackendRow | null
+): { model: string; price: ModelPrice | null } | null {
+	return row ? { model: row.model, price: priceFor(row) } : null;
 }
 
 /** Enabled backends in priority order: the first translates, the second is the fallback. */

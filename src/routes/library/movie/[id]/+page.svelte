@@ -53,6 +53,7 @@
 	import { deriveSubtitleProgress } from '#lib/utils/subtitle-status-display.js';
 	import { requirementKey, type SubtitleRequirement } from '#lib/shared/language-profile.js';
 	import { createDynamicSSE } from '#lib/sse/index.js';
+	import { ActiveTranslations } from '#lib/components/subtitleTranslation/active-translations.svelte.js';
 	import { getFileName } from '#lib/utils/format.js';
 	import { layoutState, deriveMobileSseStatus } from '#lib/layout.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -63,6 +64,13 @@
 
 	// Viewer accounts browse a read-only library; admin controls stay hidden.
 	const isAdminUser = $derived(data.user?.role === 'admin');
+
+	// AI translations of this movie still to finish, live.
+	const aiTranslations = new ActiveTranslations();
+	$effect(() => {
+		if (!isAdminUser) return;
+		return aiTranslations.connect();
+	});
 
 	const activeStatusSet: Set<string> = new Set(ACTIVE_DOWNLOAD_STATUSES);
 
@@ -998,6 +1006,7 @@
 						? () => (isTranslateModalOpen = true)
 						: undefined}
 					{subtitleAutoSearching}
+					aiTranslationJobs={aiTranslations.forMovie(movie.id)}
 				/>
 				{#if data.searchRejections.total > 0}
 					<div class="mt-4 rounded-lg bg-base-300/40 p-3">

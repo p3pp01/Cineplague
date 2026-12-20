@@ -14,6 +14,7 @@ import {
 	type TranslationPlanItem
 } from './plan.js';
 import type { TranslationJob } from './jobs.js';
+import type { TranslationCostBreakdown } from '#lib/types/subtitle-translation.js';
 
 const priceSchema = z.object({
 	input: z.number().min(0),
@@ -60,7 +61,8 @@ export const translationSettingsSchema = z
 		readingSpeedCps: z.number().int().min(8).max(40),
 		maxLineChars: z.number().int().min(20).max(80),
 		shortenLongLines: z.boolean(),
-		shortenThresholdPercent: z.number().int().min(0).max(200)
+		shortenThresholdPercent: z.number().int().min(0).max(200),
+		reviewBackendId: z.string().trim().min(1).max(100).nullable()
 	})
 	.partial()
 	.refine((s) => s.batchMin === undefined || s.batchMax === undefined || s.batchMin <= s.batchMax, {
@@ -165,6 +167,7 @@ export interface TranslationScopePlan {
 	/** Items that would be queued, and their estimated total. */
 	translatable: number;
 	estimatedCostUsd: number | null;
+	costBreakdown: TranslationCostBreakdown;
 	sourceLanguages: Record<string, number>;
 }
 
@@ -181,14 +184,33 @@ export async function planScope(scope: TranslationScope): Promise<TranslationSco
 	}
 	const ready = items.filter((i) => !i.skip);
 	let estimatedCostUsd: number | null = 0;
+	let translationCostUsd: number | null = 0;
+	let reviewCostUsd: number | null = 0;
+	let hasReviewer = false;
+	const add = (sum: number | null, cost: number | null) =>
+		sum === null || cost === null ? null : sum + cost;
 	const sourceLanguages: Record<string, number> = {};
 	for (const item of ready) {
-		const cost = item.estimate?.costUsd ?? null;
-		estimatedCostUsd = estimatedCostUsd === null || cost === null ? null : estimatedCostUsd + cost;
+		estimatedCostUsd = add(estimatedCostUsd, item.estimate?.costUsd ?? null);
+		translationCostUsd = add(translationCostUsd, item.estimate?.translationCostUsd ?? null);
+		if (item.estimate?.hasReviewer) {
+			hasReviewer = true;
+			reviewCostUsd = add(reviewCostUsd, item.estimate.reviewCostUsd);
+		}
 		const lang = item.source!.language;
 		sourceLanguages[lang] = (sourceLanguages[lang] ?? 0) + 1;
 	}
-	return { items, translatable: ready.length, estimatedCostUsd, sourceLanguages };
+	return {
+		items,
+		translatable: ready.length,
+		estimatedCostUsd,
+		costBreakdown: {
+			translationUsd: translationCostUsd,
+			reviewUsd: hasReviewer ? reviewCostUsd : null,
+			hasReviewer
+		},
+		sourceLanguages
+	};
 }
 
 /** Queue a scope; earlier episodes get a higher priority, so a series runs in order. */
@@ -211,6 +233,14 @@ export function planItemView(item: TranslationPlanItem) {
 export interface TranslationJobView extends TranslationJob {
 	label: string;
 	href: string | null;
+}
+
+/** A job's result for the client: the raw lines kept to undo the review stay on the server. */
+function clientResult(result: TranslationJob['result']): TranslationJob['result'] {
+	const review = result?.review as { units?: unknown } | null | undefined;
+	if (!review?.units) return result;
+	const { units: _units, ...rest } = review;
+	return { ...result, review: rest };
 }
 
 export function describeTranslationJobs(jobs: TranslationJob[]): TranslationJobView[] {
@@ -245,6 +275,7 @@ export function describeTranslationJobs(jobs: TranslationJob[]): TranslationJobV
 			const movie = movieById.get(job.movieId);
 			return {
 				...job,
+				result: clientResult(job.result),
 				label: movie ? `${movie.title}${movie.year ? ` (${movie.year})` : ''}` : job.movieId,
 				href: movie ? `/library/movie/${movie.id}` : null
 			};
@@ -252,6 +283,7 @@ export function describeTranslationJobs(jobs: TranslationJob[]): TranslationJobV
 		const episode = job.episodeId ? episodeById.get(job.episodeId) : undefined;
 		return {
 			...job,
+			result: clientResult(job.result),
 			label: episode
 				? `${episode.seriesTitle} S${pad(episode.season)}E${pad(episode.episode)}`
 				: (job.episodeId ?? ''),

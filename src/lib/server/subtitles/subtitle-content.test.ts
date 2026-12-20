@@ -6,6 +6,7 @@ import {
 	parseEpisodeMarkers,
 	parsePackEpisodeNumbers,
 	selectSubtitleZipEntry,
+	stripLeakedAssFields,
 	type ZipEntryLike
 } from './subtitle-content.js';
 
@@ -398,5 +399,58 @@ describe('parseEpisodeMarkers', () => {
 
 	it('does not read a resolution after an episode marker as another episode', () => {
 		expect(parseEpisodeMarkers('Show.S01E01-1080p.srt')).toEqual([{ season: 1, episodes: [1] }]);
+	});
+});
+
+describe('stripLeakedAssFields', () => {
+	const leaked = [
+		'1',
+		'00:00:20,430 --> 00:00:23,560',
+		'0,Default,,0,0,0,,Je vais encore être en retard...',
+		'',
+		'2',
+		'00:00:35,110 --> 00:00:37,660',
+		'0,Default,,0,0,0,,Planification :',
+		'Atsuhiro Iwakami, Yûichirô Takajima',
+		'',
+		'3',
+		'00:00:40,740 --> 00:00:43,870',
+		'5,0,Signs,Narrator,10,10,20,fx,- Compris. - Je suis en retard !',
+		''
+	].join('\r\n');
+
+	it('removes the fields when most cues start with them, keeping line endings', () => {
+		const out = stripLeakedAssFields(leaked);
+		expect(out.stripped).toBe(3);
+		expect(out.text).toBe(
+			leaked
+				.replace('0,Default,,0,0,0,,', '')
+				.replace('0,Default,,0,0,0,,', '')
+				.replace('5,0,Signs,Narrator,10,10,20,fx,', '')
+		);
+		expect(out.text).toContain('\r\nAtsuhiro Iwakami, Yûichirô Takajima\r\n');
+	});
+
+	it('leaves a file alone when only a few cues look like field lists', () => {
+		const srt = [
+			'1',
+			'00:00:01,000 --> 00:00:02,000',
+			'1,2,3,4,5,6,7,8, and go!',
+			'',
+			'2',
+			'00:00:03,000 --> 00:00:04,000',
+			'Hello',
+			'',
+			'3',
+			'00:00:05,000 --> 00:00:06,000',
+			'World',
+			''
+		].join('\n');
+		expect(stripLeakedAssFields(srt)).toEqual({ text: srt, stripped: 0 });
+	});
+
+	it('leaves clean subtitles untouched', () => {
+		const srt = '1\n00:00:01,000 --> 00:00:02,000\nCiao, come va?\n';
+		expect(stripLeakedAssFields(srt)).toEqual({ text: srt, stripped: 0 });
 	});
 });

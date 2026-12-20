@@ -95,11 +95,40 @@ export class TranslationProgressRecorder {
 				this.state.calls += event.calls;
 				this.log({ at, type: 'shortened', lines: event.lines, shortened: event.shortened });
 				break;
+			case 'reviewed':
+				this.state.calls += event.calls;
+				this.log({
+					at,
+					type: 'reviewed',
+					batches: event.batches,
+					lines: event.lines,
+					corrections: event.corrections,
+					failed: event.failed
+				});
+				break;
 			case 'scene':
 				this.state.sceneSummary = event.summary.slice(0, SCENE_SUMMARY_LIMIT);
 				break;
 		}
 		this.save();
+	}
+
+	/** The translation of an earlier attempt is reused: only saving is left. */
+	resumed(): void {
+		this.log({ at: this.now().toISOString(), type: 'resumed' });
+		this.save(true);
+	}
+
+	/** Notes for the hearing impaired removed from the source before translating. */
+	hearingImpaired(entry: { changed: number; removed: number }): void {
+		this.log({ at: this.now().toISOString(), type: 'hearingImpaired', ...entry });
+		this.save(true);
+	}
+
+	/** Outcome of syncing a sidecar source to its video before translating. */
+	sourceSync(entry: Omit<Extract<TranslationLogEntry, { type: 'sync' }>, 'at' | 'type'>): void {
+		this.log({ at: this.now().toISOString(), type: 'sync', ...entry });
+		this.save(true);
 	}
 
 	/** Write what is pending now (end of the job). */
