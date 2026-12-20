@@ -7,9 +7,16 @@
  * including the scene absolute number release groups use.
  *
  * The map is keyed by TVDB season/episode, so it only applies to a series whose
- * library numbering IS TVDB aired order: the 'tvdb' ordering, or a TMDB episode
- * group whose season sizes equal TVDB's ("Aired Order (TheTVDB)" groups). Any
- * other numbering would pin numbers on the wrong episodes, so it gets none.
+ * library numbering IS TVDB aired order: the 'tvdb' ordering, or TMDB's own
+ * seasons or a TMDB episode group whose season sizes equal TVDB's (most anime
+ * on default TMDB order, "Aired Order (TheTVDB)" groups). TVmaze and IMDb
+ * numbering, or TMDB seasons cut differently, would pin numbers on the wrong
+ * episodes, so they get none.
+ *
+ * Where the scene restarts the absolute number with each season (a sequel
+ * season that AniDB lists as a show of its own: XEM gives S02E01 scene
+ * absolute 1, like S01E01), those numbers are not unique across the series
+ * and are skipped (see buildTvdbToSceneAbsolute).
  *
  * This module is pure: parsing and planning only (see xem-absolute-backfill.ts).
  */
@@ -103,9 +110,9 @@ export interface LibraryEpisodeNumbering {
 }
 
 export type XemAbsoluteSkipReason =
-	/** The series' numbering is not TVDB aired order. */
+	/** The series' numbering is TVmaze's or IMDb's, never TVDB's. */
 	| 'ordering'
-	/** A TMDB group whose seasons are not TVDB's. */
+	/** TMDB seasons or a TMDB group whose seasons are not TVDB's. */
 	| 'season-sizes'
 	/** XEM listed no usable regular episode. */
 	| 'empty-map';
@@ -161,6 +168,14 @@ export function buildTvdbToSceneAbsolute(entries: readonly XemMapEntry[]): Map<s
 }
 
 /**
+ * Whether a series on this ordering can be TVDB aired order: 'tvdb' always is,
+ * TMDB order and TMDB groups are when their season sizes equal TVDB's.
+ */
+export function xemOrderingCandidate(ordering: EpisodeOrderingSource): boolean {
+	return ordering === 'tvdb' || ordering === 'tmdb' || ordering === 'tmdb_group';
+}
+
+/**
  * Absolute numbers to write for a series, or why it gets none.
  *
  * Every regular episode XEM maps gets the scene absolute number (stored values
@@ -174,14 +189,12 @@ export function planXemAbsoluteNumbers(
 	libraryEpisodes: readonly LibraryEpisodeNumbering[],
 	entries: readonly XemMapEntry[]
 ): XemAbsolutePlan {
-	if (ordering !== 'tvdb' && ordering !== 'tmdb_group') {
-		return { eligible: false, reason: 'ordering' };
-	}
+	if (!xemOrderingCandidate(ordering)) return { eligible: false, reason: 'ordering' };
 
 	const absoluteByKey = buildTvdbToSceneAbsolute(entries);
 	if (absoluteByKey.size === 0) return { eligible: false, reason: 'empty-map' };
 
-	if (ordering === 'tmdb_group') {
+	if (ordering !== 'tvdb') {
 		const tvdbSizes = regularSeasonSizes(
 			entries.map((entry) => ({ seasonNumber: entry.tvdb.season }))
 		);

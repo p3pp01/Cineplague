@@ -13,7 +13,11 @@ import { db } from '#lib/server/db/index.js';
 import { episodes, series } from '#lib/server/db/schema.js';
 import { getXemTvdbMap } from '#lib/server/providers/xem.js';
 import { orderingFromColumns } from './ordering/types.js';
-import { planXemAbsoluteNumbers, type XemAbsoluteSkipReason } from './xem-absolute.js';
+import {
+	planXemAbsoluteNumbers,
+	xemOrderingCandidate,
+	type XemAbsoluteSkipReason
+} from './xem-absolute.js';
 import { createChildLogger } from '#lib/logging/index.js';
 
 const logger = createChildLogger({ module: 'XemAbsoluteBackfill', logDomain: 'system' });
@@ -42,7 +46,7 @@ export async function backfillXemAbsoluteNumbers(
 
 		// Checked before the request: XEM is only asked for series it can help.
 		const ordering = orderingFromColumns(row.episodeOrdering, row.episodeGroupId);
-		if (ordering.source !== 'tvdb' && ordering.source !== 'tmdb_group') {
+		if (!xemOrderingCandidate(ordering.source)) {
 			return { status: 'skipped', reason: 'ordering' };
 		}
 

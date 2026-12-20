@@ -154,8 +154,8 @@ describe('seasonSizesMatchTvdb', () => {
 });
 
 describe('planXemAbsoluteNumbers', () => {
-	it('gives nothing to orderings that are not TVDB aired order', () => {
-		for (const ordering of ['tmdb', 'tvmaze', 'imdb'] as const) {
+	it('gives nothing to TVmaze and IMDb numbering', () => {
+		for (const ordering of ['tvmaze', 'imdb'] as const) {
 			expect(planXemAbsoluteNumbers(ordering, librarySeasons([2]), xemSeasons([2]))).toEqual({
 				eligible: false,
 				reason: 'ordering'
@@ -175,6 +175,33 @@ describe('planXemAbsoluteNumbers', () => {
 		expect(
 			planXemAbsoluteNumbers('tmdb_group', librarySeasons([27, 24]), xemSeasons([26, 24]))
 		).toEqual({ eligible: false, reason: 'season-sizes' });
+	});
+
+	it('numbers TMDB seasons that equal TVDB’s, and only those', () => {
+		const plan = planXemAbsoluteNumbers('tmdb', librarySeasons([12, 12]), [
+			...xemSeasons([12]),
+			entry(2, 1, 13, 13)
+		]);
+		expect(plan).toMatchObject({ eligible: true, mapped: 13, unmapped: 11 });
+		// TMDB cut the run into one long season where TVDB has two.
+		expect(planXemAbsoluteNumbers('tmdb', librarySeasons([24]), xemSeasons([12, 12]))).toEqual({
+			eligible: false,
+			reason: 'season-sizes'
+		});
+	});
+
+	it('skips scene numbers that restart with a sequel season (Call of the Night)', () => {
+		// XEM: S01E01-13 are scene 1-13, S02E01-12 are scene 1-12 again.
+		const xem = [
+			...xemSeasons([13]),
+			...Array.from({ length: 12 }, (_, i) => entry(2, i + 1, 14 + i, i + 1))
+		];
+		expect(planXemAbsoluteNumbers('tmdb', librarySeasons([13, 12]), xem)).toEqual({
+			eligible: true,
+			updates: [{ id: 's1e13', absoluteEpisodeNumber: 13 }],
+			mapped: 1,
+			unmapped: 24
+		});
 	});
 
 	it('numbers a new episode of the next season (Detective Conan S35E01 = 1226)', () => {
