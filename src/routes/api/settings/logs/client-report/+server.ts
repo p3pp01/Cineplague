@@ -1,6 +1,7 @@
 import type { RequestHandler } from './$types';
 import { z } from 'zod';
 import { logger } from '#lib/logging/index.js';
+import { consumeRateLimit, getRateLimitKey } from '#lib/server/rate-limit.js';
 
 const clientErrorReportSchema = z.object({
 	supportId: z.string().min(1).max(100),
@@ -30,9 +31,24 @@ function isSameOriginRequest(event: Parameters<RequestHandler>[0]): boolean {
 	return origin === event.url.origin;
 }
 
+// Each report becomes an error log entry of up to ~17 KB, and anyone can send
+// one with a forged Origin. A browser reports a crash once, so a few per
+// window are plenty; signed-in users get more room.
+const REPORT_WINDOW_MS = 15 * 60 * 1000;
+const ANONYMOUS_REPORTS_PER_WINDOW = 10;
+const USER_REPORTS_PER_WINDOW = 60;
+
 export const POST: RequestHandler = async (event) => {
 	if (!isSameOriginRequest(event)) {
 		return Response.json({ success: false, error: 'Forbidden' }, { status: 403 });
+	}
+
+	const limit = event.locals.user ? USER_REPORTS_PER_WINDOW : ANONYMOUS_REPORTS_PER_WINDOW;
+	if (!consumeRateLimit(getRateLimitKey(event, 'client-report'), REPORT_WINDOW_MS, limit)) {
+		return Response.json(
+			{ success: false, error: 'Too many reports', code: 'RATE_LIMITED' },
+			{ status: 429 }
+		);
 	}
 
 	let body: unknown;

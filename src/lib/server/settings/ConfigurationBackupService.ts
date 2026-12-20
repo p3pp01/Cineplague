@@ -601,6 +601,11 @@ function extractSecrets(
 	return { sanitized: value };
 }
 
+// Keys a backup file must never write through: on a plain object,
+// `merged['__proto__'] = value` replaces the row's prototype, and its fields
+// would then be read as columns.
+const UNSAFE_MERGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 function deepMergeRecord<T>(base: T, secret: unknown): T {
 	if (secret === undefined || secret === null) {
 		return base;
@@ -613,7 +618,10 @@ function deepMergeRecord<T>(base: T, secret: unknown): T {
 	if (base && typeof base === 'object' && !Array.isArray(base) && typeof secret === 'object') {
 		const merged = { ...(base as Record<string, unknown>) };
 		for (const [key, secretValue] of Object.entries(secret as Record<string, unknown>)) {
-			merged[key] = key in merged ? deepMergeRecord(merged[key], secretValue) : secretValue;
+			if (UNSAFE_MERGE_KEYS.has(key)) continue;
+			merged[key] = Object.hasOwn(merged, key)
+				? deepMergeRecord(merged[key], secretValue)
+				: secretValue;
 		}
 		return merged as T;
 	}
@@ -1156,6 +1164,9 @@ export class ConfigurationBackupService {
 }
 
 let _instance: ConfigurationBackupService | null = null;
+
+/** Test-only access to internal helpers. */
+export const __testing = { deepMergeRecord };
 
 export function getConfigurationBackupService(): ConfigurationBackupService {
 	if (!_instance) {
