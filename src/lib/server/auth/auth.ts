@@ -25,6 +25,7 @@ import { jellyfinAuth } from './jellyfin-plugin.js';
 import { embyAuth } from './emby-plugin.js';
 import { getTrustedProvisioningSource } from './provisioning.js';
 import { RESET_TOKEN_TTL_SECONDS, sendPasswordResetEmail } from './password-reset.js';
+import { AUTH_RATE_LIMIT_CUSTOM_RULES } from './rate-limit-rules.js';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '#lib/auth/password-policy.js';
 
 function getFirstForwardedHeaderValue(value: string | null): string | null {
@@ -280,18 +281,14 @@ export const auth = betterAuth({
 		}
 	},
 
-	// Rate limiting - 5 attempts per 15 minutes
+	// Rate limiting - 5 requests per 15 minutes by default; the credential
+	// endpoints get explicit rules, see rate-limit-rules.ts.
 	rateLimit: {
 		enabled: true,
 		window: 900, // 15 minutes
 		max: 5, // 5 attempts
 		storage: 'database',
-		customRules: {
-			// Sign-out is not a credential-guessing target - rate-limiting it
-			// like a login attempt only risks locking someone out of logging
-			// out (e.g. several tabs/devices signing out in quick succession).
-			'/sign-out': false
-		}
+		customRules: AUTH_RATE_LIMIT_CUSTOM_RULES
 	},
 
 	// Database hooks for user management. Written for multi-user readiness:
