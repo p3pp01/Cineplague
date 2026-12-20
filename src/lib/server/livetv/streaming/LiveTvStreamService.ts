@@ -13,7 +13,11 @@ import { recordToAccount } from '#lib/server/livetv/LiveTvAccountManager.js';
 import { db } from '#lib/server/db/index.js';
 import { livetvAccounts, livetvChannels } from '#lib/server/db/schema.js';
 import { and, eq, ne } from 'drizzle-orm';
-import { resolveAndValidateUrl } from '#lib/server/http/ssrf-protection.js';
+import {
+	fetchWithTimeout,
+	resolveAndValidateUrl,
+	UnsafeUrlError
+} from '#lib/server/http/ssrf-protection.js';
 import type { BackgroundService, ServiceStatus } from '#lib/server/services/background-service.js';
 import { ValidationError, ExternalServiceError } from '#lib/errors/index.js';
 import { STB_USER_AGENT } from '#lib/server/livetv/stalker/StalkerPortalClient.js';
@@ -372,11 +376,20 @@ export class LiveTvStreamService implements BackgroundService {
 				throw new ExternalServiceError(providerType, 'Too many redirects', 508);
 			}
 
-			response = await fetch(currentStreamUrl, {
-				headers: requestHeaders,
-				redirect: 'manual',
-				signal
-			});
+			// Pinned to the address that passed validation: a plain fetch would
+			// resolve the hostname again and open a DNS-rebinding window.
+			try {
+				response = await fetchWithTimeout(currentStreamUrl, {
+					headers: requestHeaders,
+					redirect: 'manual',
+					signal
+				});
+			} catch (error) {
+				if (error instanceof UnsafeUrlError) {
+					throw new ValidationError(`Stream URL blocked: ${error.message}`);
+				}
+				throw error;
+			}
 
 			if (response.status >= 300 && response.status < 400) {
 				const location = response.headers.get('location');

@@ -31,6 +31,14 @@
 import { gunzipSync, inflateRawSync, inflateSync } from 'node:zlib';
 import { createChildLogger } from '#lib/logging/index.js';
 
+/**
+ * Ceiling for any decompressed camo payload. Input segments are already
+ * capped at 50 MB (HlsToTsConverter); a TS segment unwrapped from one never
+ * legitimately grows past a few times that, while a deflate bomb of the same
+ * size would inflate to gigabytes and take the process down.
+ */
+export const MAX_CAMO_DECODED_BYTES = 128 * 1024 * 1024;
+
 const logger = createChildLogger({ module: 'CamoUnwrap', logDomain: 'livetv' as const });
 
 /** Container formats recognized by the sniff chain. */
@@ -224,7 +232,13 @@ function decodePngRaster(data: Uint8Array): DecodedPngRaster | null {
 		// PNG IDAT holds a zlib-wrapped DEFLATE stream; node:zlib ignores any
 		// trailing bytes after the stream (unlike fflate, which treats them as
 		// a second concatenated member and fails).
-		filtered = inflateSync(idat);
+		// A conforming IDAT inflates to exactly height * (stride + 1) bytes;
+		// allow a little slack, never more than the global ceiling.
+		const expected = height * (stride + 1);
+		if (expected > MAX_CAMO_DECODED_BYTES) return null;
+		filtered = inflateSync(idat, {
+			maxOutputLength: Math.min(expected + 64 * 1024, MAX_CAMO_DECODED_BYTES)
+		});
 	} catch {
 		return null;
 	}
@@ -287,11 +301,14 @@ function paethPredictor(a: number, b: number, c: number): number {
  */
 function gunzipTolerant(data: Uint8Array): Uint8Array {
 	try {
-		return gunzipSync(data);
-	} catch {
+		return gunzipSync(data, { maxOutputLength: MAX_CAMO_DECODED_BYTES });
+	} catch (error) {
+		// Over the ceiling is final: retrying as raw deflate would inflate the
+		// same bomb a second time.
+		if ((error as NodeJS.ErrnoException)?.code === 'ERR_BUFFER_TOO_LARGE') throw error;
 		// Parse the variable-length gzip header (RFC 1952) and raw-inflate.
 		if (data.byteLength < 10 || data[0] !== 0x1f || data[1] !== 0x8b || data[2] !== 0x08) {
-			throw new Error('not a gzip stream');
+			throw new Error('not a gzip stream', { cause: error });
 		}
 		const flg = data[3];
 		let headerLength = 10;
@@ -315,7 +332,9 @@ function gunzipTolerant(data: Uint8Array): Uint8Array {
 			// FHCRC: 2-byte header CRC
 			headerLength += 2;
 		}
-		return inflateRawSync(data.subarray(headerLength));
+		return inflateRawSync(data.subarray(headerLength), {
+			maxOutputLength: MAX_CAMO_DECODED_BYTES
+		});
 	}
 }
 

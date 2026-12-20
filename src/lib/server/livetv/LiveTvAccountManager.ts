@@ -541,6 +541,8 @@ export class LiveTvAccountManager implements BackgroundService {
 				const nextEpgUrl = (mergedM3uConfig.epgUrl ?? '').trim();
 				purgeAccountEpgData = previousEpgUrl !== nextEpgUrl;
 				mergedM3uConfig.epgUrl = nextEpgUrl || undefined;
+				// An EPG URL the admin typed is theirs, not the playlist's.
+				if (purgeAccountEpgData) delete mergedM3uConfig.epgUrlSource;
 			}
 
 			updateData.m3uConfig = encryptLivetvConfig(

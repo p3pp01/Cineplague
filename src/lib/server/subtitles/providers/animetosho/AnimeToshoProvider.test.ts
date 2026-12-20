@@ -15,6 +15,17 @@ import type { AnimeToshoAttachment, AnimeToshoEntry, AnimeToshoTorrent } from '.
 import type { SubtitleSearchCriteria } from '../../types';
 import { TooManyRequests } from '../../errors/ProviderErrors';
 
+// Provider requests go through safeFetch -> the pinned fetchWithTimeout;
+// here it defers to the stubbed global fetch (no DNS in unit tests).
+vi.mock('#lib/server/http/ssrf-protection.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/http/ssrf-protection.js')>()),
+	fetchWithTimeout: (url: string, init: RequestInit, timeoutMs = 30000) => {
+		const controller = new AbortController();
+		const timer = setTimeout(() => controller.abort(), timeoutMs);
+		return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+	}
+}));
+
 /**
  * A release as served by feed.animetosho.net on 2026-12-18, trimmed to three
  * of its fifteen subtitle tracks and the fields the provider reads.

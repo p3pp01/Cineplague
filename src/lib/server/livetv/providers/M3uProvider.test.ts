@@ -2,7 +2,7 @@ import { describe, expect, it, vi, afterEach, beforeAll, afterAll } from 'vitest
 import { deflateSync, gzipSync } from 'node:zlib';
 import { createTestDb, destroyTestDb, type TestDatabase } from '../../../../test/db-helper';
 import { livetvAccounts, livetvChannels } from '#lib/server/db/schema.js';
-import { M3uProvider } from './M3uProvider';
+import { M3uProvider, MAX_XMLTV_DOWNLOAD_BYTES } from './M3uProvider';
 import type { LiveTvAccount } from '#lib/types/livetv.js';
 
 /**
@@ -19,6 +19,12 @@ vi.mock('#lib/server/db/index.js', () => ({
 		return testDb.sqlite;
 	},
 	initializeDatabase: vi.fn().mockResolvedValue(undefined)
+}));
+
+const safeFetchMock = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/http/safe-fetch.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/http/safe-fetch.js')>()),
+	safeFetch: safeFetchMock
 }));
 
 const TEST_PLAYLIST = '#EXTM3U\n#EXTINF:-1 tvg-id="news",News\nhttp://example.com/stream.m3u8\n';
@@ -405,5 +411,78 @@ describe('M3uProvider Unicode channel matching', () => {
 		// punctuation-only names must not cross-match.
 		const punct = programs.filter((program) => program.channelId === 'chan-punct');
 		expect(punct).toHaveLength(0);
+	});
+});
+
+describe('M3uProvider EPG URL from the playlist header (SEC-06)', () => {
+	const XMLTV = '<?xml version="1.0" encoding="UTF-8"?><tv><channel id="c1" /></tv>';
+
+	function remotePlaylistAccount(headerEpgUrl: string): LiveTvAccount {
+		const account = createTestAccount();
+		account.m3uConfig = {
+			url: 'https://iptv.example/playlist.m3u',
+			headers: { Authorization: 'Bearer provider-token' },
+			userAgent: 'TestUA'
+		};
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const url = String(input);
+			if (url === 'https://iptv.example/playlist.m3u') {
+				return new Response(`#EXTM3U url-tvg="${headerEpgUrl}"\n${TEST_PLAYLIST.slice(8)}`);
+			}
+			return new Response(XMLTV);
+		});
+		return account;
+	}
+
+	it('fetches a third-party guide through safeFetch without the playlist headers', async () => {
+		safeFetchMock.mockReset();
+		safeFetchMock.mockResolvedValue({ response: new Response(XMLTV), url: '' });
+		const provider = new M3uProvider();
+
+		const result = await provider.testConnection(
+			remotePlaylistAccount('https://guides.example/epg.xml')
+		);
+
+		expect(result.profile?.epg?.source).toBe('playlist-header');
+		expect(result.profile?.epg?.status).toBe('reachable');
+		expect(safeFetchMock).toHaveBeenCalledTimes(1);
+		const [url, init, options] = safeFetchMock.mock.calls[0];
+		expect(url).toBe('https://guides.example/epg.xml');
+		expect(init.headers).toEqual({ 'User-Agent': 'TestUA' });
+		expect(options.stripAllHeadersOnCrossOrigin).toBe(true);
+		expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalledWith(
+			'https://guides.example/epg.xml',
+			expect.anything()
+		);
+	});
+
+	it("treats a guide on the playlist's own origin like the playlist", async () => {
+		safeFetchMock.mockReset();
+		const provider = new M3uProvider();
+
+		const result = await provider.testConnection(
+			remotePlaylistAccount('https://iptv.example/epg.xml')
+		);
+
+		expect(result.profile?.epg?.status).toBe('reachable');
+		expect(safeFetchMock).not.toHaveBeenCalled();
+		expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledWith(
+			'https://iptv.example/epg.xml',
+			expect.objectContaining({
+				headers: expect.objectContaining({ Authorization: 'Bearer provider-token' })
+			})
+		);
+	});
+
+	it('refuses a guide larger than the download cap', async () => {
+		const provider = new M3uProvider();
+		const response = new Response('<tv/>', {
+			headers: { 'content-length': String(MAX_XMLTV_DOWNLOAD_BYTES + 1) }
+		});
+
+		await expect(
+			// @ts-expect-error accessing private method for testing
+			provider.readXmltvContent(response, 'https://example.com/guide.xml')
+		).rejects.toThrow(/exceeds/);
 	});
 });

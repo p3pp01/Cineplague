@@ -3,6 +3,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GestdownProvider, pickShow, SUBVAULT_API_HOSTS } from './GestdownProvider';
 import type { GestdownShow } from './types';
 
+// Provider requests go through safeFetch -> the pinned fetchWithTimeout;
+// here it defers to the stubbed global fetch (no DNS in unit tests).
+vi.mock('#lib/server/http/ssrf-protection.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/http/ssrf-protection.js')>()),
+	fetchWithTimeout: (url: string, init: RequestInit, timeoutMs = 30000) => {
+		const controller = new AbortController();
+		const timer = setTimeout(() => controller.abort(), timeoutMs);
+		return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+	}
+}));
+
 /** `/shows/search/The%20Office` on api.subvault.tv, 2026-12-18. */
 const OFFICE_SHOWS: GestdownShow[] = [
 	{ id: 'uk', name: 'The Office (UK)', tvDbId: 78107, tmdbId: 2996 },
