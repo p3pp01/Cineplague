@@ -25,6 +25,7 @@ import { subtitles } from '#lib/server/db/schema.js';
 import type { SubtitleRequirement } from '#lib/shared/language-profile.js';
 import { decodeToUtf8 } from '../../encoding.js';
 import { resolveStoredSubtitlePaths } from '../../subtitle-paths.js';
+import { stripLeakedAssFields } from '../../subtitle-content.js';
 import type { EmbeddedSubtitleTrack } from '../../sync/embedded-tracks.js';
 import type { TranslatableFormat } from '../types.js';
 import {
@@ -261,7 +262,12 @@ export async function loadSource(
 		const loaded = { ...candidate, format: read.format };
 		return { candidate: loaded, text: read.text, hash: hashSourceText(read.text) };
 	}
-	const text = decodeToUtf8(await readFile(candidate.path));
+	let text = decodeToUtf8(await readFile(candidate.path));
+	// A file saved before downloads were cleaned can still carry ASS fields
+	// in its SRT text: the model would copy them and count them as length.
+	if (candidate.format === 'srt' || candidate.format === 'vtt') {
+		text = stripLeakedAssFields(text).text;
+	}
 	return { candidate, text, hash: hashSourceText(text) };
 }
 

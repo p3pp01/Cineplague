@@ -467,3 +467,33 @@ function rankEntry(
 		rank += 1;
 	return rank;
 }
+
+/**
+ * The fields an ASS event carries before its Text, left in front of the text
+ * when a Matroska ASS track is turned into SRT/VTT by a tool that copies the
+ * raw block: `[ReadOrder,]Layer,Style,Name,MarginL,MarginR,MarginV,Effect,`,
+ * as in `0,Default,,0,0,0,,Je vais être en retard...`.
+ */
+const LEAKED_ASS_FIELDS_RE = /^(?:\d+,)?\d+,[^,\r\n]*,[^,\r\n]*,-?\d+,-?\d+,-?\d+,[^,\r\n]*,/;
+
+/**
+ * Remove leaked ASS event fields from the start of SRT/VTT cue text. Media
+ * players show them as text, and they inflate the length of every line.
+ *
+ * Only done when most cues start with them, so a real line that happens to
+ * look like a field list is never touched. Everything else, line endings
+ * included, is kept as it was.
+ */
+export function stripLeakedAssFields(text: string): { text: string; stripped: number } {
+	const lines = text.split('\n');
+	let cues = 0;
+	const hits: number[] = [];
+	for (let i = 0; i < lines.length - 1; i++) {
+		if (!lines[i].includes('-->')) continue;
+		cues++;
+		if (LEAKED_ASS_FIELDS_RE.test(lines[i + 1])) hits.push(i + 1);
+	}
+	if (hits.length === 0 || hits.length * 2 <= cues) return { text, stripped: 0 };
+	for (const i of hits) lines[i] = lines[i].replace(LEAKED_ASS_FIELDS_RE, '');
+	return { text: lines.join('\n'), stripped: hits.length };
+}

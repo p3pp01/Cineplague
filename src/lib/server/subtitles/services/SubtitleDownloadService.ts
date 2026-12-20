@@ -62,6 +62,7 @@ import {
 	detectSubtitleFormatFromContent,
 	isZipContent,
 	selectSubtitleZipEntry,
+	stripLeakedAssFields,
 	type ZipEntryLike
 } from '../subtitle-content';
 import { isRarContent, readRarEntries } from '../archive-rar';
@@ -730,6 +731,19 @@ export class SubtitleDownloadService {
 		// Store text subtitles as UTF-8: providers often serve Windows-1252, and
 		// every later reader (sync, media servers) expects UTF-8.
 		content = subtitleBytesToUtf8(content);
+
+		// Some SRT uploads still carry the ASS fields of the track they came
+		// from ("0,Default,,0,0,0,,Text"), which players show on screen.
+		if (detectedFormat === 'srt' || detectedFormat === 'vtt') {
+			const cleaned = stripLeakedAssFields(content.toString('utf-8'));
+			if (cleaned.stripped > 0) {
+				logger.info(
+					{ provider: result.providerName, lines: cleaned.stripped },
+					'Removed leaked ASS fields from subtitle text'
+				);
+				content = Buffer.from(cleaned.text, 'utf-8');
+			}
+		}
 
 		// Canonicalize through the server boundary: unknown provider language
 		// values become `und`, never an invented or raw non-canonical tag.

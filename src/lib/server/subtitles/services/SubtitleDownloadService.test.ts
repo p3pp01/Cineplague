@@ -437,6 +437,27 @@ describe('SubtitleDownloadService', () => {
 		expect(saved).not.toContain('�');
 	});
 
+	it('removes ASS fields left in front of the text of an SRT', async () => {
+		const movieId = await seedMovie();
+		const service = SubtitleDownloadService.getInstance();
+		providerDownloadMock.mockResolvedValue(
+			Buffer.from(
+				'1\n00:00:01,000 --> 00:00:02,000\n0,Default,,0,0,0,,Bonjour\n\n' +
+					'2\n00:00:03,000 --> 00:00:04,000\n0,Default,,0,0,0,,Au revoir\n',
+				'utf-8'
+			)
+		);
+
+		const result = await service.downloadForMovie(movieId, buildSearchResult());
+
+		const saved = await fsPromises.readFile(result.path, 'utf-8');
+		expect(saved).toBe(
+			'1\n00:00:01,000 --> 00:00:02,000\nBonjour\n\n2\n00:00:03,000 --> 00:00:04,000\nAu revoir\n'
+		);
+		const rows = await testDb.db.select().from(subtitles);
+		expect(rows[0].size).toBe(Buffer.byteLength(saved));
+	});
+
 	it('detects VTT content', async () => {
 		const movieId = await seedMovie();
 		const service = SubtitleDownloadService.getInstance();
