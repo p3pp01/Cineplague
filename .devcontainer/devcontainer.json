@@ -1,5 +1,5 @@
 {
-	"name": "Cinephage",
+	"name": "Cineplague",
 	"dockerComposeFile": "docker-compose.yml",
 	"service": "cinephage",
 	"runServices": ["cinephage"],

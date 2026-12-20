@@ -15,13 +15,19 @@
 
 services:
   cinephage:
+    # RAR subtitle archives need node-unrar-js (UnRAR, non-GPL license, see
+    # THIRD-PARTY-NOTICES.md). To build without it, replace "build: ." with:
+    #   build:
+    #     context: .
+    #     args:
+    #       WITH_UNRAR: 'false'
     build: .
     image: cineplague:local
     container_name: cinephage
     restart: unless-stopped
     init: true
     # Time Docker waits after SIGTERM before killing the process. Docker's own
-    # default (10s) is shorter than Cinephage's graceful shutdown (SHUTDOWN_TIMEOUT,
+    # default (10s) is shorter than Cineplague's graceful shutdown (SHUTDOWN_TIMEOUT,
     # default 30s), so imports and services could be cut off mid-write.
     stop_grace_period: 45s
     # Headless Firefox (captcha solving) uses /dev/shm; the container default of
@@ -30,7 +36,7 @@ services:
     shm_size: 256m
     security_opt:
       - no-new-privileges:true
-    # '3000:3000' listens on every interface. To keep Cinephage off the LAN, bind
+    # '3000:3000' listens on every interface. To keep Cineplague off the LAN, bind
     # it to one address instead: '127.0.0.1:3000:3000' behind a local reverse
     # proxy, or your Tailscale IP ('100.x.y.z:3000:3000').
     ports:

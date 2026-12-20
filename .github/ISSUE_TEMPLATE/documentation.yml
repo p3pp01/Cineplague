@@ -26,7 +26,7 @@ body:
     attributes:
       label: Affected Page/Section
       description: Which documentation page has the issue?
-      placeholder: 'e.g., docs/getting-started/installation.md or README.md'
+      placeholder: 'e.g., README.md, CONTRIBUTING.md or SECURITY.md'
     validations:
       required: true
 

@@ -1,5 +1,9 @@
 # Cinephage Jellyfin plugin
 
+> Cineplague uses Cinephage's plugin unchanged, under its upstream name and logo.
+> The app installs the build published with Cinephage's releases
+> (`src/lib/server/jellyfinPlugin/remoteBuild.ts`), not one built from this fork.
+
 This is Cinephage's bridge into Jellyfin. Jellyfin plays media; Cinephage decides
 what belongs in the library, files it and writes the shortcuts. The bridge starts
 with audio shortcut playback and is the surface future Cinephage integrations

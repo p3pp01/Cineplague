@@ -1,186 +1,77 @@
 # Security Policy
 
-## Supported Versions
+Cineplague is a fork of Cinephage maintained by one person in their spare time. This policy says what you can expect, without promising more than that.
 
-| Version | Supported |
-| ------- | --------- |
-| 0.1.x   | Yes       |
+## Supported versions
 
-As Cinephage is in active development, security updates are applied to the current stable release. Users are encouraged to keep their installations up to date.
+Cineplague has no releases yet. Only the latest commit on `main` is supported: fixes land there and nowhere else. To get a fix, update with `git pull` and rebuild (`docker compose up -d --build`).
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-If you find a security issue, please report it responsibly.
+**Do not open a public issue for a security problem.**
 
-### How to Report
+1. Use GitHub's private vulnerability reporting: on [github.com/p3pp01/Cineplague](https://github.com/p3pp01/Cineplague), open the **Security** tab and choose **Report a vulnerability**.
+2. Include a description, steps to reproduce, the impact as you see it, and the commit you tested. A suggested fix is welcome but optional.
+3. **If the problem also exists in plain Cinephage**, please report it privately to [Cinephage](https://github.com/Cinephage/Cinephage) as well. Most of the code is theirs, and they fix it for everyone.
 
-1. **Do not** open a public GitHub issue for security vulnerabilities
-2. Email security concerns to the project maintainers (create a private security advisory on GitHub)
-3. Use GitHub's private vulnerability reporting feature if available
+### What to expect
 
-### What to Include
+- **Best effort, no fixed deadlines.** Reports are read and answered as soon as the maintainer can, usually within a few days. Serious problems come first.
+- You will be told whether the report is confirmed, and roughly when a fix should land.
+- Disclosure is coordinated with you. Fixed problems are published as GitHub security advisories on the fork, with credit to you unless you prefer to stay anonymous.
+- No legal action is taken against anyone who researches and reports in good faith.
 
-When reporting a vulnerability, please include:
+## Running Cineplague safely
 
-- A clear description of the vulnerability
-- Steps to reproduce the issue
-- Potential impact assessment
-- Any suggested fixes (optional)
-- Your contact information for follow-up questions
+Cineplague, like Cinephage, is designed for trusted networks. If you expose it beyond one, follow these steps.
 
-### Response Timeline
+### Network
 
-- **Initial Response**: Within 48 hours of receiving your report
-- **Status Update**: Within 7 days with an assessment of the vulnerability
-- **Resolution**: Depends on severity and complexity, but we aim to address critical issues within 14 days
+1. **Put it behind a reverse proxy with HTTPS** (nginx, Caddy, Traefik) and do not publish port 3000 to the internet. In `docker-compose.yaml`, bind the port to one address if you only need local access (`127.0.0.1:3000:3000`).
+2. **Set the public URL.** Set `ORIGIN` and `BETTER_AUTH_URL` to the URL you use, or set the External URL under **Settings → System → General**.
+3. **Trust only your proxy.** `X-Forwarded-For` is honoured only from addresses in `TRUSTED_PROXY_ADDRESSES` (loopback by default). Behind Docker port publishing, the peer is the compose network's gateway (for example `172.24.0.1/32`). Behind a CDN such as Cloudflare, also list the CDN's ranges. Otherwise rate limits see the proxy's address instead of the client's. See `.env.example`.
+4. **Forwarded hosts.** When the instance is not behind a reverse proxy, set `BETTER_AUTH_TRUST_FORWARDED_ORIGINS=false`, and keep `BETTER_AUTH_TRUSTED_ORIGINS` to the exact origins you use.
+5. Consider a VPN, such as Tailscale or WireGuard, instead of public exposure.
 
-### After Reporting
+### Accounts and API keys
 
-- We will acknowledge receipt of your report
-- We will investigate and validate the vulnerability
-- We will work on a fix and coordinate disclosure timing with you
-- We will credit you in the security advisory (unless you prefer to remain anonymous)
+- The first account created by the setup wizard is the administrator. Only admins create further accounts, and the last admin cannot be demoted or deleted.
+- Non-admin accounts are confined to the read-only library, discover and calendar pages, plus their own preferences, sessions, notifications and media requests. Admin-only pages and API routes return 403.
+- Sessions are stored in the database and can be revoked. Banning an account revokes its sessions and disables its API keys.
+- API keys are per account. A **main** key has full API access. A **streaming** key only authenticates Live TV and streaming endpoints, but it is embedded in `.strm` files and playlist URLs: treat media folders and proxy logs as sensitive.
 
-## Security Best Practices
+### Secrets and stored credentials
 
-### Network Security
+Integration credentials are stored in the SQLite database **encrypted at rest**. That covers indexers, download clients, subtitle providers, Live TV portals, media servers, TMDB/TVDB keys and Cineplague's **AI translation API keys**. The database also holds password hashes and sessions.
 
-Cinephage is designed for use on trusted local networks. When exposing the application to external networks:
+- AES-256-GCM with a random nonce per value. Keys are derived with HKDF-SHA256 from a master key, and each ciphertext is bound to its record.
+- The master key is `ENCRYPTION_MASTER_KEY` (or `ENCRYPTION_MASTER_KEY_FILE` for Docker secrets). When neither is set, it is derived from `BETTER_AUTH_SECRET`, so keep that secret safe.
+- To rotate, set the new master key plus `ENCRYPTION_PREVIOUS_KEYS`, run the `rotate-credentials` task in **Settings → Tasks**, then remove the old key. A wrong master key fails closed: the affected credentials are dropped and must be entered again.
+- **Configuration backups contain credentials in plaintext** so they can be restored on another instance. Set the backup passphrase, or protect the file.
 
-1. **Use a Reverse Proxy**
-   - Deploy nginx, Caddy, or Traefik in front of Cinephage
-   - Configure SSL/TLS with valid certificates
-   - Enable HTTPS-only access
+Keep these private and readable only by the app (mode 600 or 640):
 
-2. **Configure Trusted Origins**
-   - Set the `ORIGIN` environment variable to your access URL
-   - Example: `ORIGIN=https://cinephage.example.com`
-   - Set `BETTER_AUTH_URL` to the same public URL for auth callbacks and redirects
-   - When the instance is NOT behind a reverse proxy, set
-     `BETTER_AUTH_TRUST_FORWARDED_ORIGINS=false` so a caller cannot nominate
-     its own host as trusted via `X-Forwarded-Host`
-   - Narrow `BETTER_AUTH_TRUSTED_ORIGINS` to the exact origins you use
+- `.env`
+- the `./config` folder, which holds the database (`config/data/cinephage.db` and its `-wal`/`-shm` files)
+- backups
 
-3. **Accounts and Roles**
-   - The first account created by the setup wizard is the administrator
-   - Admins can create additional accounts; non-admin accounts are confined
-     to the read-only library/discover/calendar surfaces plus their own
-     preferences, sessions, notifications, and media requests
-   - Consider VPN access for remote usage
+If any of them was ever exposed, rotate the credentials it contained.
 
-### Application Security
+### AI subtitle translation
 
-1. **Keep Updated**
-   - Regularly update to the current stable release (`latest`) or a newer stable `vX.Y.Z`
-   - Monitor the repository for security advisories
+- When it is enabled, subtitle text is sent to the AI provider you configure. Use a provider whose terms you accept.
+- Use an API key dedicated to Cineplague, with a spending limit on the provider's side if it offers one. Set the monthly budget in the translation settings too.
+- Pointing a backend at a different server, or changing its type, asks for the API key again: a stored key is never sent to a new host.
 
-2. **Environment Variables**
-   - Never commit `.env` files to version control
-   - Use appropriate file permissions (600 or 640)
-   - Rotate credentials if compromised
+### Download clients
 
-3. **API Keys**
-   - Store API keys securely
-   - Use separate API keys for production and development
-   - Revoke or regenerate unused or compromised keys immediately
-   - Streaming keys are embedded in `.strm` files and playlist/stream URLs,
-     so treat media directories and reverse-proxy logs as credential-adjacent;
-     reserve the main API key for automation that needs full API access
+- Use strong passwords for download client web interfaces, and HTTPS if you reach them remotely.
+- Consider a VPN for torrent traffic, and review your client's privacy settings.
 
-4. **File System**
-   - Configure appropriate permissions on media directories
-   - Limit write access to necessary directories only
-   - Review root folder configurations periodically
+### Logs
 
-### Download Client Security
+Logs go to the container's standard output. They can contain search queries, file names, paths and URLs. Limit who can read the Docker logs. The built-in bug reporter redacts the log excerpt it assembles, but read it before you paste it into a public issue.
 
-1. **qBittorrent**
-   - Use strong passwords for WebUI access
-   - Enable HTTPS for qBittorrent WebUI if accessing remotely
-   - Consider binding to localhost and using a VPN
+## Security updates
 
-2. **Torrent Traffic**
-   - Use a VPN for torrent traffic where appropriate
-   - Configure your torrent client's privacy settings
-
-## Known Security Considerations
-
-### Authentication and Authorization
-
-Cinephage ships with built-in username/password authentication (Better Auth)
-and role-based access:
-
-- The first account created by the setup wizard is the administrator; only
-  admins can create further accounts, and the last admin cannot be demoted
-  or deleted
-- Non-admin accounts are confined to read-only shared surfaces plus their own
-  preferences, sessions, notifications, and media requests; admin-only pages
-  and API routes return 403
-- Sessions are database-backed and revocable; banning an account revokes its
-  sessions and disables its API keys
-- API access uses per-account keys: a "main" key has full API access, while a
-  "streaming" key only authenticates Live TV and streaming endpoints
-
-**Mitigation**: keep `BETTER_AUTH_SECRET` secret (it signs sessions and
-encrypts stored API-key material), rotate credentials if the environment or
-database was ever exposed, and still restrict network access - the app is
-designed for trusted networks.
-
-### Stored Credentials
-
-Integration credentials (indexers, download clients, subtitle providers,
-Live TV portals, media servers) and metadata API keys (TMDB/TVDB) are stored
-in the SQLite database **encrypted at rest** (schema 161+), and the database
-also holds password hashes and session rows. Encryption details:
-
-- AES-256-GCM with per-value random nonces, keys derived via HKDF-SHA256 from
-  a master key, and each ciphertext bound to its owning record - relocated
-  ciphertexts fail to decrypt
-- Key custody: `ENCRYPTION_MASTER_KEY` (or `ENCRYPTION_MASTER_KEY_FILE` for
-  Docker secrets) when set; otherwise derived from `BETTER_AUTH_SECRET`
-- Key rotation: set the new master key plus `ENCRYPTION_PREVIOUS_KEYS` (old
-  secrets), run the `rotate-credentials` task in Settings → Tasks to
-  re-encrypt everything, then remove the fallback variable
-- Configuration backups deliberately carry credentials in plaintext so they
-  restore onto instances with different master keys - protect backup files
-  accordingly (the optional backup passphrase encrypts the whole payload)
-- A wrong/rotated-away master key fails closed: affected credentials are
-  dropped and must be re-entered
-
-Ensure:
-
-- Restrictive file permissions on `data/cinephage.db`, its `-wal`/`-shm`
-  companions, `data/logs/`, and the `.env` holding `BETTER_AUTH_SECRET`
-  (600/640)
-- Backups are stored securely
-- The database is not exposed via web server misconfiguration or shared mounts
-- Rotate stored credentials if the database or a backup was ever exposed
-
-### Logging
-
-Log files may contain:
-
-- Search queries
-- Downloaded file names
-- Error messages with paths
-
-**Mitigation**: Review log retention policies and secure log directory access.
-
-## Security Updates
-
-Security updates will be announced through:
-
-- GitHub Security Advisories
-- Release notes in CHANGELOG.md
-- Repository releases
-
-## Responsible Disclosure
-
-If you report responsibly:
-
-- We'll work with you in good faith
-- You'll get credit (unless you want to stay anonymous)
-- No legal action against good-faith researchers
-- We'll coordinate disclosure timing with you
-
-For security issues, use GitHub's private vulnerability reporting.
+Fixes are announced in the commit history of `main` and, for confirmed vulnerabilities, as GitHub security advisories on the fork. Watch the repository (**Watch → Custom → Security alerts**) to be notified.

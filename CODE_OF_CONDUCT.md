@@ -30,14 +30,14 @@ This Code of Conduct applies to all project spaces, including:
 
 ## Enforcement
 
-Project maintainers are responsible for clarifying and enforcing standards of acceptable behavior. They may take appropriate action in response to any behavior they deem inappropriate, including:
+The maintainer ([@p3pp01](https://github.com/p3pp01)) is responsible for clarifying and enforcing standards of acceptable behavior. They may take appropriate action in response to any behavior they deem inappropriate, including:
 
 - Removing, editing, or rejecting comments, commits, or other contributions
 - Temporarily or permanently restricting participation
 
 ## Reporting
 
-If you experience or witness unacceptable behavior, please report it by contacting the project maintainers through GitHub. All reports will be reviewed and investigated promptly and fairly.
+If you experience or witness unacceptable behavior, report it to the maintainer, [@p3pp01](https://github.com/p3pp01) on GitHub. If you prefer not to report it publicly, use the private **Report a vulnerability** form under the repository's Security tab and say that it is a conduct report. All reports are reviewed fairly, and the reporter's identity is kept private.
 
 ## Attribution
 

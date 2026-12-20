@@ -1,4 +1,4 @@
-# Writing Tests in Cinephage
+# Writing Tests
 
 ## Quick Start
 

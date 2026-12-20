@@ -46,11 +46,13 @@
 
 ## Checklist
 
+- [ ] Opened from a branch, not from `main`, and targets `main` of p3pp01/Cineplague
 - [ ] Code follows project conventions
 - [ ] Ran `npm run format`
 - [ ] Commit messages follow [conventional commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, etc.)
 - [ ] Svelte 5 runes used correctly (`$state`, `$derived`, `$effect`, `$props`)
 - [ ] No new warnings in console or build output
+- [ ] New interface text is in `messages/en.json` (other catalogs optional) and says Cineplague, not Cinephage
 - [ ] Documentation updated (if applicable)
 
 ## Screenshots

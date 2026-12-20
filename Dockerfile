@@ -93,7 +93,7 @@ FROM node:26-trixie-slim AS runner
 WORKDIR /app
 
 ARG APP_VERSION=dev
-ARG APP_SOURCE=https://github.com/Cinephage/Cinephage
+ARG APP_SOURCE=https://github.com/p3pp01/Cineplague
 ARG VCS_REF=unknown
 ARG BUILD_CREATED=unknown
 ENV APP_VERSION=${APP_VERSION}
@@ -104,8 +104,9 @@ ARG BASE_PATH=
 ENV CINEPHAGE_BASE_PATH=${BASE_PATH}
 RUN printf '%s\n' "$APP_VERSION" > /app/version.txt
 
-LABEL org.opencontainers.image.title='Cinephage' \
-	org.opencontainers.image.description='Self-hosted media management application' \
+LABEL org.opencontainers.image.title='Cineplague' \
+	org.opencontainers.image.description='Self-hosted media management application, a fork of Cinephage' \
+	org.opencontainers.image.licenses='GPL-3.0-or-later' \
 	org.opencontainers.image.source="${APP_SOURCE}" \
 	org.opencontainers.image.revision="${VCS_REF}" \
 	org.opencontainers.image.created="${BUILD_CREATED}" \

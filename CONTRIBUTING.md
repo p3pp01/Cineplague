@@ -1,22 +1,24 @@
-# Contributing
+# Contributing to Cineplague
 
-Want to contribute? Here's how to get set up.
+Cineplague is a fork of [Cinephage](https://github.com/Cinephage/Cinephage) maintained by one person. Pull requests are welcome. This page explains how to set up the project and how a change gets into `main`.
+
+**Is it a Cineplague change?** If a bug or feature concerns code that Cineplague has not changed, it probably belongs [upstream](https://github.com/Cinephage/Cinephage), where it helps everyone. Changes that build on what Cineplague adds belong here. If you are not sure, open an issue first.
 
 ## Development Setup
 
 ### Prerequisites
 
-- Node.js 22.17.0 or higher
-- npm 10 or higher
-- Optional: A running download client for integration testing (qBittorrent, Transmission, etc.)
+- Node.js 26, the version in `.nvmrc` and in the Docker image. `package.json` accepts 22.17 or later, but 26 is what gets tested.
+- npm 11 or higher
+- Optional: a running download client for integration testing (qBittorrent, Transmission, etc.)
 
 ### Getting Started (Bare Metal)
 
-1. Clone the repository:
+1. Fork [p3pp01/Cineplague](https://github.com/p3pp01/Cineplague) on GitHub, then clone your fork:
 
    ```bash
-   git clone --branch dev https://github.com/Cinephage/Cinephage.git
-   cd cinephage
+   git clone https://github.com/<your-user>/Cineplague.git cineplague
+   cd cineplague
    ```
 
 2. Install dependencies:
@@ -24,6 +26,8 @@ Want to contribute? Here's how to get set up.
    ```bash
    npm ci
    ```
+
+   This also installs the optional `node-unrar-js` package, used for RAR subtitle archives. It embeds UnRAR under a non-GPL license: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md#separately-licensed-optional-component-unrar). The app builds and runs without it.
 
 3. Copy the environment example and configure:
 
@@ -60,7 +64,7 @@ Notes:
   `sabnzbd`), and can be changed in that file.
 - On startup, the devcontainer entrypoint repairs `/workspace` ownership to `node` only when an ownership mismatch is
   detected.
-- The devcontainer uses `node:24-trixie-slim` to stay aligned with the project runtime baseline.
+- The devcontainer image is `node:24-trixie-slim`, one major version behind the Docker image (Node 26).
 - Optional sidecars are available and not started by default:
   - `download-client` profile: Transmission + qBittorrent
   - `usenet-client` profile: SABnzbd
@@ -114,17 +118,20 @@ npm run build       # Build for production
 
 ## Pull Request Process
 
-1. Fork the repository and create your branch from `dev`
-2. Make your changes following the code style guidelines
-3. Add or update tests as needed
-4. Ensure all tests pass: `npm run test`
-5. Ensure type checking passes: `npm run check`
-6. Run formatting: `npm run format`
-7. Submit a pull request targeting `dev` with a clear description
+1. **Branch from `main`** in your fork, with a short descriptive name: `fix/subsource-rar-limit`, `feat/search-queue-filter`. Do not work on `main` itself.
+2. Make your changes, following the code style above. Add or update tests for what you changed.
+3. **Text in the interface goes through the translation files.** Add new strings to `messages/en.json`. Adding them to the other catalogs (`de`, `es`, `it`, `ru`) is welcome. If you don't, the maintainer adds them before merging. In user-facing text the app is called **Cineplague**. "Cinephage" names only upstream things, such as Cinephage Streaming or the Jellyfin plugin.
+4. Before opening the pull request, run:
+   - `npm run test`
+   - `npm run check`
+   - `npm run lint`
+   - `npm run format`
+5. **Open the pull request against `main`** of `p3pp01/Cineplague`, with a clear description and screenshots for UI changes.
+6. **The maintainer merges.** Pull requests are reviewed and merged by the maintainer only. They may ask for changes, rebase your branch, or squash small fixups. Contributors never push to `main`.
 
 ## Commit Messages
 
-We follow conventional commit messages:
+Use [conventional commits](https://www.conventionalcommits.org/):
 
 - `feat:` New features
 - `fix:` Bug fixes
@@ -138,32 +145,11 @@ Example: `feat: add subtitle auto-download scheduler`
 
 ## Releases
 
-The repository uses a two-branch delivery model:
-
-1. `dev` is the integration branch and the target for normal pull requests
-2. Pushes to `dev` run CI and publish preview Docker images tagged `dev` and `dev-YYYYMMDD-RUN`
-3. `main` is the only stable release branch
-4. Pushes to `main` run semantic-release, create the GitHub Release tag (for example `v0.7.0`), and publish stable Docker images from that release only
-5. Stable Docker tags are `latest` plus semver tags such as `0.7.0`, `0.7`, and `0`
-
-Supporting automation that updates project dependencies intentionally targets `dev`. [Renovate](https://docs.renovatebot.com/) opens version-update PRs against `dev` weekly. Patch and minor npm bumps auto-merge after a 3-day stability window once CI passes; GitHub Actions bumps auto-merge after 7 days. Major version bumps remain manual. The dependency dashboard issue tracks all pending updates. See [`renovate.json`](renovate.json) for the full policy.
-
-### Commit Types and Version Bumps
-
-| Commit Type                              | Version Bump  | Example                       |
-| ---------------------------------------- | ------------- | ----------------------------- |
-| `fix:`                                   | Patch (0.0.x) | `fix: correct login redirect` |
-| `feat:`                                  | Minor (0.x.0) | `feat: add dark mode`         |
-| `feat!:` or `BREAKING CHANGE:`           | Major (x.0.0) | `feat!: redesign API`         |
-| `docs:`, `test:`, `style:`, `chore(ci):` | No release    | `docs: update README`         |
-
-### Release Notes
-
-Use conventional commits on work merged through `dev` so semantic-release can compute the next stable version correctly when changes are promoted to `main`.
+Cineplague has no releases or published images yet: users build from `main`. A release process of its own will be described here once it exists. Upstream's semantic-release pipeline and its Docker image workflows were removed from the fork.
 
 ## Detailed Documentation
 
-For more detailed development guides:
+Cinephage's documentation also covers the code Cineplague inherited:
 
 - [Architecture Overview](https://docs.cinephage.net/explanation/architecture)
 - [Database schema](https://docs.cinephage.net/reference/database/schema-overview)
@@ -171,16 +157,14 @@ For more detailed development guides:
 - [Indexer definitions](https://docs.cinephage.net/reference/yaml/indexer-definitions)
 - [API reference](https://docs.cinephage.net/api)
 
+For writing tests, see [src/test/CONTRIBUTING.md](src/test/CONTRIBUTING.md).
+
 ## Reporting Issues
 
-When reporting issues, please include:
+Use the [issue forms on this fork](https://github.com/p3pp01/Cineplague/issues/new/choose). The quickest way to fill in a bug report is the in-app bug reporter: the bug icon in the sidebar, or **Settings → Monitoring → Report a Bug**. It collects the version, the error ID and redacted logs for you.
 
-- Clear description of the problem
-- Steps to reproduce
-- Expected vs actual behavior
-- Relevant logs or error messages
-- Your environment (OS, Node version, etc.)
+Security problems go through the [security policy](SECURITY.md), never a public issue.
 
 ## License
 
-By contributing to Cinephage, you agree that your contributions will be licensed under the GNU General Public License v3.0.
+By contributing to Cineplague, you agree that your contributions are licensed under the GNU General Public License v3.0 or later, the license of the project. See [LICENSE](LICENSE).

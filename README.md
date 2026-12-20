@@ -13,7 +13,8 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#features">Features</a> ·
   <a href="#screenshots">Screenshots</a> ·
-  <a href="#reporting-problems">Reporting problems</a>
+  <a href="#reporting-problems">Reporting problems</a> ·
+  <a href="#contributing">Contributing</a>
 </p>
 
 **Cineplague** is a fork of [Cinephage](https://github.com/Cinephage/Cinephage) that anyone can use. It is Cinephage with my own changes on top: a persistent search queue, AI subtitle translation, more subtitle providers, better anime and audio-language handling, safer imports and an Italian interface. Everything Cinephage does, Cineplague does too.
@@ -22,7 +23,7 @@ It is an independent fork. The Cinephage project does not maintain or endorse it
 
 ## What Cineplague adds
 
-These changes are on top of Cinephage's `dev` branch, which Cineplague follows.
+Cineplague started from Cinephage's `dev` branch, as of 15 December 2026. Upstream changes are brought in by hand, so Cineplague can be behind Cinephage for a while.
 
 ### Search
 
@@ -104,6 +105,7 @@ Open `http://localhost:3000` and follow the setup wizard.
 - **Updating**: `git pull`, then `docker compose up -d --build` again.
 - **Data**: `./config` holds the database and generated files; logs go to container stdout. Never mount `/app`.
 - **Behind a proxy**: set `BETTER_AUTH_URL` and `ORIGIN` to the public URL, or the External URL under **Settings → System**.
+- **RAR subtitle archives** (some SubSource subtitles) need the optional `node-unrar-js` package, which embeds UnRAR under its own license. To build without it, run `docker compose build --build-arg WITH_UNRAR=false`. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md#separately-licensed-optional-component-unrar).
 - **Coming from Cinephage**: Cineplague reads an existing `./config`. Back it up first. Cineplague adds its own tables, so going back to Cinephage afterwards is not guaranteed to be clean.
 
 Cinephage's documentation covers [bare metal](https://docs.cinephage.net/getting-started/installation/bare-metal) installs and the [environment variables](https://docs.cinephage.net/reference/environment-variables/). It applies to Cineplague too, except that its Docker page pulls the upstream image.
@@ -223,11 +225,17 @@ Taken from a running Cineplague instance with the Cineplague Dark theme.
 - Please don't take Cineplague problems to Cinephage's Discord or issue tracker. If you can reproduce a bug on plain Cinephage, report it [upstream](https://github.com/Cinephage/Cinephage/issues).
 - **[Security policy](SECURITY.md)**: how to report a vulnerability
 
+## Contributing
+
+Pull requests are welcome. Work on a branch of your fork and open the pull request against `main`. The maintainer reviews and merges it. [CONTRIBUTING.md](CONTRIBUTING.md) covers the setup, the checks to run and the conventions.
+
 ## Acknowledgments
 
 Cineplague exists because of [Cinephage](https://github.com/Cinephage/Cinephage) and its contributors. All the groundwork is theirs, and their [documentation](https://docs.cinephage.net/) and [Discord](https://discord.gg/scGCBTSWEt) are the place to learn how Cinephage works.
 
-Cinephage draws on [Radarr](https://github.com/Radarr/Radarr), [Sonarr](https://github.com/Sonarr/Sonarr), [Prowlarr](https://github.com/Prowlarr/Prowlarr) and [Bazarr](https://github.com/morpheus65535/bazarr) for the shape of its domain, and [Overseerr](https://github.com/sct/overseerr) for interface patterns. Scoring data from [Dictionarry](https://github.com/Dictionarry-Hub/database), metadata from [TMDB](https://www.themoviedb.org/), music metadata from MusicBrainz. Full attribution in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Cinephage draws on [Radarr](https://github.com/Radarr/Radarr), [Sonarr](https://github.com/Sonarr/Sonarr), [Prowlarr](https://github.com/Prowlarr/Prowlarr) and [Bazarr](https://github.com/morpheus65535/bazarr) for the shape of its domain, and [Overseerr](https://github.com/sct/overseerr) for interface patterns. Scoring data from [Dictionarry](https://github.com/Dictionarry-Hub/database), metadata from [TMDB](https://www.themoviedb.org/), music metadata from MusicBrainz, anime numbering from [TheXEM](https://thexem.info/). Full attribution in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 The name: Cinephage is _cine_ for motion pictures and _phage_ for devour. Cineplague is what happens when it spreads. The logo is a plague doctor with a beak of film.
 
@@ -237,8 +245,17 @@ Cinephage was built with AI assistance.
 
 ## Legal notice
 
-Cineplague is a media management tool. It does not host, store, or distribute any media content. All content comes from external sources you configure. Live TV/IPTV functionality depends entirely on third-party services.
+Cineplague is a media management tool. It does not host, store, or distribute any media content. All content comes from external sources you configure, and you are responsible for how you use them. Live TV/IPTV functionality depends entirely on third-party services.
+
+- **Not affiliated with Cinephage.** Cineplague is an independent fork. The Cinephage name belongs to the Cinephage project, and it is used here only to say where Cineplague comes from.
+- **AI subtitle translation sends data to a third party.** When you turn it on, the text of the subtitles being translated goes to the AI provider you configure. That provider's terms, privacy policy and prices apply. Nothing is sent unless you configure an AI backend and a translation or model comparison runs.
+- **Cinephage Streaming** (`api.cinephage.net`) is a service run by the Cinephage project, not by this fork, under its own terms.
 
 ## License
 
-Cineplague is free software under the [GNU General Public License v3.0](LICENSE) or later, like Cinephage. Copyright (C) 2025-2026 Cinephage Contributors; modified by p3pp01 since December 2026. Distributed without warranty, without even the implied warranty of merchantability or fitness for a particular purpose.
+Cineplague is free software under the [GNU General Public License v3.0](LICENSE) or later, like Cinephage. The Cineplague logo, favicon and banner are licensed the same way.
+
+- Copyright (C) 2025-2026 Cinephage Contributors
+- Modifications Copyright (C) 2026 p3pp01
+
+Distributed without warranty, without even the implied warranty of merchantability or fitness for a particular purpose. The optional UnRAR component is the one exception to the GPL licensing: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
