@@ -53,7 +53,7 @@ import { getLiveTvStreamService } from './LiveTvStreamService.js';
 import { unwrapCamoSegment, CamoUnwrapError } from './camo-unwrap.js';
 import { mergePlaylistUnwrapHeaders } from './playlist-unwrap.js';
 import { resolveHlsUrl } from '#lib/server/streaming/utils/hls-rewrite.js';
-import { resolveAndValidateUrl } from '#lib/server/http/ssrf-protection.js';
+import { fetchWithTimeout, resolveAndValidateUrl } from '#lib/server/http/ssrf-protection.js';
 
 const logger = createChildLogger({ module: 'HlsToTsConverter' });
 
@@ -792,7 +792,8 @@ async function fetchHlsUrl(
 		if (visitedUrls.has(currentUrl)) throw new Error('HLS redirect loop detected');
 		visitedUrls.add(currentUrl);
 		await validateHlsUrl(currentUrl);
-		const response = await fetch(currentUrl, { ...init, redirect: 'manual', signal });
+		// Pinned to the validated address (no second DNS lookup to rebind).
+		const response = await fetchWithTimeout(currentUrl, { ...init, redirect: 'manual', signal });
 		if (response.status < 300 || response.status >= 400) return response;
 		const location = response.headers.get('location');
 		if (!location) return response;

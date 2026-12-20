@@ -24,7 +24,11 @@ vi.mock('./LiveTvStreamService.js', () => ({
 }));
 
 vi.mock('#lib/server/http/ssrf-protection.js', () => ({
-	resolveAndValidateUrl: resolveAndValidateUrlMock
+	resolveAndValidateUrl: resolveAndValidateUrlMock,
+	// The pinned fetch is exercised in ssrf-protection.test.ts; here it
+	// defers to the stubbed global fetch.
+	fetchWithTimeout: (url: string, init: RequestInit) => fetch(url, init),
+	UnsafeUrlError: class UnsafeUrlError extends Error {}
 }));
 
 describe('HlsToTsConverter URL safety', () => {
