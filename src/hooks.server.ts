@@ -820,6 +820,9 @@ const customHandler: Handle = async ({ event, resolve }) => {
 			}
 
 			const isStreamingRoute = routePath.startsWith('/api/streaming/');
+			// Live TV relays bytes chosen by a third-party IPTV upstream, so its
+			// responses get the same sandbox as the streaming routes.
+			const isLiveTvStreamRoute = routePath.startsWith('/api/livetv/stream/');
 
 			requestLogger.debug('Incoming request');
 
@@ -863,6 +866,9 @@ const customHandler: Handle = async ({ event, resolve }) => {
 							continue;
 						}
 						response.headers.set(header, value);
+					}
+					if (isLiveTvStreamRoute) {
+						response.headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
 					}
 				}
 

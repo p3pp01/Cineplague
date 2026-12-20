@@ -121,8 +121,10 @@ async function readBoundedText(
 }
 
 function hasHlsContentType(response: Response): boolean {
-	const contentType = response.headers.get('content-type')?.toLowerCase() || '';
-	return contentType.includes('mpegurl') || contentType.includes('m3u8');
+	// Only the media type itself counts, not its parameters: an upstream must
+	// not turn `text/html; x=mpegurl` into an HLS response.
+	const essence = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+	return essence.includes('mpegurl') || essence.includes('m3u8');
 }
 
 async function inspectHlsResponse(
@@ -298,14 +300,10 @@ export async function handleStreamGet(
 						},
 						'[LiveTV Stream] Expected HLS but got non-playlist content'
 					);
-					return new Response(playlist, {
-						status: 200,
-						headers: {
-							'Content-Type': response.headers.get('content-type') || 'video/mp2t',
-							'Access-Control-Allow-Origin': '*',
-							'Cache-Control': 'no-store'
-						}
-					});
+					// Never relay it: the upstream chooses this body and its
+					// Content-Type, and served from the app origin an HTML or
+					// script body would run with the viewer's session.
+					throw new Error('Invalid HLS playlist received');
 				}
 
 				const rewritten = rewriteHlsPlaylistUrls(
@@ -468,7 +466,10 @@ export async function handleStreamHead(
 		return new Response(null, {
 			status: 200,
 			headers: {
-				'Content-Type': response.headers.get('content-type') || 'video/mp2t',
+				// The GET answers with one of these two types, never the upstream's.
+				'Content-Type': hasHlsContentType(response)
+					? HLS_RESPONSE_HEADERS['Content-Type']
+					: DIRECT_TS_RESPONSE_HEADERS['Content-Type'],
 				'Accept-Ranges': 'none',
 				'Access-Control-Allow-Origin': '*',
 				'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',

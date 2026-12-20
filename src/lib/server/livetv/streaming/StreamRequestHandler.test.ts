@@ -178,6 +178,64 @@ describe('Live TV stream request handler', () => {
 		}
 	);
 
+	it('refuses an HLS-typed upstream body that is not a playlist instead of relaying it', async () => {
+		fetchFromUrlMock.mockResolvedValue({
+			response: new Response('<html><script src="/x.js"></script></html>', {
+				status: 200,
+				headers: { 'Content-Type': 'application/vnd.apple.mpegurl' }
+			}),
+			finalUrl: 'https://provider.test/live/channel/index'
+		});
+
+		const { handleStreamGet } = await import('./StreamRequestHandler');
+		const response = await handleStreamGet(
+			'lineup-1',
+			new Request('http://cinephage.test/stream?format=hls'),
+			new URL('http://cinephage.test/stream?format=hls')
+		);
+
+		expect(response.status).toBe(502);
+		expect(response.headers.get('Content-Type')).toBe('application/json');
+		expect(await response.text()).not.toContain('<script');
+	});
+
+	it('does not treat a content type parameter mentioning mpegurl as HLS', async () => {
+		fetchFromUrlMock.mockResolvedValue({
+			response: new Response('<html>page</html>', {
+				status: 200,
+				headers: { 'Content-Type': 'text/html; x=mpegurl' }
+			}),
+			finalUrl: 'https://provider.test/live/channel/index'
+		});
+
+		const { handleStreamGet } = await import('./StreamRequestHandler');
+		const response = await handleStreamGet(
+			'lineup-1',
+			new Request('http://cinephage.test/stream?format=hls'),
+			new URL('http://cinephage.test/stream?format=hls')
+		);
+
+		expect(response.headers.get('Content-Type')).not.toContain('text/html');
+	});
+
+	it.each([
+		['text/html', 'video/mp2t'],
+		['application/vnd.apple.mpegurl; charset=utf-8', 'application/vnd.apple.mpegurl']
+	])(
+		'answers HEAD for an upstream %s with %s, never the upstream type',
+		async (upstream, expected) => {
+			fetchFromUrlMock.mockResolvedValue({
+				response: new Response(null, { status: 200, headers: { 'Content-Type': upstream } }),
+				finalUrl: 'https://provider.test/live/channel'
+			});
+
+			const { handleStreamHead } = await import('./StreamRequestHandler');
+			const response = await handleStreamHead('lineup-1', new URL('http://cinephage.test/stream'));
+
+			expect(response.headers.get('Content-Type')).toBe(expected);
+		}
+	);
+
 	it('fails safely when an explicit HLS playlist exceeds the response limit', async () => {
 		const oversizedPlaylist = '#EXTM3U\n' + 'x'.repeat(5 * 1024 * 1024 + 1);
 		fetchFromUrlMock.mockResolvedValue({
