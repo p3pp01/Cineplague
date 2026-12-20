@@ -4,6 +4,9 @@
 
 name: Auto Label Issues
 
+# Nothing by default; the job grants itself issues: write.
+permissions: {}
+
 on:
   issues:
     types: [opened]
