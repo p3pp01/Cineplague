@@ -59,6 +59,9 @@ import {
 } from './FileTransfer';
 import { getDownloadClientManager } from '../DownloadClientManager';
 import { joinCategoryPath } from '../core/client-utils.js';
+import { checkUsenetSourceDeletable } from './usenet-cleanup-guard.js';
+import { RootFolderService } from '../RootFolderService.js';
+import { isPathAllowed } from '#lib/server/filesystem/path-guard.js';
 import { ARCHIVE_ONLY_IMPORT_ERROR, containsArchives } from './archive-content.js';
 import { unlink, rm, writeFile } from 'fs/promises';
 import { ReleaseParser } from '#lib/server/indexers/parser/ReleaseParser.js';
@@ -118,6 +121,29 @@ import { parseRelease } from '#lib/server/indexers/parser/ReleaseParser.js';
 import { isImportedQueueStatus, type QueueStatus } from '#lib/types/queue.js';
 
 const logger = createChildLogger({ logDomain: 'imports' as const });
+
+/**
+ * Folders a download client shares between many downloads: its download and
+ * temp roots and their per-category staging folders (#532).
+ */
+function clientSharedRoots(clientConfig: {
+	downloadPathLocal?: string | null;
+	tempPathLocal?: string | null;
+	movieCategory?: string | null;
+	tvCategory?: string | null;
+}): string[] {
+	const roots: string[] = [];
+	for (const base of [clientConfig.downloadPathLocal, clientConfig.tempPathLocal]) {
+		if (!base) continue;
+		roots.push(base);
+		for (const category of [clientConfig.movieCategory, clientConfig.tvCategory]) {
+			if (!category) continue;
+			const joined = joinCategoryPath(base, category);
+			if (joined) roots.push(joined);
+		}
+	}
+	return roots;
+}
 
 export type ImportFailureStage =
 	| 'path_resolution'
@@ -712,18 +738,10 @@ export class ImportService extends EventEmitter {
 			tvCategory?: string | null;
 		}
 	): boolean {
-		const roots: string[] = [];
-		for (const base of [clientConfig.downloadPathLocal, clientConfig.tempPathLocal]) {
-			if (!base) continue;
-			roots.push(base);
-			for (const category of [clientConfig.movieCategory, clientConfig.tvCategory]) {
-				if (!category) continue;
-				const joined = joinCategoryPath(base, category);
-				if (joined) roots.push(joined);
-			}
-		}
 		const target = resolve(outputPath.replace(/\/+$/, ''));
-		return roots.some((root) => resolve(root.replace(/\/+$/, '')) === target);
+		return clientSharedRoots(clientConfig).some(
+			(root) => resolve(root.replace(/\/+$/, '')) === target
+		);
 	}
 
 	/**
@@ -1986,7 +2004,7 @@ export class ImportService extends EventEmitter {
 			canMoveFiles &&
 			importOptions.effectiveImportMode !== ImportMode.Symlink
 		) {
-			this.cleanupUsenetSource(queueItem.outputPath).catch((err) => {
+			this.cleanupUsenetSource(queueItem.outputPath, queueItem.downloadClientId).catch((err) => {
 				logger.warn(
 					{
 						outputPath: queueItem.outputPath,
@@ -2370,7 +2388,7 @@ export class ImportService extends EventEmitter {
 				canMoveFiles &&
 				importOptions?.effectiveImportMode !== ImportMode.Symlink
 			) {
-				this.cleanupUsenetSource(queueItem.outputPath).catch((err) => {
+				this.cleanupUsenetSource(queueItem.outputPath, queueItem.downloadClientId).catch((err) => {
 					logger.warn(
 						{
 							outputPath: queueItem.outputPath,
@@ -4355,22 +4373,11 @@ export class ImportService extends EventEmitter {
 	 * Usenet downloads don't need to be kept for seeding, so we can delete
 	 * the source folder after successful import to save disk space.
 	 */
-	private async cleanupUsenetSource(sourcePath: string): Promise<void> {
+	private async cleanupUsenetSource(
+		sourcePath: string,
+		downloadClientId: string | null | undefined
+	): Promise<void> {
 		try {
-			// Safety check: Don't delete paths that are too short or look like base directories
-			// A valid usenet download path should have the download name as a subfolder
-			const pathParts = sourcePath.split('/').filter((p) => p.length > 0);
-			if (pathParts.length < 4) {
-				logger.warn(
-					{
-						sourcePath,
-						pathDepth: pathParts.length
-					},
-					'[ImportService] Refusing to delete path that looks like a base directory'
-				);
-				return;
-			}
-
 			// Check if it exists first
 			const exists = await fileExists(sourcePath);
 			if (!exists) {
@@ -4378,13 +4385,37 @@ export class ImportService extends EventEmitter {
 				return;
 			}
 
+			// The path is the download client's word: delete only what is plainly
+			// this download's own folder (see usenet-cleanup-guard.ts).
+			const clients = await getDownloadClientManager().getEnabledClients();
+			const clientConfig = clients.find((c) => c.client.id === downloadClientId)?.client;
+			const libraryRoots = (await new RootFolderService().getFolders()).map(
+				(folder) => folder.path
+			);
+			const check = await checkUsenetSourceDeletable(sourcePath, {
+				clientRoots: [clientConfig?.downloadPathLocal, clientConfig?.tempPathLocal].filter(
+					(root): root is string => Boolean(root)
+				),
+				sharedRoots: clientConfig ? clientSharedRoots(clientConfig) : [],
+				libraryRoots,
+				isAllowed: isPathAllowed
+			});
+			if (check.refusal !== null) {
+				logger.warn(
+					{ sourcePath, downloadClientId, reason: check.refusal },
+					'[ImportService] Refusing to delete usenet source'
+				);
+				return;
+			}
+			const targetPath = check.realPath;
+
 			// Check if it's a file or directory
-			const stats = await stat(sourcePath);
+			const stats = await stat(targetPath);
 
 			if (stats.isDirectory()) {
-				await rm(sourcePath, { recursive: true, force: true });
+				await rm(targetPath, { recursive: true, force: true });
 			} else {
-				await unlink(sourcePath);
+				await unlink(targetPath);
 			}
 
 			logger.info(
