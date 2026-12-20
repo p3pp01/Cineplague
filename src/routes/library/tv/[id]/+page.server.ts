@@ -22,6 +22,8 @@ import { tmdb } from '#lib/server/tmdb.js';
 import { getMetadataProviderConfig } from '#lib/server/metadata/provider-settings.js';
 import { getLanguageProfileService } from '#lib/server/subtitles/services/LanguageProfileService.js';
 import { getLanguageSettingsService } from '#lib/server/subtitles/services/LanguageSettingsService.js';
+import { getAudioPreferenceDisplay } from '#lib/server/languages/audio-preference-display.js';
+import type { AudioPreferenceDisplay } from '#lib/shared/audio-preference-display.js';
 import type {
 	EffectiveSubtitleRequirements,
 	EffectiveLanguageProfile,
@@ -188,6 +190,8 @@ export interface LibrarySeriesPageData {
 	/** The profile governing the series plus the level it was resolved from. */
 	effectiveLanguageProfile: EffectiveLanguageProfile | null;
 	effectiveSubtitleRequirements: EffectiveSubtitleRequirements | null;
+	/** Read-only audio preference in force, with the files' measured audio. */
+	audioPreference: AudioPreferenceDisplay;
 	/** Language profiles available for the per-item subtitle profile override. */
 	languageProfiles: Array<{ id: string; name: string }>;
 	/** Instance default for original-title display (language_settings.prefer_original_title). */
@@ -320,12 +324,23 @@ export const load: PageServerLoad = async ({ params }): Promise<LibrarySeriesPag
 	// ONE batched pass over the already-fetched rows + the series' effective
 	// profile (constant query count - safe for very large libraries).
 	const profileService = getLanguageProfileService();
-	const [effectiveLanguageProfile, effectiveSubtitleRequirements, episodeSubtitleCounts] =
-		await Promise.all([
-			profileService.getEffectiveProfileForSeries(id),
-			profileService.getEffectiveSubtitleRequirements({ seriesId: id }),
-			profileService.getSeriesEpisodeSubtitleCounts(id, subtitlesByEpisode)
-		]);
+	const [
+		effectiveLanguageProfile,
+		effectiveSubtitleRequirements,
+		episodeSubtitleCounts,
+		audioPreference
+	] = await Promise.all([
+		profileService.getEffectiveProfileForSeries(id),
+		profileService.getEffectiveSubtitleRequirements({ seriesId: id }),
+		profileService.getSeriesEpisodeSubtitleCounts(id, subtitlesByEpisode),
+		getAudioPreferenceDisplay(
+			'series',
+			id,
+			allFiles.map(
+				(file) => (file.mediaInfo as EpisodeFileInfo['mediaInfo'])?.audioLanguages ?? null
+			)
+		)
+	]);
 	const languageSettings = await getLanguageSettingsService().get();
 	const preferOriginalTitleDefault = languageSettings.preferOriginalTitle;
 
@@ -505,6 +520,7 @@ export const load: PageServerLoad = async ({ params }): Promise<LibrarySeriesPag
 		libraryName,
 		effectiveLanguageProfile,
 		effectiveSubtitleRequirements,
+		audioPreference,
 		languageProfiles,
 		preferOriginalTitleDefault
 	};

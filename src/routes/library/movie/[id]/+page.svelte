@@ -15,6 +15,7 @@
 	import { SubtitleSearchModal, TranslateWithAiModal } from '#lib/components/subtitles/index.js';
 	import SubtitleSyncModal from '#lib/components/subtitles/SubtitleSyncModal.svelte';
 	import SubtitleRequirementsSection from '#lib/components/subtitles/SubtitleRequirementsSection.svelte';
+	import AudioPreferenceSection from '#lib/components/library/AudioPreferenceSection.svelte';
 	import DeleteConfirmationModal from '#lib/components/ui/modal/DeleteConfirmationModal.svelte';
 	import {
 		ConfirmationModal,
@@ -957,13 +958,21 @@
 		readOnly={!isAdminUser}
 	/>
 
+	<!-- Audio languages in force (read-only, from the language profile) -->
+	<AudioPreferenceSection
+		audio={data.audioPreference}
+		profileName={data.effectiveLanguageProfile?.profile.name ?? null}
+		source={data.effectiveLanguageProfile?.source ?? null}
+		audioShortfall={data.movie.languageShortfall ?? false}
+		showSettingsLink={isAdminUser}
+	/>
+
 	<!-- Subtitle requirements (per-item override editing) -->
 	<SubtitleRequirementsSection
 		requirements={data.effectiveSubtitleRequirements?.requirements ?? []}
 		missingKeys={missingRequirementKeys}
 		source={data.effectiveSubtitleRequirements?.source ?? null}
 		profileName={data.effectiveLanguageProfile?.profile.name ?? null}
-		audioShortfall={data.movie.languageShortfall ?? false}
 		editable={isAdminUser}
 		saving={savingRequirements}
 		onSave={handleRequirementsSave}

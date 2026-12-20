@@ -52,9 +52,6 @@
 		source?: string | null;
 		/** Name of the governing profile (for the inherited label). */
 		profileName?: string | null;
-		/** True when probed audio languages contradict the effective audio
-		 * preference (import verifier, phase D) - renders a warning badge. */
-		audioShortfall?: boolean;
 		editable?: boolean;
 		saving?: boolean;
 		/** Persist the list; called with null to clear the override. */
@@ -68,7 +65,6 @@
 		missingKeys = [],
 		source = null,
 		profileName = null,
-		audioShortfall = false,
 		editable = false,
 		saving = false,
 		onSave,
@@ -147,11 +143,6 @@
 			>
 		{:else if profileName}
 			<span class="badge badge-ghost badge-sm">{profileName}</span>
-		{/if}
-		{#if audioShortfall}
-			<span class="badge badge-sm badge-warning" title={m.library_audioShortfall_title()}>
-				{m.library_audioShortfall_badge()}
-			</span>
 		{/if}
 	</div>
 
