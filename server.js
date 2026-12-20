@@ -94,33 +94,42 @@ function isTrustedProxyPeer(address) {
 	return true;
 }
 
+// One listener, so the order is explicit: it runs ahead of adapter-node's own
+// request listener. (Two prepended listeners run last-registered first, which
+// once let the protocol step copy a client's X-Forwarded-Proto before the
+// scrub deleted it.)
 server.prependListener('request', (req) => {
-	const socketIp = normalizeSocketAddress(req.socket?.remoteAddress);
-	if (!socketIp || isTrustedProxyPeer(socketIp)) return;
-	// A direct client is not a proxy: none of these headers may be honoured.
-	// X-Forwarded-For becomes the socket address (per-client rate limiting);
-	// the host/proto pair is dropped so a direct client cannot nominate its own
-	// origin for Better Auth's origin check or fake the TLS scheme.
-	req.headers['x-forwarded-for'] = socketIp;
-	delete req.headers['x-forwarded-host'];
-	delete req.headers['x-forwarded-proto'];
-});
+	const headers = req.headers;
+	if (!headers) return;
 
-if (deriveProtocolFromSocket) {
-	// Runs ahead of adapter-node's own request listener, so the header is in place
-	// before the adapter resolves the origin. A proxy that states the scheme wins;
-	// one that only forwards a host keeps the adapter's previous behaviour.
-	server.prependListener('request', (req) => {
-		const headers = req.headers;
-		if (!headers || headers[SOCKET_PROTOCOL_HEADER]) return;
+	// The internal protocol header is only ever set here, never by a client
+	// or a proxy.
+	if (deriveProtocolFromSocket) delete headers[SOCKET_PROTOCOL_HEADER];
+
+	const socketIp = normalizeSocketAddress(req.socket?.remoteAddress);
+	if (socketIp && !isTrustedProxyPeer(socketIp)) {
+		// A direct client is not a proxy: none of these headers may be honoured.
+		// X-Forwarded-For becomes the socket address (per-client rate limiting);
+		// the host/proto pair and RFC 7239 Forwarded are dropped so a direct
+		// client cannot nominate its own origin for Better Auth's origin check
+		// or fake the TLS scheme.
+		headers['x-forwarded-for'] = socketIp;
+		delete headers['x-forwarded-host'];
+		delete headers['x-forwarded-proto'];
+		delete headers['forwarded'];
+	}
+
+	if (deriveProtocolFromSocket) {
+		// A proxy that states the scheme wins; one that only forwards a host
+		// keeps the adapter's previous behaviour.
 		const forwarded = (headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
 		if (forwarded === 'http' || forwarded === 'https') {
 			headers[SOCKET_PROTOCOL_HEADER] = forwarded;
 		} else if (!headers['x-forwarded-host'] && !headers['forwarded']) {
 			headers[SOCKET_PROTOCOL_HEADER] = req.socket?.encrypted ? 'https' : 'http';
 		}
-	});
-}
+	}
+});
 
 // Set keepAliveTimeout to 65 seconds (higher than typical proxy timeouts of 60s)
 // This prevents 502 errors from connection reuse issues
