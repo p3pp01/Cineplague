@@ -1,4 +1,4 @@
-import { withBase } from '#lib/paths.js';
+import { openTranslationJobsStream } from './translation-jobs-stream.js';
 import type { TranslationJobView } from '#lib/types/subtitle-translation.js';
 
 /**
@@ -25,16 +25,10 @@ export class ActiveTranslations {
 		return this.jobs.filter((job) => job.movieId === movieId);
 	}
 
-	/** Open the stream; returns the function that closes it. */
+	/** Open the stream, reconnecting when it drops; returns the function that closes it. */
 	connect(): () => void {
-		const source = new EventSource(withBase('/api/subtitles/translation/jobs/events'));
-		source.addEventListener('jobs', (event) => {
-			try {
-				this.jobs = JSON.parse((event as MessageEvent).data) as TranslationJobView[];
-			} catch {
-				// A malformed message changes nothing; the next one comes within 5 s.
-			}
+		return openTranslationJobsStream((jobs) => {
+			this.jobs = jobs;
 		});
-		return () => source.close();
 	}
 }

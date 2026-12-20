@@ -14,7 +14,6 @@
 	} from '@lucide/svelte';
 	import { ConfirmationModal } from '#lib/components/ui/modal/index.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { withBase } from '#lib/paths.js';
 	import { resolvePath } from '#lib/utils/routing.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
 	import {
@@ -24,6 +23,7 @@
 		revertSubtitleTranslationReview
 	} from '#lib/api/subtitle-translation.js';
 	import { translationPhaseLabel } from './translation-labels.js';
+	import { openTranslationJobsStream } from './translation-jobs-stream.js';
 	import type {
 		TranslationJobStatus,
 		TranslationJobView,
@@ -72,10 +72,8 @@
 
 	onMount(() => {
 		void loadRecent();
-		const source = new EventSource(withBase('/api/subtitles/translation/jobs/events'));
 		let previousIds = '';
-		source.addEventListener('jobs', (event) => {
-			const jobs = JSON.parse((event as MessageEvent).data) as TranslationJobView[];
+		const closeStream = openTranslationJobsStream((jobs) => {
 			const ids = jobs.map((j) => j.id).join(',');
 			// A job left the active list: it is now in the history.
 			if (loaded && ids !== previousIds) void loadRecent();
@@ -85,7 +83,7 @@
 		});
 		const clock = setInterval(() => (now = Date.now()), 1000);
 		return () => {
-			source.close();
+			closeStream();
 			clearInterval(clock);
 		};
 	});
