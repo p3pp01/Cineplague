@@ -7640,5 +7640,17 @@
 	"notifications_event_subtitle_translation_attention": "Traducción de subtítulos con IA requiere tu atención",
 	"activity_translations_logHearingImpaired": "Notas para personas sordas quitadas de la fuente: {changed} líneas acortadas, {removed} líneas eliminadas",
 	"activity_translations_hearingImpairedRemoved": "Sin notas para personas sordas: {changed} líneas acortadas, {removed} eliminadas",
-	"activity_translations_logResumed": "Guardando de nuevo la traducción del intento anterior: sin nuevas llamadas al modelo"
+	"activity_translations_logResumed": "Guardando de nuevo la traducción del intento anterior: sin nuevas llamadas al modelo",
+	"legal_menuItem": "Avisos legales",
+	"legal_title": "Avisos legales",
+	"legal_version": "Versión {version}",
+	"legal_fork": "Cineplague es un fork independiente de Cinephage. El proyecto Cinephage no lo mantiene ni lo respalda.",
+	"legal_license": "Este programa es software libre: puede redistribuirlo y/o modificarlo según los términos de la Licencia Pública General GNU publicada por la Free Software Foundation, ya sea la versión 3 de la licencia o (a su elección) cualquier versión posterior.",
+	"legal_warranty": "Este programa se distribuye con la esperanza de que sea útil, pero SIN NINGUNA GARANTÍA, ni siquiera la garantía implícita de COMERCIABILIDAD o IDONEIDAD PARA UN PROPÓSITO PARTICULAR. Consulte la Licencia Pública General GNU para más detalles.",
+	"legal_unrar": "Las compilaciones que incluyen el componente opcional UnRAR, usado para archivos de subtítulos RAR, lo usan bajo su propia licencia: la única excepción a la GPL.",
+	"legal_tmdb": "Este producto usa la API de TMDB, pero no está respaldado ni certificado por TMDB.",
+	"legal_linkLicense": "Licencia (GPL-3.0)",
+	"legal_linkSource": "Código fuente",
+	"legal_linkNotices": "Avisos de terceros",
+	"legal_linkUpstream": "Cinephage (upstream)"
 }
