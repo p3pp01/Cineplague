@@ -23,8 +23,7 @@ export function sniffRasterImageType(body: Uint8Array): RasterImageType | null {
 	) {
 		return 'image/png';
 	}
-	const ascii = (start: number, end: number) =>
-		String.fromCharCode(...body.subarray(start, end));
+	const ascii = (start: number, end: number) => String.fromCharCode(...body.subarray(start, end));
 	if (body.length >= 6 && (ascii(0, 6) === 'GIF87a' || ascii(0, 6) === 'GIF89a')) {
 		return 'image/gif';
 	}

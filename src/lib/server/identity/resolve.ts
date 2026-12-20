@@ -71,9 +71,7 @@ export async function hasOtherExternalIdentity(
 		.select({ providerId: account.providerId })
 		.from(account)
 		.where(eq(account.userId, userId));
-	return rows.some(
-		(row) => row.providerId !== 'credential' && row.providerId !== exceptProviderId
-	);
+	return rows.some((row) => row.providerId !== 'credential' && row.providerId !== exceptProviderId);
 }
 
 /**

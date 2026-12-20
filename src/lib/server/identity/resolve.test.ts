@@ -180,9 +180,9 @@ describe('OIDC link by verified email (SEC-05)', () => {
 		const local = await seedUser({ username: 'localperson', email: 'local@corp.example' });
 		await seedIdentity(local, 'credential', local);
 
-		expect(
-			await findUserIdByVerifiedEmail(identity('LOCAL@corp.example', 'sso-local'))
-		).toBe(local);
+		expect(await findUserIdByVerifiedEmail(identity('LOCAL@corp.example', 'sso-local'))).toBe(
+			local
+		);
 	});
 
 	it('never adopts an account whose email came from Plex, Jellyfin or Emby', async () => {
@@ -192,9 +192,7 @@ describe('OIDC link by verified email (SEC-05)', () => {
 			const provisioned = await seedUser({ username: `from${providerId}`, email });
 			await seedIdentity(provisioned, providerId, `${providerId}-subject`);
 
-			expect(
-				await findUserIdByVerifiedEmail(identity(email, `sso-${providerId}`))
-			).toBeNull();
+			expect(await findUserIdByVerifiedEmail(identity(email, `sso-${providerId}`))).toBeNull();
 		}
 	});
 });
