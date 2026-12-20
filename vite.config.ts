@@ -13,6 +13,7 @@ import { defineConfig } from 'vitest/config';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { normalizeBasePath } from './src/lib/paths.js';
+import { optionalUnrar } from './src/lib/build/optional-unrar.js';
 
 /**
  * URL prefix to serve the app under (e.g. `/cinephage`), fixed at build time
@@ -53,6 +54,8 @@ function eagerInitPlugin(): Plugin {
 
 export default defineConfig({
 	plugins: [
+		// node-unrar-js (RAR subtitle archives) is optional: see src/lib/build/optional-unrar.ts.
+		optionalUnrar(),
 		paraglideVitePlugin({
 			project: './project.inlang',
 			outdir: './src/lib/paraglide',

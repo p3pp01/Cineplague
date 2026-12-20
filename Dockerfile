@@ -19,7 +19,13 @@ COPY .npmrc ./
 
 ENV NODE_OPTIONS="--max-old-space-size=4096"
 
-RUN npm ci
+# RAR subtitle archives (SubSource) need node-unrar-js, which embeds RARLAB's
+# UnRAR library under its own non-GPL license (see THIRD-PARTY-NOTICES.md).
+# --build-arg WITH_UNRAR=false builds without it: RAR archives then fail to read.
+ARG WITH_UNRAR=true
+
+RUN npm ci \
+	&& if [ "$WITH_UNRAR" = "false" ]; then rm -rf node_modules/node-unrar-js; fi
 
 COPY src ./src
 COPY static ./static
