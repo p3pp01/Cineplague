@@ -29,7 +29,7 @@
 		RenameStreamEvent
 	} from '#lib/library/naming/types.js';
 	import { chunkFileIds } from '#lib/library/naming/batch-rename.js';
-	import { safeExternalUrl } from '#lib/shared/url-safety.js';
+	import { safeInternalPath } from '#lib/shared/url-safety.js';
 
 	// State
 	let loading = $state(true);
@@ -53,9 +53,10 @@
 	const hasUnsavedDraft = $derived(page.url.searchParams.get('unsaved') === '1');
 	// returnTo comes from the URL and is bound straight into an href. Svelte
 	// does not filter schemes, so `?returnTo=javascript:...` would run script
-	// in this admin page when the back link is clicked.
+	// in this admin page when the back link is clicked, and an absolute URL
+	// would be an open redirect: only paths on this origin are accepted.
 	const returnTo = $derived(
-		safeExternalUrl(page.url.searchParams.get('returnTo')) ??
+		safeInternalPath(page.url.searchParams.get('returnTo')) ??
 			resolvePath('/settings/library/naming')
 	);
 
