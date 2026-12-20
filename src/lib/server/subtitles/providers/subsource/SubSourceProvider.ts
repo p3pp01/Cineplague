@@ -45,6 +45,7 @@ import {
 	type SubSourceSubtitle,
 	type SubSourceTitle
 } from './types';
+import { readSubtitleResponse } from '../../download-limits.js';
 
 const logger = createChildLogger({ logDomain: 'subtitles' as const });
 
@@ -257,7 +258,7 @@ export class SubSourceProvider extends BaseSubtitleProvider {
 				'*/*'
 			);
 			// ZIP or RAR: the download service opens either archive.
-			return Buffer.from(await response.arrayBuffer());
+			return await readSubtitleResponse(response);
 		} catch (error) {
 			this.logError('download', error);
 			throw error;

@@ -27,6 +27,7 @@ import { extractFromZip } from '../mixins';
 import { AuthenticationError, ConfigurationError } from '../../errors/ProviderErrors';
 import { languageSatisfies } from '../../requirement-matcher';
 import { normalizeLanguageTag } from '#lib/server/languages/normalize.js';
+import { readSubtitleResponse } from '../../download-limits.js';
 
 /**
  * Map a Betaseries language marker to a canonical tag.
@@ -272,7 +273,7 @@ export class BetaseriesProvider extends BaseSubtitleProvider implements ISubtitl
 			timeout: 30000
 		});
 
-		const content = Buffer.from(await response.arrayBuffer());
+		const content = await readSubtitleResponse(response);
 
 		// Check if it's a ZIP
 		if (content[0] === 0x50 && content[1] === 0x4b) {

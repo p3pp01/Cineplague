@@ -23,6 +23,7 @@ const logger = createChildLogger({ logDomain: 'subtitles' as const });
 import * as cheerio from 'cheerio';
 import { extractFromZip } from '../mixins';
 import { AuthenticationError, DownloadLimitExceeded } from '../../errors/ProviderErrors';
+import { readSubtitleResponse } from '../../download-limits.js';
 
 const LOGIN_URL = `${LEGENDASDIVX_BASE_URL}/forum/ucp.php?mode=login`;
 const SEARCH_URL = `${LEGENDASDIVX_BASE_URL}/modules.php`;
@@ -286,7 +287,7 @@ export class LegendasdivxProvider extends BaseSubtitleProvider implements ISubti
 			timeout: 30000
 		});
 
-		const content = Buffer.from(await response.arrayBuffer());
+		const content = await readSubtitleResponse(response);
 
 		// Check if it's a ZIP
 		if (content[0] === 0x50 && content[1] === 0x4b) {

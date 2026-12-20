@@ -30,6 +30,7 @@ import { extractFromZip } from '../mixins';
 import { languageSatisfies } from '../../requirement-matcher';
 import { ConfigurationError } from '../../errors/ProviderErrors';
 import { normalizeLanguageTag } from '#lib/server/languages/normalize.js';
+import { readSubtitleResponse } from '../../download-limits.js';
 
 /**
  * Resolve an Assrt subtitle's language from its metadata list.
@@ -204,7 +205,7 @@ export class AssrtProvider extends BaseSubtitleProvider implements ISubtitleProv
 		}
 
 		const downloadResponse = await this.fetchWithTimeout(file.url, { timeout: 30000 });
-		const content = Buffer.from(await downloadResponse.arrayBuffer());
+		const content = await readSubtitleResponse(downloadResponse);
 
 		// Check if it's a ZIP
 		if (content[0] === 0x50 && content[1] === 0x4b) {

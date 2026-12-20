@@ -49,6 +49,7 @@ import type {
 	AnimeToshoTorrent,
 	AnimeToshoTrackInfo
 } from './types';
+import { readSubtitleResponse } from '../../download-limits.js';
 
 const logger = createChildLogger({ logDomain: 'subtitles' as const });
 
@@ -370,7 +371,7 @@ export class AnimeToshoProvider extends BaseSubtitleProvider {
 			});
 			if (!response.ok) this.throwForStatus(response.status, 'Attachment download');
 
-			const content = Buffer.from(await response.arrayBuffer());
+			const content = await readSubtitleResponse(response);
 			return isXzContent(content) ? await decompressXz(content, MAX_TRACK_BYTES) : content;
 		} catch (error) {
 			this.logError('download', error);

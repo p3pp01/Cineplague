@@ -46,6 +46,7 @@ import {
 	TimeoutError
 } from '../../errors/ProviderErrors';
 import { assertSubtitleFetchUrlSafe } from '../../download-safety.js';
+import { readSubtitleResponse } from '../../download-limits.js';
 
 const logger = createChildLogger({ logDomain: 'subtitles' as const });
 
@@ -311,7 +312,7 @@ export class PodnapisiProvider extends BaseSubtitleProvider {
 				throw new Error(`Download failed: ${response.status}`);
 			}
 
-			return Buffer.from(await response.arrayBuffer());
+			return await readSubtitleResponse(response);
 		} catch (error) {
 			this.logError('download', error);
 			throw error;

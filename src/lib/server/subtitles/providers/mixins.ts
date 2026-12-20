@@ -11,6 +11,10 @@ import { createChildLogger } from '#lib/logging/index.js';
 
 const logger = createChildLogger({ logDomain: 'subtitles' as const });
 import { unzipSync } from 'fflate';
+import {
+	MAX_SUBTITLE_ARCHIVE_ENTRIES,
+	MAX_SUBTITLE_UNCOMPRESSED_BYTES
+} from '../download-limits.js';
 
 // ============================================================================
 // RETRY MIXIN
@@ -286,6 +290,35 @@ export function isSubtitleFile(filename: string): boolean {
 }
 
 /**
+ * Unpack the entries of a ZIP that are worth keeping, inside the archive caps.
+ *
+ * fflate inflates every entry it is not told to skip, sized by the archive's
+ * own headers, so the filter is what keeps a zip bomb (huge or countless
+ * entries) from reaching memory. Directories, and non-subtitles when
+ * `subtitlesOnly`, are skipped without being inflated; an archive whose kept
+ * entries pass the entry or size caps is rejected as a whole.
+ */
+function unzipWithinLimits(data: Buffer, subtitlesOnly: boolean): Record<string, Uint8Array> {
+	let entries = 0;
+	let uncompressedBytes = 0;
+	return unzipSync(new Uint8Array(data), {
+		filter: (file) => {
+			if (file.name.endsWith('/')) return false;
+			if (subtitlesOnly && !isSubtitleFile(file.name)) return false;
+			entries += 1;
+			uncompressedBytes += file.originalSize;
+			if (entries > MAX_SUBTITLE_ARCHIVE_ENTRIES) {
+				throw new Error(`Subtitle archive has more than ${MAX_SUBTITLE_ARCHIVE_ENTRIES} entries`);
+			}
+			if (uncompressedBytes > MAX_SUBTITLE_UNCOMPRESSED_BYTES) {
+				throw new Error('Subtitle archive unpacks beyond the size limit');
+			}
+			return true;
+		}
+	});
+}
+
+/**
  * Extract subtitle from a ZIP archive
  *
  * Based on Bazarr's ProviderSubtitleArchiveMixin
@@ -297,16 +330,10 @@ export function extractFromZip(
 	const { subtitlesOnly = true, preferredLanguage, episodeNumber } = options;
 
 	try {
-		const decompressed = unzipSync(new Uint8Array(data));
+		const decompressed = unzipWithinLimits(data, subtitlesOnly);
 		const files: ExtractedFile[] = [];
 
 		for (const [filename, content] of Object.entries(decompressed)) {
-			// Skip directories
-			if (filename.endsWith('/')) continue;
-
-			// Filter to subtitles only
-			if (subtitlesOnly && !isSubtitleFile(filename)) continue;
-
 			files.push({
 				filename,
 				content: Buffer.from(content as Uint8Array)
@@ -388,13 +415,10 @@ function findBestSubtitleInArchive(
  */
 export function extractAllFromZip(data: Buffer): ExtractedFile[] {
 	try {
-		const decompressed = unzipSync(new Uint8Array(data));
+		const decompressed = unzipWithinLimits(data, true);
 		const files: ExtractedFile[] = [];
 
 		for (const [filename, content] of Object.entries(decompressed)) {
-			if (filename.endsWith('/')) continue;
-			if (!isSubtitleFile(filename)) continue;
-
 			files.push({
 				filename,
 				content: Buffer.from(content as Uint8Array)

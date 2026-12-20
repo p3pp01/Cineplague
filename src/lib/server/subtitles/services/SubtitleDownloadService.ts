@@ -41,13 +41,11 @@ import { subtitleBytesToUtf8 } from '../encoding.js';
 
 const logger = createChildLogger({ logDomain: 'subtitles' as const });
 
-/**
- * Hostile/misbehaving providers must not be able to exhaust memory: subtitles
- * are tiny, so anything beyond these caps is rejected before extraction.
- */
-const MAX_SUBTITLE_DOWNLOAD_BYTES = 25 * 1024 * 1024; // 25 MB (multi-sub archives)
-const MAX_SUBTITLE_ARCHIVE_ENTRIES = 200;
-const MAX_SUBTITLE_UNCOMPRESSED_BYTES = 50 * 1024 * 1024; // 50 MB
+import {
+	MAX_SUBTITLE_ARCHIVE_ENTRIES,
+	MAX_SUBTITLE_DOWNLOAD_BYTES,
+	MAX_SUBTITLE_UNCOMPRESSED_BYTES
+} from '../download-limits.js';
 import { normalizeLanguageTag } from '#lib/server/languages/normalize.js';
 import type {
 	SubtitleSearchResult,

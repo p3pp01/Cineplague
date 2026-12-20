@@ -37,6 +37,7 @@ import {
 	AuthenticationError,
 	ConfigurationError
 } from '../../errors/ProviderErrors';
+import { readSubtitleResponse } from '../../download-limits.js';
 
 const API_BASE_URL = 'https://api.opensubtitles.com/api/v1';
 const DEFAULT_USER_AGENT = 'Cinephage v1.0';
@@ -257,7 +258,7 @@ export class OpenSubtitlesProvider extends BaseSubtitleProvider {
 				throw new Error(`Download failed: ${fileResponse.status} ${fileResponse.statusText}`);
 			}
 
-			const buffer = Buffer.from(await fileResponse.arrayBuffer());
+			const buffer = await readSubtitleResponse(fileResponse);
 
 			logger.debug(
 				{

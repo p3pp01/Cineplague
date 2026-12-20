@@ -38,6 +38,7 @@ import {
 	type GestdownSubtitle,
 	type GestdownShow
 } from './types';
+import { readSubtitleResponse } from '../../download-limits.js';
 
 /** API hosts, tried in order: the new name first, the old one as a fallback. */
 export const SUBVAULT_API_HOSTS = ['https://api.subvault.tv', 'https://api.gestdown.info'] as const;
@@ -232,7 +233,7 @@ export class GestdownProvider extends BaseSubtitleProvider {
 				this.handleErrorResponse(response);
 			}
 
-			return Buffer.from(await response.arrayBuffer());
+			return await readSubtitleResponse(response);
 		} catch (error) {
 			this.logError('download', error);
 			throw error;
