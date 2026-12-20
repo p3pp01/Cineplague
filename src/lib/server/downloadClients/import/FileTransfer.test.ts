@@ -349,6 +349,41 @@ describe('file permissions', () => {
 		expect(info.mode & 0o777).toBe(0o600);
 	});
 
+	it("keeps the download client's mode on a hardlinked import", async () => {
+		// The hardlink is the seeding file itself: a chmod would change the
+		// client's file too, and the importer usually does not own it (EPERM).
+		const src = join(tmpDir, 'source.mkv');
+		const dst = join(tmpDir, 'linked', 'dest.mkv');
+		await writeFile(src, 'content');
+		const { chmod } = await import('node:fs/promises');
+		await chmod(src, 0o660);
+
+		const result = await transferFileWithMode(src, dst, {
+			importMode: ImportMode.HardlinkOrCopy,
+			permissions: { preservePermissions: false, chmodFile: '' }
+		});
+
+		expect(result.mode).toBe('hardlink');
+		expect((await stat(dst)).mode & 0o777).toBe(0o660);
+		expect((await stat(src)).mode & 0o777).toBe(0o660);
+	});
+
+	it('still fixes a hardlinked import nobody but its owner can read', async () => {
+		const src = join(tmpDir, 'source.mkv');
+		const dst = join(tmpDir, 'linked', 'dest.mkv');
+		await writeFile(src, 'content');
+		const { chmod } = await import('node:fs/promises');
+		await chmod(src, 0o600);
+
+		const result = await transferFileWithMode(src, dst, {
+			importMode: ImportMode.HardlinkOrCopy,
+			permissions: { preservePermissions: false, chmodFile: '' }
+		});
+
+		expect(result.mode).toBe('hardlink');
+		expect((await stat(dst)).mode & 0o777).toBe(0o644);
+	});
+
 	it('keeps the source mode when the source is gone by the time the mode is applied', async () => {
 		// A move deletes the source, so reading its mode afterwards is
 		// impossible - the mode has to be captured before the transfer or the
