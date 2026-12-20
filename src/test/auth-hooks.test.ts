@@ -43,10 +43,14 @@ const harness = await import('./auth-test-harness.js').then((m) =>
 	m.createAuthTestHarness({ withHooks: true })
 );
 const { db } = await import('#lib/server/db/index.js');
-const { user, authRateLimits, channelLineupItems, livetvAccounts, livetvChannels } =
+const { user, authApiKeys, authRateLimits, channelLineupItems, livetvAccounts, livetvChannels } =
 	await import('#lib/server/db/schema.js');
-const { ensureDefaultApiKeysForUser, regenerateRecoverableApiKey } =
-	await import('#lib/server/auth/api-keys.js');
+const {
+	ensureCalendarFeedSubscription,
+	ensureDefaultApiKeysForUser,
+	getRecoverableApiKeyValue,
+	regenerateRecoverableApiKey
+} = await import('#lib/server/auth/api-keys.js');
 const { getSystemSettingsService } = await import('#lib/server/settings/SystemSettingsService.js');
 const { channelLineupService } = await import('#lib/server/livetv/lineup/ChannelLineupService.js');
 const { GET: playlist } = await import('../routes/api/livetv/playlist.m3u/+server');
@@ -927,6 +931,45 @@ describe('hooks chain - viewer gate hardening', () => {
 		});
 		const allowedResponse = await harness.callHandle(allowed.event);
 		expect(allowedResponse.status).toBe(200);
+	});
+
+	it('refuses streaming routes to keys whose owner is not an admin, enabled or not', async () => {
+		// A demoted admin can re-enable their own keys through
+		// /api/auth/api-key/update, so the key row's enabled flag cannot be the
+		// only gate: the owner's current role decides on streaming routes.
+		const viewerId = db
+			.select()
+			.from(user)
+			.all()
+			.find((row) => row.username === 'hookviewer')!.id;
+		const sessionHeaders = new Headers({ cookie: harness.cookieHeader(viewerCookies) });
+		await ensureDefaultApiKeysForUser(viewerId, sessionHeaders);
+		const keyRows = db
+			.select()
+			.from(authApiKeys)
+			.all()
+			.filter((row) => row.referenceId === viewerId);
+		expect(keyRows.length).toBeGreaterThan(0);
+		expect(keyRows.every((row) => row.enabled)).toBe(true);
+
+		for (const row of keyRows) {
+			const value = await getRecoverableApiKeyValue(row.id);
+			if (!value) continue;
+			const { event } = harness.makeEvent('GET', '/api/streaming/library/movie/some-file', {
+				headers: { 'x-api-key': value }
+			});
+			const response = await harness.callHandle(event);
+			expect(response.status).toBe(401);
+		}
+
+		// The read-only calendar feed stays available to viewers.
+		const subscription = await ensureCalendarFeedSubscription(viewerId);
+		const feed = harness.makeEvent(
+			'GET',
+			`/api/calendar/feed.ics?api_key=${encodeURIComponent(subscription.key!)}`
+		);
+		const feedResponse = await harness.callHandle(feed.event);
+		expect(feedResponse.status).toBe(200);
 	});
 
 	it('a banned viewer loses their live session immediately', async () => {

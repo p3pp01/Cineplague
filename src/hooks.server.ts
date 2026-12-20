@@ -589,24 +589,31 @@ const customHandler: Handle = async ({ event, resolve }) => {
 							);
 						}
 
-						// Bans must reach streaming too: verifyApiKey only inspects
-						// the key row, so a banned owner's key would otherwise keep
-						// playing until the key-disable side of the ban flow lands.
-						// (user.update.after in auth.ts is the durable side of this.)
+						// Bans and demotions must reach streaming too: verifyApiKey
+						// only inspects the key row, and the key-disable side of the
+						// ban/demotion flow (user.update.after in auth.ts) can be
+						// undone by the owner through /api/auth/api-key/update. So the
+						// owner's current account state decides here: banned owners
+						// lose every token route, and only admins may stream - viewer
+						// accounts keep the read-only calendar feed.
 						const keyOwnerId =
 							typeof verifyResult.key?.referenceId === 'string'
 								? verifyResult.key.referenceId
 								: null;
 						if (keyOwnerId) {
 							const owner = db
-								.select({ banned: user.banned })
+								.select({ banned: user.banned, role: user.role })
 								.from(user)
 								.where(eq(user.id, keyOwnerId))
 								.get();
-							if (owner?.banned) {
+							const ownerMayUseRoute =
+								!!owner &&
+								!owner.banned &&
+								(tokenApiScope === 'calendar' || owner.role === 'admin');
+							if (!ownerMayUseRoute) {
 								requestLogger.warn(
-									{ logDomain: 'auth', endpoint: pathname },
-									'[Auth] Rejected streaming key for banned owner'
+									{ logDomain: 'auth', endpoint: pathname, scope: tokenApiScope },
+									'[Auth] Rejected token-route key: owner is banned, missing or not an admin'
 								);
 								return Response.json(
 									{
