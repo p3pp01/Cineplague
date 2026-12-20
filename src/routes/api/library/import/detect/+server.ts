@@ -2,7 +2,10 @@ import type { RequestHandler } from './$types.js';
 import { z } from 'zod';
 import { stat } from 'node:fs/promises';
 import { manualImportService } from '#lib/server/library/manual-import-service.js';
-import { isPathAllowed, isPathInsideManagedRoot } from '#lib/server/filesystem/path-guard.js';
+import {
+	isImportSourceAllowed,
+	isPathInsideManagedRoot
+} from '#lib/server/filesystem/path-guard.js';
 import { requireAdmin } from '#lib/server/auth/authorization.js';
 import { createChildLogger } from '#lib/logging/index.js';
 
@@ -65,7 +68,7 @@ export const POST: RequestHandler = async (event) => {
 		}
 
 		const { sourcePath, mediaType, requireFile } = parsed.data;
-		if (!(await isPathAllowed(sourcePath))) {
+		if (!(await isImportSourceAllowed(sourcePath))) {
 			return Response.json(
 				{
 					success: false,

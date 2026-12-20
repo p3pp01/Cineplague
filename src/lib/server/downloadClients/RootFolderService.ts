@@ -22,6 +22,7 @@ import {
 import { getLibraryEntityService } from '#lib/server/library/LibraryEntityService.js';
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { rootFolderPathProblem } from '#lib/server/filesystem/root-folder-policy.js';
 import { libraryJobService } from '#lib/server/library/jobs/LibraryJobService.js';
 import { libraryWatcherService } from '#lib/server/library/library-watcher.js';
 
@@ -500,6 +501,11 @@ export class RootFolderService {
 					writable: false,
 					error: 'Path is not a directory'
 				};
+			}
+
+			const policyProblem = await rootFolderPathProblem(normalizedPath);
+			if (policyProblem) {
+				return { valid: false, exists: true, writable: false, error: policyProblem };
 			}
 
 			// For read-only folders (like NZBDav mounts), only check read access

@@ -3,7 +3,10 @@ import type { RequestHandler } from './$types.js';
 import { z } from 'zod';
 import { manualImportSchema } from '#lib/validation/schemas.js';
 import { libraryJobService } from '#lib/server/library/jobs/LibraryJobService.js';
-import { isPathAllowed, isPathInsideManagedRoot } from '#lib/server/filesystem/path-guard.js';
+import {
+	isImportSourceAllowed,
+	isPathInsideManagedRoot
+} from '#lib/server/filesystem/path-guard.js';
 import { MAX_BULK_IMPORT_JOBS } from '#lib/shared/bulk-import.js';
 import { requireAdmin } from '#lib/server/auth/authorization.js';
 import { createChildLogger } from '#lib/logging/index.js';
@@ -60,7 +63,7 @@ export const POST: RequestHandler = async (event) => {
 			const importPath = job.request.sourcePath ?? job.request.selectedFilePath;
 			if (!importPath) continue;
 
-			if (!(await isPathAllowed(importPath))) {
+			if (!(await isImportSourceAllowed(importPath))) {
 				return Response.json(
 					{
 						success: false,

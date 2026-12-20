@@ -61,7 +61,7 @@ import { getDownloadClientManager } from '../DownloadClientManager';
 import { joinCategoryPath } from '../core/client-utils.js';
 import { checkUsenetSourceDeletable } from './usenet-cleanup-guard.js';
 import { RootFolderService } from '../RootFolderService.js';
-import { isPathAllowed } from '#lib/server/filesystem/path-guard.js';
+import { isDownloadSourceAllowed, isPathAllowed } from '#lib/server/filesystem/path-guard.js';
 import { ARCHIVE_ONLY_IMPORT_ERROR, containsArchives } from './archive-content.js';
 import { unlink, rm, writeFile } from 'fs/promises';
 import { ReleaseParser } from '#lib/server/indexers/parser/ReleaseParser.js';
@@ -3192,6 +3192,16 @@ export class ImportService extends EventEmitter {
 		options: ImportableFileOptions
 	): Promise<Array<{ path: string; size: number }>> {
 		const files: Array<{ path: string; size: number }> = [];
+
+		// The path comes from the download client. One reporting `/` or the
+		// config volume must not make the walk read protected trees.
+		if (!(await isDownloadSourceAllowed(downloadPath))) {
+			logger.warn(
+				{ downloadPath },
+				'[ImportService] Download path is or contains a protected path; not importing from it'
+			);
+			return files;
+		}
 
 		try {
 			const stats = await stat(downloadPath);

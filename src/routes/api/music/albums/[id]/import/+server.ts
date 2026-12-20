@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types.js';
 import { requireAdmin } from '#lib/server/auth/authorization.js';
-import { isPathAllowed } from '#lib/server/filesystem/path-guard.js';
+import { isImportSourceAllowed } from '#lib/server/filesystem/path-guard.js';
 import { createChildLogger } from '#lib/logging/index.js';
 import { isAppError } from '#lib/errors/index.js';
 import { musicImportService } from '#lib/server/music/MusicImportService.js';
@@ -25,7 +25,7 @@ export const POST: RequestHandler = async (event) => {
 	if (body.path !== undefined && typeof body.path !== 'string') {
 		return Response.json({ error: 'path must be a string' }, { status: 400 });
 	}
-	if (typeof body.path === 'string' && !(await isPathAllowed(body.path))) {
+	if (typeof body.path === 'string' && !(await isImportSourceAllowed(body.path))) {
 		return Response.json({ error: 'That path is not an allowed media source' }, { status: 400 });
 	}
 

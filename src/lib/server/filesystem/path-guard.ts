@@ -174,3 +174,55 @@ export async function isPathAllowed(requestedPath: string): Promise<boolean> {
 
 	return !isWithinAnyBlockedPath(normalizedPath, await getBlockedPaths());
 }
+
+/**
+ * Validate a folder an import walks recursively.
+ *
+ * isPathAllowed() lets the ancestors of every root folder through, `/`
+ * included, so the picker can descend to them. A walk that starts there would
+ * reach every blocked tree below it (the app's database, /etc, /proc). An
+ * import source must be allowed and contain no blocked tree.
+ */
+export async function isImportSourceAllowed(requestedPath: string): Promise<boolean> {
+	if (!(await isPathAllowed(requestedPath))) return false;
+	const normalizedPath = await canonicalizePath(requestedPath);
+	const blockedPaths = await getBlockedPaths();
+	return !blockedPaths.some(
+		(blockedPath) =>
+			blockedPath !== normalizedPath && isPathWithinScope(blockedPath, normalizedPath)
+	);
+}
+
+/**
+ * Trees a download client's output folder may never be inside. Narrower than
+ * BLOCKED_PATHS: bare-metal clients legitimately download under /var or /tmp.
+ */
+const DOWNLOAD_SOURCE_FORBIDDEN = [
+	'/app',
+	'/config',
+	'/etc',
+	'/proc',
+	'/sys',
+	'/dev',
+	'/boot',
+	'/root'
+];
+
+/**
+ * Validate what an automatic import reads: the output folder reported by a
+ * download client, or the resolved target of a symlinked file found in it.
+ * It must not be, sit inside or contain the app's data directory or an
+ * OS-critical tree.
+ */
+export async function isDownloadSourceAllowed(requestedPath: string): Promise<boolean> {
+	const normalizedPath = await canonicalizePath(requestedPath);
+	const forbidden = await Promise.all(
+		[...DOWNLOAD_SOURCE_FORBIDDEN, appDataDir()].map((candidate) => canonicalizePath(candidate))
+	);
+	const blockedPaths = await getBlockedPaths();
+	if (forbidden.some((path) => isPathWithinScope(normalizedPath, path))) return false;
+	return !blockedPaths.some(
+		(blockedPath) =>
+			blockedPath !== normalizedPath && isPathWithinScope(blockedPath, normalizedPath)
+	);
+}
