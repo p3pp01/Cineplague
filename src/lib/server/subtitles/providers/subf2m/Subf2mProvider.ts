@@ -52,6 +52,7 @@ import {
 } from '../../errors/ProviderErrors';
 import { SUBF2M_LANGUAGES } from './types';
 import { assertSubtitleFetchUrlSafe } from '../../download-safety.js';
+import { readSubtitleResponse } from '../../download-limits.js';
 
 const BASE_URL = 'https://subf2m.co';
 
@@ -205,7 +206,7 @@ export class Subf2mProvider extends BaseSubtitleProvider {
 				this.handleErrorResponse(downloadResponse);
 			}
 
-			return Buffer.from(await downloadResponse.arrayBuffer());
+			return await readSubtitleResponse(downloadResponse);
 		} catch (error) {
 			this.logError('download', error);
 			throw error;

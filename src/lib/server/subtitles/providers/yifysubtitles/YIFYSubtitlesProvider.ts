@@ -28,6 +28,7 @@ import {
 } from '../../errors/ProviderErrors';
 import { YIFY_LANGUAGES, YIFY_LANGUAGE_REVERSE } from './types';
 import { assertSubtitleFetchUrlSafe } from '../../download-safety.js';
+import { readSubtitleResponse } from '../../download-limits.js';
 
 const BASE_URL = 'https://yifysubtitles.ch';
 
@@ -219,7 +220,7 @@ export class YIFYSubtitlesProvider extends BaseSubtitleProvider {
 				this.handleErrorResponse(downloadResponse);
 			}
 
-			return Buffer.from(await downloadResponse.arrayBuffer());
+			return await readSubtitleResponse(downloadResponse);
 		} catch (error) {
 			this.logError('download', error);
 			throw error;

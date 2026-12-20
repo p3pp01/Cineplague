@@ -32,6 +32,7 @@ import {
 	type SuperSubtitlesDownloadContext,
 	type SuperSubtitlesEpisodeEntry
 } from './types';
+import { readSubtitleResponse } from '../../download-limits.js';
 
 const USER_AGENT =
 	'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
@@ -625,7 +626,7 @@ export class SuperSubtitlesProvider extends BaseSubtitleProvider {
 			const fallbackParams = new URLSearchParams({ action: 'letolt', felirat: context.id });
 			const url = result.downloadUrl ?? `${SUPERSUBTITLES_BASE_URL}/index.php?${fallbackParams}`;
 			const response = await this.request(url, 30000, 'application/zip,text/plain,*/*');
-			const data = Buffer.from(await response.arrayBuffer());
+			const data = await readSubtitleResponse(response);
 			if (data.length === 0) throw new Error('Super Subtitles returned an empty download');
 			if (isHtml(data)) throw new Error('Super Subtitles returned an HTML error page');
 			if (isRar(data)) throw new Error('RAR archives from Super Subtitles are not supported');

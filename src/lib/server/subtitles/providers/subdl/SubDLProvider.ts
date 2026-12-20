@@ -29,6 +29,7 @@ import {
 import { SUBDL_LANGUAGES, SUBDL_LANGUAGE_REVERSE, type SubDLSubtitle } from './types';
 import { languageSatisfies } from '../../requirement-matcher';
 import { parseEpisodeMarkers } from '../../subtitle-content';
+import { readSubtitleResponse } from '../../download-limits.js';
 
 const API_BASE_URL = 'https://api.subdl.com/api/v1/subtitles';
 const DOWNLOAD_BASE_URL = 'https://dl.subdl.com';
@@ -288,7 +289,7 @@ export class SubDLProvider extends BaseSubtitleProvider {
 				this.handleErrorResponse(response);
 			}
 
-			const buffer = Buffer.from(await response.arrayBuffer());
+			const buffer = await readSubtitleResponse(response);
 
 			// SubDL typically returns zip files
 			logger.debug(

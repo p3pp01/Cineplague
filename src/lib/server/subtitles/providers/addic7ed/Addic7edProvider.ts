@@ -26,6 +26,7 @@ import {
 	ServiceUnavailable,
 	AuthenticationError
 } from '../../errors/ProviderErrors';
+import { readSubtitleResponse } from '../../download-limits.js';
 
 const BASE_URL = 'https://www.addic7ed.com';
 
@@ -213,7 +214,7 @@ export class Addic7edProvider extends BaseSubtitleProvider {
 				throw new Error('Received HTML instead of subtitle file');
 			}
 
-			return Buffer.from(await response.arrayBuffer());
+			return await readSubtitleResponse(response);
 		} catch (error) {
 			this.logError('download', error);
 			throw error;

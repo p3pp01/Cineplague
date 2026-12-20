@@ -26,6 +26,7 @@ import { createChildLogger } from '#lib/logging/index.js';
 
 const logger = createChildLogger({ logDomain: 'subtitles' as const });
 import * as cheerio from 'cheerio';
+import { readSubtitleResponse } from '../../download-limits.js';
 
 /** API endpoints */
 const API_URL = 'https://napiprojekt.pl/api/api-napiprojekt3.php';
@@ -138,7 +139,7 @@ export class NapiprojektProvider extends BaseSubtitleProvider implements ISubtit
 			timeout: 10000
 		});
 
-		const content = Buffer.from(await response.arrayBuffer());
+		const content = await readSubtitleResponse(response);
 
 		// Check for "not found" response
 		if (content.subarray(0, 4).toString() === 'NPc0') {
@@ -350,7 +351,7 @@ export class NapiprojektProvider extends BaseSubtitleProvider implements ISubtit
 			timeout: 10000
 		});
 
-		const content = Buffer.from(await response.arrayBuffer());
+		const content = await readSubtitleResponse(response);
 
 		if (content.subarray(0, 4).toString() === 'NPc0') {
 			throw new Error('Subtitle not found');
