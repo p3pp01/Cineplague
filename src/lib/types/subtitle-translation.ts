@@ -232,10 +232,20 @@ export interface TranslationPlanItemView {
 	replaceSubtitleId?: string;
 }
 
+/** The estimated total split by model; a null part has no known price. */
+export interface TranslationCostBreakdown {
+	translationUsd: number | null;
+	/** Null also when there is no reviewer: see `hasReviewer`. */
+	reviewUsd: number | null;
+	hasReviewer: boolean;
+}
+
 export interface TranslationEstimateResponse {
 	items: TranslationPlanItemView[];
 	translatable: number;
+	/** Translator plus reviewer; null when either has no known price. */
 	estimatedCostUsd: number | null;
+	costBreakdown: TranslationCostBreakdown;
 	sourceLanguages: Record<string, number>;
 }
 

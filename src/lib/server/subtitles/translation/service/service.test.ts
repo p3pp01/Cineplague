@@ -39,7 +39,7 @@ const { castCharacters } = await import('./title-context.js');
 const { isPartialTrack, sourceTracks } = await import('./embedded-source.js');
 const { coverageOf, onlyAiCovers } = await import('./retranslate.js');
 const { loadCharacters, saveCharacters, upsertCharacterByUser } = await import('./memory.js');
-const { estimateTranslation } = await import('../estimate.js');
+const { estimateTranslation, knownCostUsd } = await import('../estimate.js');
 const { updateTranslationSettings } = await import('./settings.js');
 const { SubtitleTranslationSupersededError } =
 	await import('../../services/SubtitleDownloadService.js');
@@ -369,6 +369,30 @@ describe('helpers', () => {
 		expect(estimate.units).toBe(2);
 		expect(estimate.characters).toBeGreaterThan(0);
 		expect(estimate.costUsd).not.toBeNull();
+		expect(estimate.hasReviewer).toBe(false);
+	});
+
+	it('splits the estimate between translator and reviewer', () => {
+		const srt = '1\n00:00:01,000 --> 00:00:02,000\nHello there, how are you today?\n';
+		const base = {
+			text: srt,
+			format: 'srt' as const,
+			options: { translateSigns: true, translateSongs: true },
+			model: 'gpt-6.1-terra',
+			kind: 'openai' as const
+		};
+		const priced = estimateTranslation({ ...base, reviewer: { model: 'gemini-3.8-flash' } });
+		expect(priced.translationCostUsd).toBeGreaterThan(0);
+		expect(priced.reviewCostUsd).toBeGreaterThan(0);
+		expect(priced.costUsd).toBeCloseTo(priced.translationCostUsd! + priced.reviewCostUsd!);
+
+		const unpriced = estimateTranslation({ ...base, reviewer: { model: 'model-with-no-price' } });
+		expect(unpriced).toMatchObject({ costUsd: null, reviewCostUsd: null, hasReviewer: true });
+		expect(unpriced.translationCostUsd).toBeCloseTo(priced.translationCostUsd!);
+		expect(knownCostUsd(unpriced)).toBeCloseTo(priced.translationCostUsd!);
+		expect(knownCostUsd({ costUsd: null, translationCostUsd: null, reviewCostUsd: null })).toBe(
+			null
+		);
 	});
 });
 
@@ -920,6 +944,16 @@ describe('runTranslationJob', () => {
 		const job = claimed('manual');
 		expect(await runTranslationJob(job, { deps: deps().deps as never })).toBe('needs_attention');
 		expect(service.getJob(job.id)?.lastError).toMatch(/budget/);
+	});
+
+	it('still checks the monthly budget when the reviewer has no price', async () => {
+		updateTranslationSettings({ monthlyBudgetUsd: 0 });
+		const job = claimed('manual');
+		const { deps: d } = deps({
+			reviewer: () => ({ ...backendRow, id: 'r1', model: 'model-with-no-price' })
+		});
+		expect(await runTranslationJob(job, { deps: d as never })).toBe('needs_attention');
+		expect(service.getJob(job.id)?.lastError).toMatch(/budget.*this job at least \$/);
 	});
 
 	it('needs attention when dialogue could not be translated', async () => {

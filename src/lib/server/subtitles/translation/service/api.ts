@@ -14,6 +14,7 @@ import {
 	type TranslationPlanItem
 } from './plan.js';
 import type { TranslationJob } from './jobs.js';
+import type { TranslationCostBreakdown } from '#lib/types/subtitle-translation.js';
 
 const priceSchema = z.object({
 	input: z.number().min(0),
@@ -166,6 +167,7 @@ export interface TranslationScopePlan {
 	/** Items that would be queued, and their estimated total. */
 	translatable: number;
 	estimatedCostUsd: number | null;
+	costBreakdown: TranslationCostBreakdown;
 	sourceLanguages: Record<string, number>;
 }
 
@@ -182,14 +184,33 @@ export async function planScope(scope: TranslationScope): Promise<TranslationSco
 	}
 	const ready = items.filter((i) => !i.skip);
 	let estimatedCostUsd: number | null = 0;
+	let translationCostUsd: number | null = 0;
+	let reviewCostUsd: number | null = 0;
+	let hasReviewer = false;
+	const add = (sum: number | null, cost: number | null) =>
+		sum === null || cost === null ? null : sum + cost;
 	const sourceLanguages: Record<string, number> = {};
 	for (const item of ready) {
-		const cost = item.estimate?.costUsd ?? null;
-		estimatedCostUsd = estimatedCostUsd === null || cost === null ? null : estimatedCostUsd + cost;
+		estimatedCostUsd = add(estimatedCostUsd, item.estimate?.costUsd ?? null);
+		translationCostUsd = add(translationCostUsd, item.estimate?.translationCostUsd ?? null);
+		if (item.estimate?.hasReviewer) {
+			hasReviewer = true;
+			reviewCostUsd = add(reviewCostUsd, item.estimate.reviewCostUsd);
+		}
 		const lang = item.source!.language;
 		sourceLanguages[lang] = (sourceLanguages[lang] ?? 0) + 1;
 	}
-	return { items, translatable: ready.length, estimatedCostUsd, sourceLanguages };
+	return {
+		items,
+		translatable: ready.length,
+		estimatedCostUsd,
+		costBreakdown: {
+			translationUsd: translationCostUsd,
+			reviewUsd: hasReviewer ? reviewCostUsd : null,
+			hasReviewer
+		},
+		sourceLanguages
+	};
 }
 
 /** Queue a scope; earlier episodes get a higher priority, so a series runs in order. */

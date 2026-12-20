@@ -109,4 +109,31 @@ describe('TranslateWithAiModal', () => {
 		// Opening resets once; the two choices re-estimate once each, nothing more.
 		expect(estimateMock).toHaveBeenCalledTimes(3);
 	});
+
+	it('shows the split between translator and reviewer, and a floor when one has no price', async () => {
+		estimateMock.mockImplementation(async () => ({
+			...plan({ retranslate: true }),
+			estimatedCostUsd: null,
+			costBreakdown: { translationUsd: 0.08, reviewUsd: null, hasReviewer: true }
+		}));
+		render(TranslateWithAiModal, {
+			props: { open: true, scope: { episodeId: 'ep-1' }, title: 'X', onClose: vi.fn() }
+		});
+		const line = await screen.findByTestId('cost-breakdown');
+		expect(line.textContent).toMatch(/Translation: \$0\.08/);
+		expect(line.textContent).toMatch(/Review: no price/);
+		expect(screen.getByText(/at least \$0\.08/)).toBeTruthy();
+	});
+
+	it('shows no split without a reviewer', async () => {
+		estimateMock.mockImplementation(async () => ({
+			...plan({ retranslate: true }),
+			costBreakdown: { translationUsd: 0.09, reviewUsd: null, hasReviewer: false }
+		}));
+		render(TranslateWithAiModal, {
+			props: { open: true, scope: { episodeId: 'ep-1' }, title: 'X', onClose: vi.fn() }
+		});
+		await screen.findByText(/about \$0\.09/);
+		expect(screen.queryByTestId('cost-breakdown')).toBeNull();
+	});
 });

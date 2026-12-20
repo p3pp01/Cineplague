@@ -76,6 +76,16 @@ export const MODEL_PRICES: Record<string, ModelPrice> = {
 		output: 2.5,
 		checked: '2026-12-18'
 	},
+	// Introductory $0.75 / $3.75 until 2026-12-31; this is the standard price
+	// from 2027-01-01 (Vertex AI pricing page, checked 2026-12-20), so until
+	// then the estimate and the recorded spend are about twice the bill.
+	'gemini-3.8-flash': {
+		input: 1.5,
+		cachedInput: 0.15,
+		cacheWrite: 1.5,
+		output: 7.5,
+		checked: '2026-12-20'
+	},
 	'gemini-helium': {
 		input: 1.5,
 		cachedInput: 0.075,

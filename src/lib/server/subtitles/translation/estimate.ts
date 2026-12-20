@@ -42,10 +42,29 @@ export interface TranslationEstimate {
 	characters: number;
 	inputTokens: number;
 	outputTokens: number;
-	/** Null when the model has no known price. Includes the review when there is a reviewer. */
+	/**
+	 * Translator plus reviewer. Null when either model has no known price:
+	 * `translationCostUsd` and `reviewCostUsd` then say which part is known.
+	 */
 	costUsd: number | null;
-	/** Share of the review in `costUsd`; null without a reviewer or with an unknown price. */
+	/** The translating model alone; null when it has no known price. */
+	translationCostUsd: number | null;
+	/** The review alone; null without a reviewer or with an unknown price. */
 	reviewCostUsd: number | null;
+	/** Whether a reviewer is set, so a null `reviewCostUsd` can mean "no price". */
+	hasReviewer: boolean;
+}
+
+/**
+ * What a budget can rely on: the full estimate, or else the part with a known
+ * price, which is a lower bound. Null when no part has a price.
+ */
+export function knownCostUsd(
+	estimate: Pick<TranslationEstimate, 'costUsd' | 'translationCostUsd' | 'reviewCostUsd'>
+): number | null {
+	if (estimate.costUsd !== null) return estimate.costUsd;
+	if (estimate.translationCostUsd === null && estimate.reviewCostUsd === null) return null;
+	return (estimate.translationCostUsd ?? 0) + (estimate.reviewCostUsd ?? 0);
 }
 
 export function estimateTranslation(input: {
@@ -67,7 +86,7 @@ export function estimateTranslation(input: {
 	const characters = groups.reduce((sum, g) => sum + g.encoded.text.length, 0);
 	const inputTokens = Math.ceil(characters * INPUT_TOKENS_PER_CHAR);
 	const outputTokens = Math.ceil(characters * OUTPUT_TOKENS_PER_CHAR[input.kind]);
-	const costUsd = costOf(
+	const translationCostUsd = costOf(
 		input.model,
 		{ inputTokens, outputTokens, cachedInputTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 },
 		input.price ?? undefined
@@ -94,9 +113,11 @@ export function estimateTranslation(input: {
 		inputTokens,
 		outputTokens,
 		costUsd:
-			costUsd === null || (input.reviewer && reviewCostUsd === null)
+			translationCostUsd === null || (input.reviewer && reviewCostUsd === null)
 				? null
-				: costUsd + (reviewCostUsd ?? 0),
-		reviewCostUsd
+				: translationCostUsd + (reviewCostUsd ?? 0),
+		translationCostUsd,
+		reviewCostUsd,
+		hasReviewer: Boolean(input.reviewer)
 	};
 }

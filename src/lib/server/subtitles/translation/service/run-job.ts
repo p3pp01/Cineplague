@@ -18,7 +18,7 @@ import {
 import { getLanguageProfileService } from '../../services/LanguageProfileService.js';
 import { getSubtitleSyncService } from '../../services/SubtitleSyncService.js';
 import type { SubtitleDownloadResult, SubtitleStatus, SubtitleSyncResult } from '../../types.js';
-import { estimateTranslation } from '../estimate.js';
+import { estimateTranslation, knownCostUsd } from '../estimate.js';
 import { translateDocument, type TranslateDocumentResult } from '../pipeline.js';
 import type { BackendKind, TranslationBackend } from '../backends/types.js';
 import { emptyUsage, type TranslatableFormat } from '../types.js';
@@ -394,19 +394,22 @@ export async function runTranslationJob(
 			});
 
 			// Spending caps (§ 11.1). A manual job was confirmed by the user after
-			// seeing the estimate, so only the monthly budget stops it.
+			// seeing the estimate, so only the monthly budget stops it. When one of
+			// the two models has no price, the caps still check the part that has
+			// one: a lower bound, so a job it stops would surely go over.
+			const cost = knownCostUsd(estimate);
+			const costPrefix = estimate.costUsd === null ? 'at least' : 'about';
 			const alreadySpent = spent() ?? 0;
-			const remaining =
-				estimate.costUsd === null ? null : Math.max(0, estimate.costUsd - alreadySpent);
+			const remaining = cost === null ? null : Math.max(0, cost - alreadySpent);
 			if (
 				job.trigger !== 'manual' &&
 				settings.maxCostPerJobUsd !== null &&
-				estimate.costUsd !== null &&
-				estimate.costUsd > settings.maxCostPerJobUsd
+				cost !== null &&
+				cost > settings.maxCostPerJobUsd
 			) {
 				jobs.markNeedsAttention(
 					job.id,
-					`Estimated cost $${estimate.costUsd.toFixed(2)} is over the per-job cap of $${settings.maxCostPerJobUsd.toFixed(2)}`
+					`Estimated cost ${costPrefix} $${cost.toFixed(2)} is over the per-job cap of $${settings.maxCostPerJobUsd.toFixed(2)}`
 				);
 				return 'needs_attention';
 			}
@@ -415,7 +418,7 @@ export async function runTranslationJob(
 				if (month + remaining > settings.monthlyBudgetUsd) {
 					jobs.markNeedsAttention(
 						job.id,
-						`${BUDGET_ATTENTION_PREFIX} ($${settings.monthlyBudgetUsd.toFixed(2)}) would be exceeded: spent $${month.toFixed(2)}, this job about $${remaining.toFixed(2)}`
+						`${BUDGET_ATTENTION_PREFIX} ($${settings.monthlyBudgetUsd.toFixed(2)}) would be exceeded: spent $${month.toFixed(2)}, this job ${costPrefix} $${remaining.toFixed(2)}`
 					);
 					return 'needs_attention';
 				}
