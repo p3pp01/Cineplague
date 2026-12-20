@@ -7655,5 +7655,17 @@
 	"activity_translations_reviewCategoryFluency": "Fluency",
 	"activity_translations_reviewCategoryTerminology": "Terminology",
 	"activity_translations_reviewCategoryRegister": "Register",
-	"activity_translations_reviewCategoryLength": "Length"
+	"activity_translations_reviewCategoryLength": "Length",
+	"legal_menuItem": "Legal notices",
+	"legal_title": "Legal notices",
+	"legal_version": "Version {version}",
+	"legal_fork": "Cineplague is an independent fork of Cinephage. The Cinephage project does not maintain or endorse it.",
+	"legal_license": "This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.",
+	"legal_warranty": "This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.",
+	"legal_unrar": "Builds that include the optional UnRAR component, used for RAR subtitle archives, use it under its own license: the one exception to the GPL.",
+	"legal_tmdb": "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+	"legal_linkLicense": "License (GPL-3.0)",
+	"legal_linkSource": "Source code",
+	"legal_linkNotices": "Third-party notices",
+	"legal_linkUpstream": "Cinephage (upstream)"
 }

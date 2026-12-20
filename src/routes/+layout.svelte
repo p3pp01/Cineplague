@@ -22,6 +22,7 @@
 	import type { QueueStats } from '#lib/types/queue.js';
 	import { PLACEHOLDER_PACKAGE_VERSION } from '#lib/version.js';
 	import { BugReportModal } from '#lib/components/bugreport/index.js';
+	import LegalNoticesModal from '#lib/components/legal/LegalNoticesModal.svelte';
 	import { bugReport } from '#lib/stores/bug-report.svelte.js';
 	import GlobalSearchPalette from '#lib/components/search/GlobalSearchPalette.svelte';
 	import {
@@ -56,7 +57,8 @@
 		Users,
 		Pin,
 		Inbox,
-		Bug
+		Bug,
+		Scale
 	} from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 
@@ -192,6 +194,7 @@
 
 	// Account panel at the bottom of the sidebar.
 	let isAccountMenuOpen = $state(false);
+	let isLegalNoticesOpen = $state(false);
 
 	function closeAccountMenu(): void {
 		isAccountMenuOpen = false;
@@ -1060,6 +1063,17 @@
 								class="dropdown-top w-full"
 								showLabel={true}
 							/>
+							<button
+								type="button"
+								class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-base-200"
+								onclick={() => {
+									closeAccountMenu();
+									isLegalNoticesOpen = true;
+								}}
+							>
+								<Scale class="h-4 w-4 text-base-content/60" />
+								<span>{m.legal_menuItem()}</span>
+							</button>
 							<div class="my-1 border-t border-base-300/70"></div>
 							<div
 								class="flex items-center justify-between gap-2 px-2 py-1 text-xs text-base-content/50"
@@ -1184,6 +1198,13 @@
 
 <!-- Global Toast Notifications -->
 <Toasts />
+
+<!-- Legal notices (GPL-3.0 section 5(d)): opened from the account panel by any user -->
+<LegalNoticesModal
+	open={isLegalNoticesOpen}
+	onClose={() => (isLegalNoticesOpen = false)}
+	version={appVersion}
+/>
 
 <!-- Global bug-report modal (admin entry points: sidebar bug icon, error page) -->
 {#if isAdminUser}
