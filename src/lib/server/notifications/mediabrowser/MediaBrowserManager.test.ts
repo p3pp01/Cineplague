@@ -12,7 +12,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-	deleteItem: vi.fn<(itemId: string) => Promise<boolean>>()
+	deleteItem: vi.fn<(itemId: string) => Promise<boolean>>(),
+	test: vi.fn(),
+	clientConfigs: [] as Array<Record<string, unknown>>
 }));
 
 vi.mock('./MediaBrowserClient', () => {
@@ -20,6 +22,10 @@ vi.mock('./MediaBrowserClient', () => {
 	// implementation has to be constructable (an arrow function is not).
 	class MockClient {
 		deleteItem = mocks.deleteItem;
+		test = mocks.test;
+		constructor(config: Record<string, unknown>) {
+			mocks.clientConfigs.push(config);
+		}
 	}
 	return { MediaBrowserClient: MockClient };
 });
@@ -68,6 +74,8 @@ function makeServer(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
 	mocks.deleteItem.mockReset();
+	mocks.test.mockReset();
+	mocks.clientConfigs.length = 0;
 	dbState.enabledServers = [
 		makeServer({ id: 'server-1' }),
 		makeServer({ id: 'server-2', onRename: false })
@@ -151,5 +159,68 @@ describe('deleteMediaItemByTmdb', () => {
 
 		expect(result).toBe(2);
 		expect(mocks.deleteItem).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('testServer', () => {
+	function managerWithRecord() {
+		const manager = new MediaBrowserManager();
+		vi.spyOn(manager, 'getServerRecord').mockResolvedValue(
+			makeServer({ apiKey: 'stored-key' }) as never
+		);
+		mocks.test.mockResolvedValue({ success: true });
+		return manager;
+	}
+
+	it('refuses to send the stored key to a different host', async () => {
+		const manager = managerWithRecord();
+
+		const result = await manager.testServer('server-1', {
+			host: 'http://attacker.example',
+			persist: false
+		});
+
+		expect(result).toEqual({
+			success: false,
+			error: 'Enter the API key again to test a different host or server type'
+		});
+		expect(mocks.test).not.toHaveBeenCalled();
+	});
+
+	it('refuses to send the stored key to a different server type', async () => {
+		const manager = managerWithRecord();
+
+		const result = await manager.testServer('server-1', { serverType: 'emby', persist: false });
+
+		expect(result.success).toBe(false);
+		expect(mocks.test).not.toHaveBeenCalled();
+	});
+
+	it('tests a new host with a key typed again', async () => {
+		const manager = managerWithRecord();
+
+		const result = await manager.testServer('server-1', {
+			host: 'http://other.local',
+			apiKey: 'typed-key',
+			persist: false
+		});
+
+		expect(result.success).toBe(true);
+		expect(mocks.clientConfigs.at(-1)).toMatchObject({
+			host: 'http://other.local',
+			apiKey: 'typed-key'
+		});
+	});
+
+	it('uses the stored key for the saved host, trailing slash included', async () => {
+		const manager = managerWithRecord();
+
+		const result = await manager.testServer('server-1', {
+			host: 'http://jellyfin.local/',
+			persist: false
+		});
+
+		expect(result.success).toBe(true);
+		expect(mocks.clientConfigs.at(-1)).toMatchObject({ apiKey: 'stored-key' });
 	});
 });

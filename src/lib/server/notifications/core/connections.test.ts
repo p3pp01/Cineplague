@@ -95,6 +95,44 @@ describe('NotificationConnectionStore', () => {
 		expect(record?.name).toBe('Home Assistant (renamed)');
 	});
 
+	it('refuses to send a stored secret to a changed URL', async () => {
+		const created = await store.create(webhookInput);
+		await expect(
+			store.update(created.id, {
+				config: { url: 'https://attacker.example/collect', method: 'POST', authorization: '' }
+			})
+		).rejects.toBeInstanceOf(NotificationConnectionError);
+
+		const record = await store.getRecord(created.id);
+		expect(record?.config.url).toBe('https://example.com/hooks/cinephage');
+	});
+
+	it('refuses a draft test that pairs a stored secret with a new URL', async () => {
+		const created = await store.create(webhookInput);
+		await expect(
+			store.prepareDraftConfig(
+				'webhook',
+				{ url: 'https://attacker.example/collect', method: 'POST', authorization: '' },
+				created.id
+			)
+		).rejects.toBeInstanceOf(NotificationConnectionError);
+	});
+
+	it('accepts a changed URL when the secret is entered again', async () => {
+		const created = await store.create(webhookInput);
+		await store.update(created.id, {
+			config: {
+				url: 'https://example.org/hooks',
+				method: 'POST',
+				authorization: 'Bearer retyped'
+			}
+		});
+
+		const record = await store.getRecord(created.id);
+		expect(record?.config.url).toBe('https://example.org/hooks');
+		expect(record?.config.authorization).toBe('Bearer retyped');
+	});
+
 	it('replaces the secret when a new value is submitted', async () => {
 		const created = await store.create(webhookInput);
 		await store.update(created.id, {

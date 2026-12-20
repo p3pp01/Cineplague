@@ -120,18 +120,41 @@ function sanitizeConfig(providerId: string, config: AgentConfig): AgentConfig {
 	return clean;
 }
 
-/** A blank secret field on update keeps the stored value; everything else replaces. */
+/**
+ * A blank secret field on update keeps the stored value; everything else replaces.
+ *
+ * Stored secrets are write-only, so they are only kept while they keep going
+ * to the same place: when the provider or a destination field (a URL field or
+ * the SMTP host) changes, a blank secret is refused instead of being sent to
+ * the new address.
+ */
 function preserveSecrets(
 	providerId: string,
 	incoming: AgentConfig,
-	existing: AgentConfig
+	existing: AgentConfig,
+	existingProviderId: string = providerId
 ): AgentConfig {
 	const agent = getNotificationAgent(providerId);
 	if (!agent) return incoming;
+	const destinationChanged =
+		existingProviderId !== providerId ||
+		agent.fields.some(
+			(field) =>
+				!field.secret &&
+				(field.type === 'url' || field.key === 'host') &&
+				String(incoming[field.key] ?? '') !== String(existing[field.key] ?? '')
+		);
 	const merged: AgentConfig = { ...incoming };
 	for (const field of agent.fields) {
 		if (!field.secret) continue;
-		if (!merged[field.key] && existing[field.key]) merged[field.key] = existing[field.key];
+		if (!merged[field.key] && existing[field.key]) {
+			if (destinationChanged) {
+				throw new NotificationConnectionError(
+					`Enter ${field.key} again to change where this connection sends`
+				);
+			}
+			merged[field.key] = existing[field.key];
+		}
 	}
 	return merged;
 }
@@ -280,7 +303,7 @@ export class NotificationConnectionStore {
 		const provider = input.provider ?? existing.provider;
 		const existingConfig = decryptConfig(existing.id, existing.config);
 		const incoming = sanitizeConfig(provider, { ...existingConfig, ...(input.config ?? {}) });
-		const config = preserveSecrets(provider, incoming, existingConfig);
+		const config = preserveSecrets(provider, incoming, existingConfig, existing.provider);
 		assertValidConfig(provider, config);
 
 		const [row] = await db
@@ -311,7 +334,12 @@ export class NotificationConnectionStore {
 		const existing = connectionId ? await this.getRecord(connectionId) : null;
 		const existingConfig = existing?.config ?? {};
 		const merged = sanitizeConfig(providerId, { ...existingConfig, ...config });
-		const resolved = preserveSecrets(providerId, merged, existingConfig);
+		const resolved = preserveSecrets(
+			providerId,
+			merged,
+			existingConfig,
+			existing?.provider ?? providerId
+		);
 		assertValidConfig(providerId, resolved);
 		return resolved;
 	}

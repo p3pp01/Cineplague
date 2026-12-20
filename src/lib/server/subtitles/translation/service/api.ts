@@ -36,7 +36,14 @@ export const backendCreateSchema = z.object({
 	kind: z.enum(BACKEND_KINDS as [string, ...string[]]),
 	enabled: z.boolean().optional(),
 	priority: z.number().int().min(0).max(1000).optional(),
-	baseUrl: z.string().trim().url().nullable().optional().or(z.literal('')),
+	baseUrl: z
+		.string()
+		.trim()
+		.url()
+		.refine((url) => /^https?:\/\//i.test(url), 'The base URL must use http or https')
+		.nullable()
+		.optional()
+		.or(z.literal('')),
 	apiKey: z.string().max(4096).nullable().optional(),
 	model: z.string().trim().min(1).max(200),
 	settings: backendSettingsSchema.optional()

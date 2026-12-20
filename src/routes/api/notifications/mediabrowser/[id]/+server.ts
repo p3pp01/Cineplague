@@ -60,6 +60,22 @@ export const PUT: RequestHandler = async (event) => {
 		return Response.json({ error: 'Server not found' }, { status: 404 });
 	}
 
+	// The stored key is write-only: it never leaves the server. Pointing it at a
+	// different host or server type without typing it again would send it
+	// there (the connection test below, then every call), so require it.
+	const normalizeHost = (value: string | null | undefined) =>
+		(value ?? '').trim().replace(/\/+$/, '');
+	const destinationChanged =
+		(result.data.host !== undefined &&
+			normalizeHost(result.data.host) !== normalizeHost(existing.host)) ||
+		(result.data.serverType !== undefined && result.data.serverType !== existing.serverType);
+	if (destinationChanged && !result.data.apiKey && existing.apiKey) {
+		return Response.json(
+			{ error: 'Enter the API key again to change the host or server type of this server' },
+			{ status: 400 }
+		);
+	}
+
 	const effectiveEnabled = result.data.enabled ?? existing.enabled ?? true;
 	let testResult: Awaited<ReturnType<typeof manager.testServerConfig>> | null = null;
 
