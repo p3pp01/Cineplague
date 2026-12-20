@@ -5,12 +5,14 @@
  * whose answer proposed another rendering for a glossary term. It returns
  * corrections by id; a correction replaces the current translation only when
  * it passes the same line checks, actually changes the text and does not push
- * a line past its reading-speed budget. The text before the review is kept,
+ * a line past its reading-speed budget; a correction made for length is
+ * dropped when the line was not too long. The text before the review is kept,
  * so the corrections can be undone.
  */
 
 import { stripTokens } from './markup.js';
 import { languageName, maxCharsFor, type LineLimits } from './prompt.js';
+import { lengthLimitFor } from './shorten.js';
 import type { GlossaryEntry, TranslationBatch, TranslationGroup } from './types.js';
 import { checkBatch } from './validate.js';
 
@@ -123,6 +125,8 @@ export interface ReviewPromptInput {
 	translated: ReadonlyMap<string, string>;
 	targetLanguage: string;
 	limits: LineLimits;
+	/** Tolerance over the reading-speed budget, as for the shortening pass. */
+	thresholdPercent: number;
 	previous: Array<{ source: string; target: string }>;
 	following: string[];
 }
@@ -140,7 +144,9 @@ export function buildReviewPrompt(input: ReviewPromptInput): string {
 			translation
 		};
 		if (g.speaker) item.speaker = g.speaker;
-		if (g.role === 'dialogue') item.maxChars = maxCharsFor(g.endMs - g.startMs, input.limits);
+		if (g.role === 'dialogue') {
+			item.maxChars = lengthLimitFor(g, input.limits, input.thresholdPercent);
+		}
 		return [item];
 	});
 	const parts: string[] = [
@@ -149,8 +155,8 @@ export function buildReviewPrompt(input: ReviewPromptInput): string {
 - fluency: natural ${language}, as a professional subtitler would write it;
 - terminology: names and terms as in the glossary and as established in this episode;
 - register: who speaks to whom (informal or formal address), grammatical gender of speakers and addressees, as in the character sheet;
-- length: within "maxChars" characters where given.
-Correct only what is wrong or clearly worse than it should be; a translation that is acceptable stays as it is. Keep every placeholder (⟦1⟧, ⟦2⟧…) exactly once with the same numbers, and the leading dashes of lines with two speakers.
+- length: "maxChars", where given, is the most characters a line may have before it is too long to read. Only a line over it has a length problem; a line within it is not shortened.
+Correct only what is wrong or clearly worse than it should be; a translation that is acceptable stays as it is. Never rewrite a line only to make it shorter or tighter, and never drop information to save characters: names, titles, credits and on-screen text keep everything their source says. Keep every placeholder (⟦1⟧, ⟦2⟧…) exactly once with the same numbers, and the leading dashes of lines with two speakers.
 Return "corrections" with one entry per line you change: its id, the full corrected text, the category of the main problem and a short note in ${language} on what was wrong. Return an empty list when nothing needs changing.`
 	];
 	if (flagged.conflicts.length) {
@@ -224,6 +230,14 @@ export function applyReview(
 		if (text === undefined || before === undefined) continue;
 		if (stripTokens(text).trim() === stripTokens(before).trim()) continue;
 		const group = byId.get(p.id)!;
+		// A line that was not too long has no length problem to correct.
+		if (
+			p.category === 'length' &&
+			group.role === 'dialogue' &&
+			stripTokens(before).length <= lengthLimitFor(group, limits, thresholdPercent)
+		) {
+			continue;
+		}
 		if (group.role === 'dialogue') {
 			// A correction may not make a line too long to read when the
 			// current one is not.

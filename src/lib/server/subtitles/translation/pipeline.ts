@@ -615,6 +615,7 @@ export async function translateDocument(
 						translated,
 						targetLanguage: options.targetLanguage,
 						limits,
+						thresholdPercent: options.shortenThresholdPercent,
 						previous,
 						following
 					}),

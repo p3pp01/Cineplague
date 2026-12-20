@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BackendRequest, BackendResult, TranslationBackend } from './backends/types.js';
 import { encodeUnitText } from './markup.js';
 import { translateDocument } from './pipeline.js';
-import { applyReview, findFlaggedBatches, glossaryConflicts } from './review.js';
+import { applyReview, buildReviewPrompt, findFlaggedBatches, glossaryConflicts } from './review.js';
 import { revertReview, revertReviewText } from './service/review-revert.js';
 import {
 	DEFAULT_TRANSLATION_OPTIONS,
@@ -141,6 +141,32 @@ describe('applyReview', () => {
 		expect(applyReview(groups, { corrections: 'x' }, translated, true, LIMITS, 15)).toEqual([]);
 	});
 
+	it('drops a length correction of a line that was not too long', () => {
+		// Source 22 chars, budget 17 +15% = 19: the limit is the source's 22.
+		const credits = group('g3', 'Produced by the committee', 1000);
+		const translated = new Map([
+			['g3', 'Prodotto dal comitato'],
+			['g4', 'Era davvero lunghissima questa riga qui']
+		]);
+		const long = group('g4', 'Short line', 1000);
+		const applied = applyReview(
+			[credits, long],
+			{
+				corrections: [
+					{ id: 'g3', text: 'Dal comitato', category: 'length', note: 'Troppo lunga.' },
+					{ id: 'g4', text: 'Riga lunghissima', category: 'length', note: 'Troppo lunga.' }
+				]
+			},
+			translated,
+			true,
+			LIMITS,
+			15
+		);
+		expect(applied.map((a) => a.groupId)).toEqual(['g4']);
+		expect(translated.get('g3')).toBe('Prodotto dal comitato');
+		expect(translated.get('g4')).toBe('Riga lunghissima');
+	});
+
 	it('takes the first of repeated ids and defaults an unknown category', () => {
 		const translated = current();
 		const applied = applyReview(
@@ -272,7 +298,9 @@ describe('pipeline review pass', () => {
 		expect(reviewed).toContain('Wait for me!');
 		expect(reviewed).not.toContain('See you tomorrow.');
 		// The next scene is there only as read-only context.
-		expect(review.prompts[0]).toContain('Following lines (context, read-only):\nOsaka is late again.');
+		expect(review.prompts[0]).toContain(
+			'Following lines (context, read-only):\nOsaka is late again.'
+		);
 		expect(result.output).toContain('Dove vai?');
 		expect(result.output).not.toContain('Dove stai andando?');
 		expect(result.stats).toMatchObject({ reviewBatches: 1, reviewCorrections: 1 });
@@ -445,5 +473,32 @@ describe('undoing a review', () => {
 		const { written, deps: d } = deps(job(), edited);
 		expect(await revertReview('job-1', d)).toEqual({ status: 'unchanged', skipped: 1 });
 		expect(written).toEqual([]);
+	});
+});
+
+describe('buildReviewPrompt', () => {
+	it('gives each dialogue line the same length limit as the shortening pass', () => {
+		const short = group('g1', 'Where are you going now, friend?', 1000); // source 32 > 19
+		const plain = group('g2', 'Hi', 1000); // budget 17 + 15% = 19
+		const prompt = buildReviewPrompt({
+			flagged: {
+				batch: { kind: 'dialogue', groups: [short, plain] },
+				reasons: ['repaired'],
+				conflicts: []
+			},
+			translated: new Map([
+				['g1', 'Dove vai adesso, amico?'],
+				['g2', 'Ciao']
+			]),
+			targetLanguage: 'it',
+			limits: LIMITS,
+			thresholdPercent: 15,
+			previous: [],
+			following: []
+		});
+		expect(prompt).toContain('"id":"g1"');
+		expect(prompt).toMatch(/"id":"g1"[^}]*"maxChars":32/);
+		expect(prompt).toMatch(/"id":"g2"[^}]*"maxChars":19/);
+		expect(prompt).toContain('never drop information to save characters');
 	});
 });
