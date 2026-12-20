@@ -289,7 +289,7 @@
 	open={failConfirmActivity !== null}
 	title={m.activity_detail_failAndSearchTitle()}
 	message={m.activity_detail_failAndSearchMessage()}
-	confirmLabel={m.activity_detail_failAndSearch()}
+	confirmLabel={m.activity_detail_failAndSearchConfirm()}
 	confirmVariant="warning"
 	loading={failConfirmActivity ? queueActionLoadingRows.has(failConfirmActivity.id) : false}
 	onConfirm={confirmFailAndSearch}

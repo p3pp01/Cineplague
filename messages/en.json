@@ -100,6 +100,7 @@
 	"activity_detail_downloadResumed": "Download resumed",
 	"activity_detail_downloadRetryInitiated": "Retry initiated",
 	"activity_detail_failAndSearch": "Mark failed, blocklist and search",
+	"activity_detail_failAndSearchConfirm": "Give up and search again",
 	"activity_detail_failAndSearchDone": "Marked failed and searching again",
 	"activity_detail_failAndSearchMessage": "The torrent and its files are removed from the download client, the release is blocklisted, and a new search starts for this item.",
 	"activity_detail_failAndSearchTitle": "Give up on this download?",
