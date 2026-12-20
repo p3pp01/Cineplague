@@ -30,14 +30,17 @@ These changes are on top of Cinephage's `dev` branch, which Cineplague follows.
 - **You are told when automatic search stops working**, instead of finding out weeks later.
 - An indexer outage is recorded as an error, not as "no results". Rate limits get a short pause, while outages keep their cooldown.
 - Two users can no longer request the same title at the same moment and get it twice.
+- Automatic TV searches skip, for 12 hours, a title a tracker just had nothing for, so rate-limited trackers keep up. Interactive searches never skip.
 
 ### Subtitles
 
 - **AI subtitle translation**: subtitles in a language you have, translated into the one you want, with OpenAI (or any OpenAI-compatible server), Anthropic or Google models. Translations run in a queue with a character sheet to keep names consistent. A scheduled task can translate missing subtitles, and **Activity → Translations** follows jobs live. A translation can start from a subtitle track inside the video, and subtitles made with AI can be translated again from another source, replacing the AI one. **Compare models** translates a few library titles with several models, has a judge model score them blind (against a human subtitle when there is one), and shows quality, cost and time per title side by side.
+- Translation details: a sidecar source is synced to its video first, notes for the hearing impaired are removed unless the subtitle you want is HI, and batches the translator flags are reviewed by a stronger model. Movie and series pages show each translation's progress, and a notification tells you when one finishes.
 - **New providers**: SubSource (it also reads RAR archives) and AnimeTosho for anime, which uses the release's own subtitle tracks.
 - OpenSubtitles results leave out AI and machine translations, and the provider pauses until its download quota resets.
 - Gestdown now points at its new name, Subvault. Podnapisi falls back to its other mirror when one fails. The retired OpenSubtitles.org provider is removed.
 - Season subtitle coverage is counted against your language profile.
+- SubDL results are kept to the requested episode.
 - A subtitle search started in the first seconds after a restart waits for the providers to finish loading, instead of finding none.
 
 ### Audio languages
@@ -52,6 +55,7 @@ These changes are on top of Cinephage's `dev` branch, which Cineplague follows.
 - Anime episodes are searched and matched by their absolute number, including season-1 releases numbered that way.
 - "Season 2 - 05" naming is read as an episode, not as a range of seasons.
 - Packs matched only by absolute number stay out of automatic grabs. Renumbered packs are mapped to library episodes by title.
+- Absolute episode numbers are filled from TheXEM when a series is refreshed.
 
 ### Indexers and Cloudflare
 
@@ -68,6 +72,8 @@ These changes are on top of Cinephage's `dev` branch, which Cineplague follows.
 - Before an automatic grab takes a pack, its file list is checked. Full discs stay banned even when the title names AVC or HEVC.
 - qBittorrent: finished torrents waiting for a seeding slot are imported. The stalled-torrent sweep only touches torrents Cineplague added.
 - Titles added by a library scan or a smart list get their alternate titles, so releases under another name are found.
+- Generated file names stay within the filesystem's length limit. Hardlinked imports keep the download client's permissions.
+- A manual import retry works even after the automatic attempts ran out. The Activity badge counts only downloads in progress and marks new failures with a red dot.
 
 ### Interface and deployment
 
