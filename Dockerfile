@@ -16,7 +16,6 @@ FROM build-deps-base AS builder
 
 COPY package*.json ./
 COPY .npmrc ./
-COPY tools/npm-stub ./tools/npm-stub
 
 ENV NODE_OPTIONS="--max-old-space-size=4096"
 
