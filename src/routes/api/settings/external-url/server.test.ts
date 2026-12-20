@@ -30,6 +30,15 @@ describe('PUT /api/settings/external-url', () => {
 		expect(setExternalUrlMock).not.toHaveBeenCalled();
 	});
 
+	it('rejects a non-http(s) URL, whose origin would be the opaque "null"', async () => {
+		for (const url of ['foo:bar', 'file:///srv/cinephage', 'ftp://files.example.com']) {
+			const { status, data } = await callHandler<{ error?: string }>(PUT, 'PUT', { url });
+			expect(status).toBe(400);
+			expect(data.error).toMatch(/http/i);
+		}
+		expect(setExternalUrlMock).not.toHaveBeenCalled();
+	});
+
 	it('rejects a URL with just a trailing slash path the same way', async () => {
 		const { status } = await callHandler(PUT, 'PUT', {
 			url: 'https://proxy.example.com/sub/'

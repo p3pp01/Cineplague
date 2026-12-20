@@ -385,6 +385,19 @@ class MediaBrowserManager {
 		const effectiveServerType = (options?.serverType ??
 			record.serverType) as MediaBrowserServerPublic['serverType'];
 
+		// The stored key never goes to a host or server type other than the saved
+		// one: testing a new destination needs the key typed again.
+		const normalizeHost = (value: string) => value.trim().replace(/\/+$/, '');
+		const destinationChanged =
+			normalizeHost(effectiveHost) !== normalizeHost(record.host) ||
+			effectiveServerType !== record.serverType;
+		if (destinationChanged && !options?.apiKey?.trim()) {
+			return {
+				success: false,
+				error: 'Enter the API key again to test a different host or server type'
+			};
+		}
+
 		const client = hasOverrides
 			? new MediaBrowserClient({
 					host: effectiveHost,

@@ -112,12 +112,31 @@ export function createBackendRow(input: TranslationBackendInput): TranslationBac
 		.get();
 }
 
+/**
+ * A saved key is write-only: it is never shown again. Changing where it is sent
+ * (base URL or provider kind) without typing it again would hand it to the new
+ * host, so such an edit must carry the key (or clear it).
+ */
+export class BackendKeyRequiredError extends Error {
+	constructor() {
+		super('Enter the API key again to change the base URL or provider of this backend');
+		this.name = 'BackendKeyRequiredError';
+	}
+}
+
 export function updateBackendRow(
 	id: string,
 	input: Partial<TranslationBackendInput>
 ): TranslationBackendRow | null {
 	const existing = getBackendRow(id);
 	if (!existing) return null;
+	const destinationChanged =
+		(input.baseUrl !== undefined && (input.baseUrl || null) !== existing.baseUrl) ||
+		(input.kind !== undefined && input.kind !== existing.kind);
+	const keepsSavedKey = input.apiKey === undefined || input.apiKey === REDACTED;
+	if (destinationChanged && keepsSavedKey && existing.apiKey) {
+		throw new BackendKeyRequiredError();
+	}
 	const patch: Partial<TranslationBackendRow> = { updatedAt: new Date().toISOString() };
 	if (input.name !== undefined) patch.name = input.name;
 	if (input.kind !== undefined) patch.kind = input.kind;

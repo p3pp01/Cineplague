@@ -1,6 +1,7 @@
 import type { RequestEvent } from '@sveltejs/kit';
 
 import { stripBase } from '#lib/paths.js';
+import { isConfiguredProxy } from '#lib/server/http/trusted-proxies.js';
 interface RateLimitEntry {
 	count: number;
 	resetTime: number;
@@ -177,10 +178,11 @@ export function getRateLimitKey(event: RequestEvent, prefix: string): string {
 		// Get the rightmost untrusted IP from the chain
 		// This prevents clients from spoofing their IP by adding entries to the header
 		const ips = forwardedFor.split(',').map((ip) => ip.trim());
-		// Find the last IP that's NOT from a private range (the actual client)
+		// Find the last IP that's NOT a private range or a declared proxy such
+		// as a CDN edge (the actual client)
 		let clientIp: string | undefined = clientAddress;
 		for (let i = ips.length - 1; i >= 0; i--) {
-			if (!isPrivateIp(ips[i])) {
+			if (!isPrivateIp(ips[i]) && !isConfiguredProxy(ips[i])) {
 				clientIp = ips[i];
 				break;
 			}

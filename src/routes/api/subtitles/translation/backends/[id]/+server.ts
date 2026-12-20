@@ -2,6 +2,7 @@ import type { RequestHandler } from './$types';
 import { requireAdmin } from '#lib/server/auth/authorization.js';
 import { parseBody } from '#lib/server/api/validate.js';
 import {
+	BackendKeyRequiredError,
 	deleteBackendRow,
 	redactBackend,
 	updateBackendRow,
@@ -14,7 +15,15 @@ export const PUT: RequestHandler = async (event) => {
 	const authError = requireAdmin(event);
 	if (authError) return authError;
 	const input = await parseBody(event.request, backendUpdateSchema);
-	const row = updateBackendRow(event.params.id, input as Partial<TranslationBackendInput>);
+	let row;
+	try {
+		row = updateBackendRow(event.params.id, input as Partial<TranslationBackendInput>);
+	} catch (error) {
+		if (error instanceof BackendKeyRequiredError) {
+			return Response.json({ error: error.message }, { status: 400 });
+		}
+		throw error;
+	}
 	if (!row) return Response.json({ error: 'Backend not found' }, { status: 404 });
 	return Response.json({ success: true, backend: redactBackend(row) });
 };

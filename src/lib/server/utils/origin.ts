@@ -46,11 +46,16 @@ export function isLocalNetworkOrigin(origin: string): boolean {
 
 /**
  * Normalise a value to its URL origin (scheme + host + port).
- * Returns null for malformed input.
+ * Returns null for malformed input and for anything but http(s): other
+ * schemes (file:, data:, foo:) have the opaque origin "null", which is also
+ * what sandboxed iframes and file:// pages send as their Origin header, so
+ * trusting it would trust those.
  */
 export function toOrigin(value: string): string | null {
 	try {
-		return new URL(value).origin;
+		const url = new URL(value);
+		if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+		return url.origin;
 	} catch {
 		return null;
 	}
