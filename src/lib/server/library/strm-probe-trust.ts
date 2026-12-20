@@ -18,10 +18,15 @@
  * Arbitrary private targets - the cloud metadata endpoint, an unrelated LAN
  * service - stay blocked, so a .strm dropped into the download folder is still
  * harmless.
+ *
+ * Only trusted hosts are probed at all. ffprobe and ffmpeg follow redirects and
+ * resolve DNS themselves, so validating a public URL once does not stop it
+ * from redirecting or rebinding to a private address; a .strm that points
+ * anywhere else gets synthetic media info instead.
  */
 
 import { getStreamingBaseUrl } from '#lib/server/streaming/settings.js';
-import { resolveAndValidateUrl } from '#lib/server/http/ssrf-protection.js';
+import { isTrustedHost, resolveAndValidateUrl } from '#lib/server/http/ssrf-protection.js';
 
 /** Comma-separated hostnames or literal IPs that .strm probing may reach privately. */
 export const STRM_PROBE_ALLOWED_HOSTS_ENV = 'STRM_PROBE_ALLOWED_HOSTS';
@@ -104,8 +109,13 @@ export function resetStrmProbeTrustCache(): void {
  * only about what the target resolves to. The hint matters: the operator sees
  * this string in the reprobe report, not in a log.
  */
+export const STRM_UNTRUSTED_HOST_REASON = 'STRM target is not a trusted streaming host';
+
 export function describeStrmTargetRejection(reason: string | undefined): string {
 	const detail = reason ?? 'URL rejected by SSRF policy';
+	if (detail === STRM_UNTRUSTED_HOST_REASON) {
+		return `${detail}. Only this instance's streaming origin and hosts listed in ${STRM_PROBE_ALLOWED_HOSTS_ENV} are probed.`;
+	}
 	if (!/private/i.test(detail)) return detail;
 	return `${detail}. Declare the host in ${STRM_PROBE_ALLOWED_HOSTS_ENV} (or set PUBLIC_BASE_URL) to allow probing it.`;
 }
@@ -116,10 +126,24 @@ export function describeStrmTargetRejection(reason: string | undefined): string 
  * apply the same rule; callers that want the operator-facing hint should use
  * `describeStrmTargetRejection` on the thrown message's reason.
  */
+export async function checkStrmTarget(
+	strmUrl: string
+): Promise<{ safe: boolean; reason?: string }> {
+	const trustedHosts = await getStrmProbeTrustedHosts();
+	let hostname: string;
+	try {
+		hostname = new URL(strmUrl).hostname;
+	} catch {
+		return { safe: false, reason: 'Invalid URL format' };
+	}
+	if (!isTrustedHost(hostname, trustedHosts)) {
+		return { safe: false, reason: STRM_UNTRUSTED_HOST_REASON };
+	}
+	return resolveAndValidateUrl(strmUrl, { trustedHosts });
+}
+
 export async function assertStrmTargetSafe(strmUrl: string): Promise<void> {
-	const safety = await resolveAndValidateUrl(strmUrl, {
-		trustedHosts: await getStrmProbeTrustedHosts()
-	});
+	const safety = await checkStrmTarget(strmUrl);
 	if (!safety.safe) {
 		throw new Error(`Unsafe STRM URL: ${describeStrmTargetRejection(safety.reason)}`);
 	}

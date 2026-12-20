@@ -122,7 +122,15 @@ describe('assertStrmTargetSafe', () => {
 		);
 	});
 
-	it('accepts a public literal address', async () => {
+	it('refuses a public host that is not a trusted streaming host', async () => {
+		// ffprobe would follow its redirects and resolve it again on its own.
+		await expect(assertStrmTargetSafe('http://93.184.216.34/stream')).rejects.toThrow(
+			/not a trusted streaming host.*STRM_PROBE_ALLOWED_HOSTS/
+		);
+	});
+
+	it('accepts a host the operator lists', async () => {
+		process.env[STRM_PROBE_ALLOWED_HOSTS_ENV] = '93.184.216.34';
 		await expect(assertStrmTargetSafe('http://93.184.216.34/stream')).resolves.toBeUndefined();
 	});
 });
