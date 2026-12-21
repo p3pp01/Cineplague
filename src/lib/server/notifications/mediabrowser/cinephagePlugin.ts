@@ -20,7 +20,6 @@ import {
 	type CinephagePluginBuild,
 	type CinephagePluginVersion
 } from '#lib/server/jellyfinPlugin/manifest.js';
-import { ensureRemotePluginBuild } from '#lib/server/jellyfinPlugin/remoteBuild.js';
 
 const REPOSITORY_NAME = 'Cinephage';
 
@@ -81,22 +80,13 @@ function pluginInstallError(error: unknown, repositoryUrl: string): CinephagePlu
 	return new CinephagePluginError(message, 502);
 }
 
-/**
- * Looks for a build compatible with the given server version, downloading
- * the latest published plugin build (see remoteBuild.ts) once if nothing
- * local covers it yet. Shared by the status check and the install call, so
- * either one can transparently fetch the build the first time it is needed.
- */
+/** Looks for a bundled build compatible with the given server version. */
 async function resolveCompatibleBuild(serverVersion: string | null): Promise<{
 	build: CinephagePluginBuild | null;
 	latest: CinephagePluginVersion | null;
 }> {
-	let build = await readPluginBuild();
-	let latest = build ? pickCompatibleVersion(build.pkg.versions, serverVersion) : null;
-	if (!latest && (await ensureRemotePluginBuild())) {
-		build = await readPluginBuild();
-		latest = build ? pickCompatibleVersion(build.pkg.versions, serverVersion) : null;
-	}
+	const build = await readPluginBuild();
+	const latest = build ? pickCompatibleVersion(build.pkg.versions, serverVersion) : null;
 	return { build, latest };
 }
 

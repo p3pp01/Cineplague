@@ -1,8 +1,9 @@
 # Cinephage Jellyfin plugin
 
 > Cineplague uses Cinephage's plugin unchanged, under its upstream name and logo.
-> The app installs the build published with Cinephage's releases
-> (`src/lib/server/jellyfinPlugin/remoteBuild.ts`), not one built from this fork.
+> The app serves only the build made from this directory: the Docker image
+> builds it, and a bare-metal install builds it with `./build.sh` below. The app
+> never downloads a plugin build.
 
 This is Cinephage's bridge into Jellyfin. Jellyfin plays media; Cinephage decides
 what belongs in the library, files it and writes the shortcuts. The bridge starts

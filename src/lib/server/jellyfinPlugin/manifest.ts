@@ -9,7 +9,6 @@
  */
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { remotePluginDistDir } from './remoteBuild.js';
 
 export const CINEPHAGE_PLUGIN_GUID = 'd912b3f3-fc4c-4c74-90e1-678616b8fe9f';
 export const CINEPHAGE_PLUGIN_NAME = 'Cinephage';
@@ -158,17 +157,16 @@ async function scanDistRoot(
 }
 
 /**
- * Reads every built ABI manifest under `jellyfin-plugin/dist` (bundled at
- * image-build time, see the Dockerfile's `jellyfin-plugin` stage) plus
- * whatever remoteBuild.ts has lazily downloaded into the data directory for
- * installs that never ran that build. Missing or unreadable builds in either
- * root are skipped: an install request then reports "not bundled" instead of
- * serving a broken repository.
+ * Reads every built ABI manifest under `jellyfin-plugin/dist`: bundled at
+ * image-build time (see the Dockerfile's `jellyfin-plugin` stage), or built
+ * by hand on bare metal. Nothing is ever downloaded: a plugin fetched at run
+ * time would be code no one built or checked, installed into the media
+ * server. Missing or unreadable builds are skipped: an install request then
+ * reports "not bundled" instead of serving a broken repository.
  */
 export async function readPluginBuild(): Promise<CinephagePluginBuild | null> {
 	const files = new Map<string, string>();
-	let pkg = await scanDistRoot(PLUGIN_DIST_DIR, null, files);
-	pkg = await scanDistRoot(remotePluginDistDir(), pkg, files);
+	const pkg = await scanDistRoot(PLUGIN_DIST_DIR, null, files);
 
 	if (!pkg || pkg.versions.length === 0) return null;
 
