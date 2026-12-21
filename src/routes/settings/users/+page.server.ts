@@ -7,6 +7,7 @@ import { listCalendarFeedUsage } from '#lib/server/auth/api-keys.js';
 import { mediaServerLinkService } from '#lib/server/mediaServerLink/MediaServerLinkService.js';
 import { getSystemSettingsService } from '#lib/server/settings/SystemSettingsService.js';
 import { getOidcSettingsView } from '#lib/server/auth/oidc-config.js';
+import { uploadedAvatarPath } from '#lib/shared/avatar.js';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	requireAdminPage(locals);
@@ -48,6 +49,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		oidc,
 		users: users.map((row) => ({
 			...row,
+			image: uploadedAvatarPath(row.image),
 			sessionCount: sessionCountByUser.get(row.id) ?? 0,
 			calendarFeed: calendarFeedByUser.get(row.id) ?? null
 		}))

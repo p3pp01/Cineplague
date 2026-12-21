@@ -3,6 +3,7 @@ import { getLibraryEntityService } from '#lib/server/library/LibraryEntityServic
 import { tmdb } from '#lib/server/tmdb.js';
 import { mediaServerLinkService } from '#lib/server/mediaServerLink/MediaServerLinkService.js';
 import { getUserPreference } from '#lib/server/preferences/user-preferences.js';
+import { uploadedAvatarPath } from '#lib/shared/avatar.js';
 
 export const load: LayoutServerLoad = async ({ locals }) => {
 	const defaultRegion = await tmdb.getRegion();
@@ -19,8 +20,9 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 				role: locals.user.role ?? 'user',
 				createdAt: locals.user.createdAt ?? null,
 				// Self-uploaded avatar, served via /api/user/avatar/[userId]; the
-				// Jellyfin proxy below is the fallback when this is unset.
-				image: locals.user.image ?? null,
+				// Jellyfin proxy below is the fallback when this is unset. Any
+				// other value (an external URL) is never rendered.
+				image: uploadedAvatarPath(locals.user.image),
 				// Server id of the account's own media-server link (if any), so
 				// the shell can render the Jellyfin avatar via the proxy route.
 				mediaServerId: (await mediaServerLinkService.getLinks(locals.user.id))[0]?.serverId ?? null,

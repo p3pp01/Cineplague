@@ -810,6 +810,45 @@ describe('hooks chain - viewer API gate', () => {
 	});
 });
 
+describe('hooks chain - viewer TMDB allowance', () => {
+	it("answers 429 once a viewer's TMDB-backed requests pass the cap", async () => {
+		const { VIEWER_TMDB_LIMIT } = await import('#lib/server/rate-limit.js');
+		const request = (path: string) =>
+			harness.callHandle(
+				harness.makeEvent('GET', path, {
+					headers: { cookie: harness.cookieHeader(viewerCookies) }
+				}).event
+			);
+
+		// Earlier tests may have used part of the allowance already.
+		let firstRefused = -1;
+		for (let i = 0; i <= VIEWER_TMDB_LIMIT.maxRequests; i++) {
+			const response = await request('/api/tmdb/movie/popular');
+			if (response.status === 429) {
+				firstRefused = i;
+				break;
+			}
+			expect(response.status).toBe(200);
+		}
+		expect(firstRefused).toBeGreaterThan(VIEWER_TMDB_LIMIT.maxRequests - 10);
+
+		const page = await request('/discover/movie/1');
+		expect(page.status).toBe(429);
+		expect(page.headers.get('retry-after')).toBeTruthy();
+		// Routes that do not call TMDB are untouched.
+		expect((await request('/api/library/movies')).status).toBe(200);
+
+		// Start a new window so later viewer tests are not throttled.
+		vi.useFakeTimers({ toFake: ['Date'] });
+		try {
+			vi.setSystemTime(Date.now() + VIEWER_TMDB_LIMIT.windowMs + 1000);
+			expect((await request('/api/tmdb/movie/popular')).status).toBe(200);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
 describe('hooks chain - viewer gate: requests and notifications', () => {
 	it('lets a viewer reach the request list and their notification feed', async () => {
 		for (const path of ['/api/requests', '/api/user/notifications']) {

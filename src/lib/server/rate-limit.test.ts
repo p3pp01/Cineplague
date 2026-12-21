@@ -1,7 +1,7 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { describe, expect, it } from 'vitest';
 
-import { checkApiRateLimit } from './rate-limit.js';
+import { checkApiRateLimit, checkViewerTmdbLimit, VIEWER_TMDB_LIMIT } from './rate-limit.js';
 
 function createEvent(
 	pathname: string,
@@ -146,5 +146,61 @@ describe('checkApiRateLimit', () => {
 			);
 			expect(response).toBeNull();
 		}
+	});
+});
+
+function signedIn(pathname: string, id: string, role: 'admin' | 'user'): RequestEvent {
+	const event = createEvent(pathname, { authenticatedUser: true });
+	event.locals.user = { ...event.locals.user!, id, role } as App.Locals['user'];
+	return event;
+}
+
+describe('checkViewerTmdbLimit', () => {
+	const max = VIEWER_TMDB_LIMIT.maxRequests;
+	const exhaust = (id: string, now: number) => {
+		for (let i = 0; i < max; i++) {
+			expect(checkViewerTmdbLimit(signedIn('/api/tmdb/movie/popular', id, 'user'), now)).toBeNull();
+		}
+	};
+
+	it('stops a viewer over the limit on every TMDB-backed route, until the window ends', async () => {
+		const now = Date.now();
+		exhaust('viewer-a', now);
+
+		for (const path of [
+			'/api/tmdb/search/movie',
+			'/api/discover/search',
+			'/discover',
+			'/discover/movie/1/__data.json'
+		]) {
+			const response = checkViewerTmdbLimit(signedIn(path, 'viewer-a', 'user'), now);
+			expect(response?.status).toBe(429);
+			expect(Number(response?.headers.get('retry-after'))).toBeGreaterThan(0);
+		}
+
+		// Another viewer has their own allowance.
+		expect(
+			checkViewerTmdbLimit(signedIn('/api/tmdb/movie/popular', 'viewer-b', 'user'), now)
+		).toBeNull();
+
+		const later = now + VIEWER_TMDB_LIMIT.windowMs + 1;
+		expect(
+			checkViewerTmdbLimit(signedIn('/api/tmdb/movie/popular', 'viewer-a', 'user'), later)
+		).toBeNull();
+	});
+
+	it('leaves admins, anonymous requests and other routes alone', () => {
+		const now = Date.now();
+		for (let i = 0; i <= max; i++) {
+			expect(
+				checkViewerTmdbLimit(signedIn('/api/tmdb/movie/popular', 'admin-a', 'admin'), now)
+			).toBeNull();
+		}
+		exhaust('viewer-c', now);
+		expect(
+			checkViewerTmdbLimit(signedIn('/api/library/movies', 'viewer-c', 'user'), now)
+		).toBeNull();
+		expect(checkViewerTmdbLimit(signedIn('/discovery', 'viewer-c', 'user'), now)).toBeNull();
+		expect(checkViewerTmdbLimit(createEvent('/api/tmdb/movie/popular'), now)).toBeNull();
 	});
 });

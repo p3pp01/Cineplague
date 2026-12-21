@@ -336,7 +336,8 @@ describe('Sign in with OpenID Connect (real Better Auth instance)', () => {
 		expect(alice).toMatchObject({
 			role: 'user',
 			email: 'alice@oidc.users.local',
-			image: ALICE.picture
+			// The IdP's picture URL is never stored.
+			image: null
 		});
 		expect(oidcAccounts(alice!.id)).toMatchObject([{ accountId: 'alice-sub' }]);
 
@@ -408,6 +409,16 @@ describe('Sign in with OpenID Connect (real Better Auth instance)', () => {
 		const result = await ssoRoundTrip({ sub: 'admin-sub', groups: ['cinner'] });
 		expect(result.location).toBe('/');
 		expect(userRow('admin')!.role).toBe('admin');
+	});
+
+	it('clears a picture URL stored by an older version', async () => {
+		const alice = userRow('alice')!;
+		db.update(user)
+			.set({ image: 'https://idp.test/avatars/old.jpg' })
+			.where(eq(user.id, alice.id))
+			.run();
+		await ssoRoundTrip(ALICE);
+		expect(userRow('alice')!.image).toBeNull();
 	});
 
 	it('does not overwrite a self-uploaded avatar', async () => {

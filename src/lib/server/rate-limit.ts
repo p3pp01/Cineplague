@@ -320,6 +320,58 @@ export function checkApiRateLimit(event: RequestEvent): Response | null {
 }
 
 /**
+ * Requests a viewer may make to the routes that call TMDB with the admin's
+ * key, per user and per window. The general API ceiling is far higher and
+ * counts per client address; this one keeps a single viewer (or a script
+ * with their session) from spending the key's TMDB allowance. Admins are not
+ * limited here.
+ */
+export const VIEWER_TMDB_LIMIT: RateLimitConfig = {
+	windowMs: 10 * 60 * 1000,
+	maxRequests: 600
+};
+
+/** The TMDB proxy, discover search and the discover pages (and their data). */
+function isViewerTmdbRoute(pathname: string): boolean {
+	return (
+		pathname.startsWith('/api/tmdb/') ||
+		pathname.startsWith('/api/discover/') ||
+		pathname === '/discover' ||
+		pathname.startsWith('/discover/')
+	);
+}
+
+/**
+ * Counts a signed-in viewer's request to a TMDB-backed route; returns a 429
+ * once they are over VIEWER_TMDB_LIMIT, or null.
+ */
+export function checkViewerTmdbLimit(event: RequestEvent, now = Date.now()): Response | null {
+	const viewer = event.locals.user;
+	if (!viewer || viewer.role === 'admin') return null;
+	if (!isViewerTmdbRoute(stripBase(event.url.pathname))) return null;
+
+	const key = `tmdb-viewer:${viewer.id}`;
+	if (isWithinLimit(key, VIEWER_TMDB_LIMIT, now)) return null;
+
+	const { resetTime } = getRateLimitInfo(key, VIEWER_TMDB_LIMIT);
+	const retryAfter = Math.max(1, Math.ceil((resetTime - now) / 1000));
+	return new Response(
+		JSON.stringify({
+			success: false,
+			error: 'Too many discover requests. Please try again in a few minutes.',
+			code: 'RATE_LIMITED'
+		}),
+		{
+			status: 429,
+			headers: {
+				'Content-Type': 'application/json',
+				'Retry-After': String(retryAfter)
+			}
+		}
+	);
+}
+
+/**
  * Middleware to apply rate limiting to API routes
  * Usage in hooks or individual routes
  */

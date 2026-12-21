@@ -90,7 +90,8 @@ const flowStateSchema = z.object({
 
 function isSsoImage(image: string | null | undefined): boolean {
 	// Self-uploaded avatars are stored as the relative /api/user/avatar/<id>
-	// route; an absolute URL can only have come from this sign-in.
+	// route; an absolute URL can only have come from this sign-in, before it
+	// stopped storing the IdP's picture.
 	return typeof image === 'string' && /^https?:\/\//i.test(image);
 }
 
@@ -281,8 +282,9 @@ export const oidcAuth = () =>
 										subject: identity.sub,
 										username: decision.username,
 										email: decision.email,
-										role: decision.role,
-										avatarUrl: identity.picture
+										// The IdP's picture URL is not stored: avatars are
+										// uploaded files only (see #lib/shared/avatar.ts).
+										role: decision.role
 									},
 									{
 										outcome: 'provision',
@@ -330,12 +332,10 @@ export const oidcAuth = () =>
 							updates.role = syncedRole;
 						}
 					}
-					const currentImage = user.image ?? null;
-					if (
-						identity.picture !== currentImage &&
-						(currentImage === null || isSsoImage(currentImage))
-					) {
-						updates.image = identity.picture;
+					// Clear a picture URL an older version copied from the IdP;
+					// an uploaded avatar stays.
+					if (isSsoImage(user.image)) {
+						updates.image = null;
 					}
 					if (Object.keys(updates).length > 0) {
 						user = await ctx.context.internalAdapter.updateUser(userId, updates);
