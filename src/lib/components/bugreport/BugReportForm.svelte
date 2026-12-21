@@ -68,9 +68,10 @@
 		return () => clearTimeout(timer);
 	});
 
-	// Up-to-date line for the form's "latest version" checkbox: the running
-	// commit against the head of the fork's main. Failures degrade to
-	// "unknown" and never block the kit.
+	// Up-to-date line for the form's "latest version" checkbox: a release
+	// image against the fork's latest release, any other build's commit
+	// against the head of main. Failures degrade to "unknown" and never
+	// block the kit.
 	$effect(() => {
 		if (!browser) return;
 		getUpdateStatus()
@@ -83,7 +84,9 @@
 	});
 
 	const versionStatus = $derived.by(() => {
-		const installed = diagnostics?.system.commit;
+		if (!diagnostics) return null;
+		const installed =
+			updateStatus?.channel === 'release' ? updateStatus.installed : diagnostics.system.commit;
 		if (!installed) return null;
 		const latest = updateStatus?.latest || m.bugreport_unknown();
 		const state = updateStatus?.state;

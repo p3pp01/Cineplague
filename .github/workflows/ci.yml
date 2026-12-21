@@ -1,0 +1,158 @@
+# Continuous integration: the full checks, on GitHub's runners.
+#
+# Runs on pull requests to main, before every release (release.yml calls it)
+# and on demand. Not on pushes to main: the maintainer's merges are checked
+# locally, and the release run repeats everything before publishing.
+#
+# Only the `CI` job aggregates the results: require that one in branch
+# protection, not the individual jobs (their names include the shard).
+
+name: CI
+
+# Every job only reads the repository; none needs more.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: npx prettier --check .
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run linter
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: npx eslint .
+
+  typecheck:
+    name: Type Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate paraglide files
+        # Runs the paraglide compiler alone instead of a full `vite build`.
+        # Keep these options in step with paraglideVitePlugin in vite.config.ts.
+        run: |
+          node --input-type=module -e "
+            import { compile } from '@inlang/paraglide-js';
+            await compile({
+              project: './project.inlang',
+              outdir: './src/lib/paraglide',
+              strategy: ['cookie', 'globalVariable', 'baseLocale']
+            });
+          "
+
+      - name: Run type check
+        run: npm run check
+
+  test:
+    name: Test (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npx vitest run --shard=${{ matrix.shard }}/3
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build application
+        # SvelteKit's build evaluates server module top-level code (route
+        # analysis), which reaches getAuthSecret(); a production build has
+        # NODE_ENV=production, so the runtime fail-closed check needs a
+        # build-only placeholder here. It never reaches a running server.
+        env:
+          BETTER_AUTH_SECRET: ci-build-placeholder-not-used-at-runtime
+        run: npm run build
+
+  ci:
+    name: CI
+    runs-on: ubuntu-latest
+    needs: [format, lint, typecheck, test, build]
+    if: always()
+    steps:
+      - name: Check job results
+        # A cancelled or skipped job must not count as a pass.
+        env:
+          RESULTS: ${{ toJson(needs) }}
+        run: |
+          bad=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success") | "\(.key)=\(.value.result)"] | join(" ")')
+          if [ -n "$bad" ]; then
+            echo "::error::CI job(s) did not pass: $bad"
+            exit 1
+          fi
+          echo "All CI checks passed"

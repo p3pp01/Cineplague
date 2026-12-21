@@ -1,13 +1,17 @@
 # =============================================================================
 # Cineplague Docker Compose
 # =============================================================================
-# Cineplague (a fork of Cinephage) has no published image: this file builds it
-# from the cloned repository. Build and start with:
-#   docker compose up -d --build
-# Rebuild the same way after a git pull.
+# Cineplague (a fork of Cinephage) publishes multi-arch images (amd64, arm64)
+# at ghcr.io/p3pp01/cineplague. Start with:
+#   docker compose up -d
+# Update with:
+#   docker compose pull && docker compose up -d
+# "latest" follows the newest release; pin a version (e.g. :2026.12.0) to
+# update only when you choose.
 #
-# To run upstream Cinephage instead, replace "build: ." and "image:" below with
-#   image: ghcr.io/cinephage/cinephage:latest
+# To build from a clone of the repository instead (latest main, or a build
+# without UnRAR), uncomment "build: ." below, set "image: cineplague:local",
+# and run: docker compose up -d --build
 #
 # Configuration: Copy .env.example to .env and configure your values there.
 # All environment variables are read from .env via the env_file directive.
@@ -15,14 +19,16 @@
 
 services:
   cinephage:
+    image: ghcr.io/p3pp01/cineplague:latest
+    # Source build: uncomment, and set "image: cineplague:local" above.
     # RAR subtitle archives need node-unrar-js (UnRAR, non-GPL license, see
-    # THIRD-PARTY-NOTICES.md). To build without it, replace "build: ." with:
+    # THIRD-PARTY-NOTICES.md); the published image includes it. To build
+    # without it, use instead:
     #   build:
     #     context: .
     #     args:
     #       WITH_UNRAR: 'false'
-    build: .
-    image: cineplague:local
+    # build: .
     container_name: cinephage
     restart: unless-stopped
     init: true
@@ -44,5 +50,8 @@ services:
     env_file: .env
     volumes:
       - ./config:/config
-      - /path/to/media:/media
-      - /path/to/downloads:/downloads
+      # One folder for media and downloads, e.g. /srv/data/media/movies,
+      # /srv/data/media/tv and /srv/data/downloads: imports then hardlink
+      # instead of copying. Mount it at /data in the download client too, so
+      # both see the same paths.
+      - /path/to/data:/data

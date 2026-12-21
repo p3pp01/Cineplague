@@ -145,9 +145,14 @@ Example: `feat: add subtitle auto-download scheduler`
 
 ## Releases
 
-Cineplague has no releases or published images yet: users build from `main`. A release process of its own will be described here once it exists. Upstream's semantic-release pipeline and its Docker image workflows were removed from the fork.
+Releases are cut by the maintainer, by hand, when a set of changes has run well for a while. There is no release on every merge.
 
-The fork runs no GitHub Actions for now: upstream's CI, issue auto-labelling and flake.lock update workflows were removed too, so the checks in step 4 of the pull request process are run locally. New workflows will come with the release process.
+- **Versions** are CalVer: `vYYYY.MM.N`, for example `v2026.12.0`, then `v2026.12.1`, then `v2027.01.0`. They never collide with upstream Cinephage's `v0.x` tags. Changes that need attention when upgrading are listed under "Upgrade notes" in the release, not encoded in the number.
+- **Cutting one**: the maintainer tags a commit of `main` with an annotated tag and pushes that tag alone (`git push origin v2026.12.0`, never `--tags`: a local clone also holds upstream's tags).
+- **The `Release` workflow** (`.github/workflows/release.yml`) then checks that the tag is CalVer and on `main`, runs the full CI, builds and smoke-tests the image natively on amd64 and arm64, pushes `ghcr.io/p3pp01/cineplague:<version>`, `:<YYYY.MM>` and `:latest`, and opens a draft GitHub release with notes generated from the conventional commits (`cliff.toml`). The maintainer edits the notes and publishes the release.
+- **Builds from `main`** report version `dev` and their commit. Release images report their tag. The update status in the bug report form follows the same split: release images are compared with the latest release, other builds with the head of `main`.
+
+**CI** (`.github/workflows/ci.yml`) runs on pull requests to `main` and before each release: formatting, lint, type check, the whole test suite and a production build. A pull request needs a green `CI` check. Upstream's issue auto-labelling and flake.lock update workflows are not used by the fork.
 
 ## Detailed Documentation
 
