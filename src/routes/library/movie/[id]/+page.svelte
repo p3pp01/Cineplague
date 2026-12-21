@@ -958,26 +958,29 @@
 		readOnly={!isAdminUser}
 	/>
 
-	<!-- Audio languages in force (read-only, from the language profile) -->
-	<AudioPreferenceSection
-		audio={data.audioPreference}
-		profileName={data.effectiveLanguageProfile?.profile.name ?? null}
-		source={data.effectiveLanguageProfile?.source ?? null}
-		audioShortfall={data.movie.languageShortfall ?? false}
-		showSettingsLink={isAdminUser}
-	/>
+	<!-- Audio and subtitle languages, side by side on wide screens -->
+	<div class="grid gap-4 xl:grid-cols-2">
+		<!-- Audio languages in force (read-only, from the language profile) -->
+		<AudioPreferenceSection
+			audio={data.audioPreference}
+			profileName={data.effectiveLanguageProfile?.profile.name ?? null}
+			source={data.effectiveLanguageProfile?.source ?? null}
+			audioShortfall={data.movie.languageShortfall ?? false}
+			showSettingsLink={isAdminUser}
+		/>
 
-	<!-- Subtitle requirements (per-item override editing) -->
-	<SubtitleRequirementsSection
-		requirements={data.effectiveSubtitleRequirements?.requirements ?? []}
-		missingKeys={missingRequirementKeys}
-		source={data.effectiveSubtitleRequirements?.source ?? null}
-		profileName={data.effectiveLanguageProfile?.profile.name ?? null}
-		editable={isAdminUser}
-		saving={savingRequirements}
-		onSave={handleRequirementsSave}
-		onSearch={handleRequirementSearch}
-	/>
+		<!-- Subtitle requirements (per-item override editing) -->
+		<SubtitleRequirementsSection
+			requirements={data.effectiveSubtitleRequirements?.requirements ?? []}
+			missingKeys={missingRequirementKeys}
+			source={data.effectiveSubtitleRequirements?.source ?? null}
+			profileName={data.effectiveLanguageProfile?.profile.name ?? null}
+			editable={isAdminUser}
+			saving={savingRequirements}
+			onSave={handleRequirementsSave}
+			onSearch={handleRequirementSearch}
+		/>
+	</div>
 
 	<!-- Main Content -->
 	<div class="grid gap-4 lg:grid-cols-2 lg:gap-6 xl:grid-cols-3">

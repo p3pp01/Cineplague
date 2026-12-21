@@ -176,7 +176,7 @@
 						{/each}
 					</select>
 					<select
-						class="select-bordered select cursor-pointer select-sm"
+						class="select-bordered select w-auto cursor-pointer select-sm"
 						bind:value={requirement.variant}
 						onchange={() => (dirty = true)}
 						aria-label={m.library_subtitleRequirements_variant()}
@@ -186,7 +186,7 @@
 						{/each}
 					</select>
 					<select
-						class="select-bordered select cursor-pointer select-sm"
+						class="select-bordered select w-auto cursor-pointer select-sm"
 						bind:value={requirement.accessibility}
 						onchange={() => (dirty = true)}
 						aria-label={m.library_subtitleRequirements_accessibility()}
