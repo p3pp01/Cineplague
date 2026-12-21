@@ -579,6 +579,11 @@
 				label={m.settings_subtitleTranslation_autoEnabled()}
 				description={m.settings_subtitleTranslation_autoEnabledHint()}
 			/>
+			{#if form.autoEnabled && parseMoney(monthlyText) === null}
+				<div class="mt-2 alert text-sm alert-warning" role="alert">
+					<span>{m.settings_subtitleTranslation_autoNeedsBudget()}</span>
+				</div>
+			{/if}
 			{#if form.autoEnabled}
 				<label class="form-control mt-2 w-full max-w-xs">
 					<span class="label-text mb-1 text-sm">{m.settings_subtitleTranslation_autoAfter()}</span>

@@ -7389,6 +7389,7 @@
 	"settings_subtitleTranslation_automaticTitle": "Automatic translation",
 	"settings_subtitleTranslation_autoEnabled": "Translate missing subtitles automatically",
 	"settings_subtitleTranslation_autoEnabledHint": "Off: translations start only from the \"Translate with AI\" button.",
+	"settings_subtitleTranslation_autoNeedsBudget": "Automatic translation does not start until you set a monthly budget above.",
 	"settings_subtitleTranslation_autoAfter": "After this many failed provider searches",
 	"settings_subtitleTranslation_advancedTitle": "Advanced",
 	"settings_subtitleTranslation_sceneGap": "Scene break (seconds of silence)",

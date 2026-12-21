@@ -970,6 +970,20 @@ describe('runTranslationJob', () => {
 		expect(await runTranslationJob(manual, { deps: deps().deps as never })).toBe('completed');
 	});
 
+	it('stops a scheduled job when no monthly budget is set, but not a manual one', async () => {
+		const scheduled = claimed('scheduled');
+		expect(await runTranslationJob(scheduled, { deps: deps().deps as never })).toBe(
+			'needs_attention'
+		);
+		expect(service.getJob(scheduled.id)?.lastError).toMatch(/needs a monthly budget/);
+		const manual = claimed('manual');
+		expect(await runTranslationJob(manual, { deps: deps().deps as never })).toBe('completed');
+
+		updateTranslationSettings({ monthlyBudgetUsd: 100 });
+		const budgeted = claimed('scheduled');
+		expect(await runTranslationJob(budgeted, { deps: deps().deps as never })).toBe('completed');
+	});
+
 	it('stops any job over the monthly budget', async () => {
 		updateTranslationSettings({ monthlyBudgetUsd: 0 });
 		const job = claimed('manual');
@@ -1142,7 +1156,11 @@ describe('automatic translation', () => {
 
 	beforeEach(() => {
 		testDb.db.delete(subtitleSearchState).run();
-		updateTranslationSettings({ autoEnabled: true, autoAfterFailedSearches: 1 });
+		updateTranslationSettings({
+			autoEnabled: true,
+			autoAfterFailedSearches: 1,
+			monthlyBudgetUsd: 100
+		});
 	});
 
 	it('picks what the providers failed to find, in watching order', () => {
@@ -1190,10 +1208,19 @@ describe('automatic translation', () => {
 		expect(all.every((c) => c.requirementKeys === undefined)).toBe(true);
 	});
 
-	it('does nothing when off or over the monthly budget', async () => {
+	it('does nothing when off, without a monthly budget or over it', async () => {
 		const providersEnabled = async () => true;
 		updateTranslationSettings({ autoEnabled: false });
 		expect((await runAutoTranslation({ providersEnabled })).skipped).toBe('disabled');
+
+		const movieId = movieWithFile('No Budget');
+		failed('movie', movieId, 'it|regular|any', 1);
+		const plan = vi.fn(async () => []);
+		updateTranslationSettings({ autoEnabled: true, monthlyBudgetUsd: null });
+		const noBudget = await runAutoTranslation({ providersEnabled, plan });
+		expect(noBudget.skipped).toBe('no_budget');
+		expect(noBudget.candidates).toBe(0);
+		expect(plan).not.toHaveBeenCalled();
 
 		updateTranslationSettings({ autoEnabled: true, monthlyBudgetUsd: 0.01 });
 		const { jobId } = enqueue(addMovie());

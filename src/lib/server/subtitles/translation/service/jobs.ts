@@ -35,6 +35,14 @@ export const FINISHED_STATUSES: TranslationJobStatus[] = [
 /** Start of the reason a job stops on when this month's budget would be exceeded. */
 export const BUDGET_ATTENTION_PREFIX = "This month's AI translation budget";
 
+/**
+ * Why a scheduled job stops when no monthly budget is set: automatic
+ * translation spends without anyone confirming an estimate, so it runs only
+ * under a cap the admin chose.
+ */
+export const NO_BUDGET_ATTENTION =
+	'Automatic translation needs a monthly budget: set one in Settings > Integrations > AI translation';
+
 /** Manual jobs go before scheduled ones. */
 export const TRANSLATION_JOB_PRIORITY = { manual: 10, scheduled: 0 } as const;
 
