@@ -11,7 +11,11 @@ import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { auth, isSetupComplete, repairCurrentUserAdminRole } from '#lib/server/auth/index.js';
 import { db } from '#lib/server/db/index.js';
 import { user } from '#lib/server/db/schema.js';
-import { checkApiRateLimit, applyRateLimitHeaders } from '#lib/server/rate-limit.js';
+import {
+	checkApiRateLimit,
+	checkViewerTmdbLimit,
+	applyRateLimitHeaders
+} from '#lib/server/rate-limit.js';
 import { SECURITY_HEADERS, BASE_SECURITY_HEADERS } from '#lib/server/security/headers.js';
 import {
 	createSupportId,
@@ -778,6 +782,11 @@ const customHandler: Handle = async ({ event, resolve }) => {
 					if (rateLimitResponse) {
 						return rateLimitResponse;
 					}
+				}
+
+				const tmdbLimitResponse = checkViewerTmdbLimit(event);
+				if (tmdbLimitResponse) {
+					return tmdbLimitResponse;
 				}
 
 				if (setupComplete && event.locals.user) {
