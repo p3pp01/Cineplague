@@ -145,51 +145,54 @@
 				</li>
 			{/each}
 		</ol>
-
-		<dl class="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-base-content/70">
-			<div class="flex gap-1">
-				<dt>{m.settings_languages_profiles_audioMode()}:</dt>
-				<dd class="font-medium text-base-content">
-					{audio.mode === 'require'
-						? m.settings_languages_profiles_audioModeRequire()
-						: m.settings_languages_profiles_audioModePrefer()}
-					{#if audio.requireAll}
-						· {m.library_audioPreference_requireAll()}
-					{/if}
-				</dd>
-			</div>
-			<div class="flex gap-1">
-				<dt>{m.library_audioPreference_upgrades()}:</dt>
-				<dd class="font-medium text-base-content">
-					{audio.upgradeTarget
-						? m.library_audioPreference_upgradesUntil({
-								language: getLanguageName(audio.upgradeTarget)
-							})
-						: m.settings_languages_profiles_upgradeAudioNever()}
-					{#if audio.upgradeTarget && audio.upgradeAllowLowerQuality}
-						· {m.library_audioPreference_lowerQuality()}
-					{/if}
-				</dd>
-			</div>
-		</dl>
 	{/if}
 
-	{#if audio && audio.totalFiles > 0}
-		<p class="mt-2 text-xs text-base-content/70">
-			{m.library_audioPreference_fileAudio()}:
-			<span class="font-medium text-base-content">
-				{audio.fileLanguages.length > 0
-					? audio.fileLanguages.map((tag) => getLanguageName(tag)).join(', ')
-					: m.library_audioPreference_unknown()}
-			</span>
-			{#if audio.probedFiles > 0 && audio.probedFiles < audio.totalFiles}
-				<span>
-					({m.library_audioPreference_measured({
-						count: audio.probedFiles,
-						total: audio.totalFiles
-					})})</span
-				>
+	{#if audio && (audio.languages.length > 0 || audio.totalFiles > 0)}
+		<dl class="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-base-content/70">
+			{#if audio.languages.length > 0}
+				<div class="flex gap-1">
+					<dt>{m.settings_languages_profiles_audioMode()}:</dt>
+					<dd class="font-medium text-base-content">
+						{audio.mode === 'require'
+							? m.settings_languages_profiles_audioModeRequire()
+							: m.settings_languages_profiles_audioModePrefer()}
+						{#if audio.requireAll}
+							· {m.library_audioPreference_requireAll()}
+						{/if}
+					</dd>
+				</div>
+				<div class="flex gap-1">
+					<dt>{m.library_audioPreference_upgrades()}:</dt>
+					<dd class="font-medium text-base-content">
+						{audio.upgradeTarget
+							? m.library_audioPreference_upgradesUntil({
+									language: getLanguageName(audio.upgradeTarget)
+								})
+							: m.settings_languages_profiles_upgradeAudioNever()}
+						{#if audio.upgradeTarget && audio.upgradeAllowLowerQuality}
+							· {m.library_audioPreference_lowerQuality()}
+						{/if}
+					</dd>
+				</div>
 			{/if}
-		</p>
+			{#if audio.totalFiles > 0}
+				<div class="flex gap-1">
+					<dt>{m.library_audioPreference_fileAudio()}:</dt>
+					<dd class="font-medium text-base-content">
+						{audio.fileLanguages.length > 0
+							? audio.fileLanguages.map((tag) => getLanguageName(tag)).join(', ')
+							: m.library_audioPreference_unknown()}
+						{#if audio.probedFiles > 0 && audio.probedFiles < audio.totalFiles}
+							<span class="font-normal text-base-content/70">
+								({m.library_audioPreference_measured({
+									count: audio.probedFiles,
+									total: audio.totalFiles
+								})})
+							</span>
+						{/if}
+					</dd>
+				</div>
+			{/if}
+		</dl>
 	{/if}
 </section>
