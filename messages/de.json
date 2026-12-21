@@ -5346,6 +5346,7 @@
 	"settings_tasks_dismiss": "Schließen",
 	"settings_tasks_failed": "Fehlgeschlagen",
 	"settings_tasks_failedToCancelTask": "Aufgabe konnte nicht abgebrochen werden",
+	"settings_tasks_cancelNoResponse": "Der Server hat auf die Abbruchanfrage nicht geantwortet. Prüfe die Verbindung und versuche es erneut.",
 	"settings_tasks_failedToSaveInterval": "Intervall konnte nicht gespeichert werden",
 	"settings_tasks_failedToStartTask": "Aufgabe konnte nicht gestartet werden",
 	"settings_tasks_failedToToggleTask": "Aufgabe konnte nicht umgeschaltet werden",
