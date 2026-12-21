@@ -11,6 +11,7 @@ export class ActiveTranslations {
 
 	/** Active jobs per episode id. */
 	readonly byEpisode = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt by $derived on every change, never mutated after
 		const map = new Map<string, TranslationJobView[]>();
 		for (const job of this.jobs) {
 			if (!job.episodeId) continue;

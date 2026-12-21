@@ -1,5 +1,4 @@
 <script lang="ts">
-	import * as m from '#lib/paraglide/messages.js';
 	/**
 	 * Everything the library lists do with a selection: the floating action bar and
 	 * the four dialogs behind it (quality profile, language profile, single-item

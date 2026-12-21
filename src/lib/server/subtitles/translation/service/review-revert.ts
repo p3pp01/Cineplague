@@ -59,9 +59,7 @@ export type RevertReviewResult =
 /** Seams for tests; the defaults are the real services. */
 export interface RevertReviewDeps {
 	jobs: Pick<typeof subtitleTranslationJobService, 'getJob' | 'setResult'>;
-	loadSubtitle: (
-		subtitleId: string
-	) => Promise<{
+	loadSubtitle: (subtitleId: string) => Promise<{
 		origin: string | null;
 		providerSubtitleId: string | null;
 		format: string;

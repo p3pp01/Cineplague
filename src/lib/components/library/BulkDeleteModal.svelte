@@ -18,7 +18,7 @@
 	let {
 		open,
 		selectedCount,
-		mediaType,
+		mediaType: _mediaType,
 		hasActiveDownloads = false,
 		activeDownloadCount = 0,
 		loading,

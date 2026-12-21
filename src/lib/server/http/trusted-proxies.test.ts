@@ -32,7 +32,8 @@ describe('trusted proxies from TRUSTED_PROXY_ADDRESSES', () => {
 	});
 
 	it('parses addresses and CIDRs, skipping invalid entries', () => {
-		process.env.TRUSTED_PROXY_ADDRESSES = ' 172.24.0.1 , 172.64.0.0/13,2606:4700::/32, nope, 10.0.0.0/99';
+		process.env.TRUSTED_PROXY_ADDRESSES =
+			' 172.24.0.1 , 172.64.0.0/13,2606:4700::/32, nope, 10.0.0.0/99';
 		expect(configuredProxyCidrs()).toEqual(['172.24.0.1/32', '172.64.0.0/13', '2606:4700::/32']);
 		expect(isConfiguredProxy(CDN)).toBe(true);
 		expect(isConfiguredProxy('::ffff:172.70.1.1')).toBe(true);

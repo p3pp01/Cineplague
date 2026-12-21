@@ -211,7 +211,7 @@ const EPISODE_PATTERNS: EpisodePattern[] = [
 	// or a pack word after the number ("Season 1 - 10 Complete").
 	{
 		pattern:
-			/(?:\bSeason[\s._]*(\d{1,2})|\b(\d{1,2})(?:st|nd|rd|th)[\s._]+Season)\s+[-–—]\s+(?!(?:19|20)\d{2}(?!\d))(\d{2,4})(?:v\d+)?(?=[\s(\[]|\.(?!\d)|$)(?![\s._-]*(?:complete|collection|box[\s._-]?set|pack)\b)/i,
+			/(?:\bSeason[\s._]*(\d{1,2})|\b(\d{1,2})(?:st|nd|rd|th)[\s._]+Season)\s+[-–—]\s+(?!(?:19|20)\d{2}(?!\d))(\d{2,4})(?:v\d+)?(?=[\s([]|\.(?!\d)|$)(?![\s._-]*(?:complete|collection|box[\s._-]?set|pack)\b)/i,
 		skipInMovieMode: true,
 		extract: (match) => ({
 			season: parseInt(match[1] ?? match[2], 10),
@@ -588,7 +588,7 @@ const EPISODE_PATTERNS: EpisodePattern[] = [
 	// The episode may be followed directly by a bracket or a file extension
 	// ("S2 - 05[1080p]", "S2 - 05.mkv" in an unnormalised file name).
 	{
-		pattern: /\bS(\d{1,2})\s+[-–—]\s+(\d{2,4})(?:v\d+)?(?=[\s(\[]|\.(?!\d)|$)/i,
+		pattern: /\bS(\d{1,2})\s+[-–—]\s+(\d{2,4})(?:v\d+)?(?=[\s([]|\.(?!\d)|$)/i,
 		extract: (match) => ({
 			season: parseInt(match[1], 10),
 			episodes: [parseInt(match[2], 10)],
