@@ -21,6 +21,7 @@
 		format?: string;
 		wasSynced?: boolean;
 		syncOffset?: number | null;
+		isImage?: boolean;
 		isEmbedded?: boolean;
 		origin?: string | null;
 	}
@@ -235,9 +236,14 @@
 							isForced={sub.isForced}
 							isHearingImpaired={sub.isHearingImpaired}
 							format={sub.format}
+							isImage={sub.isImage}
 							size="xs"
 						/>
-						<span class="text-xs text-base-content/40">{m.settings_subtitles_embeddedTag()}</span>
+						<span class="text-xs text-base-content/40"
+							>{sub.isImage
+								? m.settings_subtitles_embeddedImageTag()
+								: m.settings_subtitles_embeddedTag()}</span
+						>
 					</div>
 				{/each}
 			{/if}

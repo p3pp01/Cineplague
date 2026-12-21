@@ -450,6 +450,20 @@ export function getSubtitleStreams(output: FFprobeOutput): FFprobeStream[] {
 	return output.streams.filter((s) => s.codec_type === 'subtitle');
 }
 
+const TEXT_SUBTITLE_CODECS = new Set(['subrip', 'srt', 'ass', 'ssa', 'webvtt', 'mov_text', 'text']);
+const IMAGE_SUBTITLE_CODECS = new Set(['hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle']);
+
+/**
+ * Text subtitles (SRT, ASS, WebVTT) can be read and translated; image
+ * subtitles (PGS, VobSub, DVB) are pictures that would need OCR first.
+ */
+export function subtitleCodecKind(codec: string | undefined): 'text' | 'image' | null {
+	if (!codec) return null;
+	if (TEXT_SUBTITLE_CODECS.has(codec)) return 'text';
+	if (IMAGE_SUBTITLE_CODECS.has(codec)) return 'image';
+	return null;
+}
+
 /**
  * Get primary video stream (first video stream)
  */

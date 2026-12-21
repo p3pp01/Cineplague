@@ -72,6 +72,7 @@ export interface MediaInfo {
 	audioBitrate?: number;
 	audioLanguages?: string[];
 	subtitleLanguages?: string[];
+	imageSubtitleLanguages?: string[];
 	hdrFormat?: string | null;
 	runtime?: number;
 }

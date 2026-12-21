@@ -58,6 +58,7 @@ export interface FileMediaInfo {
 	audioBitrate?: number;
 	audioLanguages?: string[];
 	subtitleLanguages?: string[];
+	imageSubtitleLanguages?: string[];
 }
 
 /** A library_job row as serialized by the library jobs endpoints. */

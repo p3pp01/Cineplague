@@ -18,6 +18,7 @@ import { activeBackends, priceFor, reviewerEstimate, reviewerRow } from './backe
 import { subtitleTranslationJobService, type EnqueueTranslationJobResult } from './jobs.js';
 import { getTranslationSettings, translationOptionsFor } from './settings.js';
 import {
+	hasImageOnlySource,
 	listSourceCandidates,
 	loadSource,
 	type LoadedTranslationSource,
@@ -33,6 +34,8 @@ export type TranslationSkipReason =
 	| 'not_allowed'
 	| 'forced'
 	| 'no_source'
+	/** The only subtitles in another language are image tracks inside the video (no OCR). */
+	| 'image_only'
 	| 'source_unreadable'
 	| 'already_active'
 	/** Covered only by an AI translation; planned again with `aiTranslated: 'retranslate'`. */
@@ -172,7 +175,10 @@ export async function planTranslation(
 			? (item.alternatives.find((c) => c.subtitleId === options.sourceSubtitleId) ?? null)
 			: (item.alternatives[0] ?? null);
 		if (!item.source) {
-			item.skip = 'no_source';
+			item.skip =
+				!options.sourceSubtitleId && (await hasImageOnlySource(ownerIds, requirement))
+					? 'image_only'
+					: 'no_source';
 			continue;
 		}
 		try {

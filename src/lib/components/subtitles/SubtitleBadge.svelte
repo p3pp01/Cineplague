@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
+	import { Image } from '@lucide/svelte';
 	interface Props {
 		language: string;
 		isForced?: boolean;
@@ -7,6 +8,8 @@
 		format?: string;
 		/** Written by the AI translator. */
 		isAiTranslation?: boolean;
+		/** A track inside the video made of images (PGS, VobSub): not translatable. */
+		isImage?: boolean;
 		showTooltip?: boolean;
 		size?: 'xs' | 'sm' | 'md';
 	}
@@ -17,6 +20,7 @@
 		isHearingImpaired = false,
 		format,
 		isAiTranslation = false,
+		isImage = false,
 		showTooltip = true,
 		size = 'sm'
 	}: Props = $props();
@@ -65,6 +69,7 @@
 		if (isHearingImpaired) parts.push('SDH/HI');
 		if (format) parts.push(format.toUpperCase());
 		if (isAiTranslation) parts.push(m.library_subtitleTranslation_aiTooltip());
+		if (isImage) parts.push(m.settings_subtitles_imageTooltip());
 		return parts.join(' - ');
 	});
 
@@ -80,6 +85,8 @@
 	class="badge gap-0.5 badge-outline {sizeClasses[size]}"
 	class:badge-secondary={isForced}
 	class:badge-info={isHearingImpaired && !isForced}
+	class:border-dashed={isImage}
+	class:opacity-60={isImage}
 	title={showTooltip ? tooltip : undefined}
 >
 	{displayCode}
@@ -88,6 +95,9 @@
 	{/if}
 	{#if isHearingImpaired}
 		<span class="ml-0.5 text-[8px] opacity-70">HI</span>
+	{/if}
+	{#if isImage}
+		<Image size={9} class="ml-0.5 opacity-70" aria-hidden="true" />
 	{/if}
 	{#if isAiTranslation}
 		<span class="ml-0.5 text-[8px] font-semibold text-accent"

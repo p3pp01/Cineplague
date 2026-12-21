@@ -109,6 +109,7 @@ export interface EpisodeFileInfo {
 		audioChannels?: number;
 		audioLanguages?: string[];
 		subtitleLanguages?: string[];
+		imageSubtitleLanguages?: string[];
 	} | null;
 	languages: string[] | null;
 }

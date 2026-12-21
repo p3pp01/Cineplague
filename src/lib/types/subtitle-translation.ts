@@ -196,6 +196,8 @@ export type TranslationSkipReason =
 	| 'not_allowed'
 	| 'forced'
 	| 'no_source'
+	/** Only image subtitles (PGS, VobSub) inside the video: they need OCR. */
+	| 'image_only'
 	| 'source_unreadable'
 	| 'already_active'
 	/** Covered only by an AI translation: the dialog offers to retranslate it. */

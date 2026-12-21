@@ -12,6 +12,7 @@
 		format?: string;
 		wasSynced?: boolean;
 		syncOffset?: number | null;
+		isImage?: boolean;
 		origin?: string | null;
 	}
 
@@ -75,6 +76,7 @@
 					isHearingImpaired={sub.isHearingImpaired}
 					format={sub.format}
 					isAiTranslation={sub.origin === 'ai_translation'}
+					isImage={sub.isImage}
 					{size}
 				/>
 				{#if showSyncStatus && sub.wasSynced}
