@@ -5346,6 +5346,7 @@
 	"settings_tasks_dismiss": "Закрыть",
 	"settings_tasks_failed": "Не удалось",
 	"settings_tasks_failedToCancelTask": "Не удалось отменить задачу",
+	"settings_tasks_cancelNoResponse": "Сервер не ответил на запрос отмены. Проверьте соединение и повторите попытку.",
 	"settings_tasks_failedToSaveInterval": "Не удалось сохранить интервал",
 	"settings_tasks_failedToStartTask": "Не удалось запустить задачу",
 	"settings_tasks_failedToToggleTask": "Не удалось переключить задачу",

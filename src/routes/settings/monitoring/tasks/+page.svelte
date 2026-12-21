@@ -258,24 +258,23 @@
 	}
 
 	/**
-	 * Handle task cancellation
+	 * Handle task cancellation.
+	 *
+	 * Errors are rethrown: the row or card that called this shows them next to
+	 * the button and re-enables it, so a failed cancel can be retried.
 	 */
 	async function handleCancelTask(taskId: string): Promise<void> {
-		try {
-			const result = await cancelTask(taskId);
+		const result = await cancelTask(taskId);
 
-			if (!result.success) {
-				throw new Error(result.error || m.settings_tasks_failedToCancelTask());
-			}
+		if (!result.success) {
+			throw new Error(result.error || m.settings_tasks_failedToCancelTask());
+		}
 
-			// SSE will handle the state update (task:cancelled)
-			if (!sse.isConnected) {
-				updateTask(taskId, { isRunning: false });
-				successMessage = m.settings_tasks_taskCancelledSuccess();
-				autoDismissSuccess();
-			}
-		} catch (error) {
-			errorMessage = error instanceof Error ? error.message : m.settings_tasks_failedToCancelTask();
+		// SSE will handle the state update (task:cancelled)
+		if (!sse.isConnected) {
+			updateTask(taskId, { isRunning: false });
+			successMessage = m.settings_tasks_taskCancelledSuccess();
+			autoDismissSuccess();
 		}
 	}
 

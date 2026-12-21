@@ -352,6 +352,34 @@ describe('MonitoringSearchService - searchEpisodeUpgrades', () => {
 		}
 	});
 
+	it('stops with a cancellation, not a partial success, when the task is cancelled mid-run', async () => {
+		// The episode loop used to swallow TaskCancelledException in its catch,
+		// so a cancelled cutoffUnmet run came back as an ordinary result.
+		findManyEpisodesMock.mockResolvedValue([episodeS01E01, episodeS01E02]);
+		findManyEpisodeFilesMock.mockResolvedValue([fileForEp1, fileForEp2]);
+		findManyMoviesMock.mockResolvedValue([]);
+
+		const controller = new AbortController();
+		const searchedEpisodes: number[] = [];
+		searchEnhancedMock.mockImplementation(async (criteria: { episode?: number }) => {
+			searchedEpisodes.push(criteria.episode ?? -1);
+			controller.abort();
+			return { releases: [], rejections: [] };
+		});
+
+		const { TaskCancelledException } = await import('#lib/server/tasks/TaskCancelledException.js');
+		await expect(
+			service.searchForUpgrades({
+				seriesIds: [SERIES_ID],
+				ignoreCooldown: true,
+				signal: controller.signal
+			})
+		).rejects.toBeInstanceOf(TaskCancelledException);
+
+		expect(searchedEpisodes.length).toBeGreaterThan(0);
+		expect(searchedEpisodes).not.toContain(2);
+	});
+
 	it('grabs a season pack once per run, not again for each sibling episode', async () => {
 		// When a pack's import leaves siblings on their old files, every sibling
 		// found the same pack as its upgrade and grabbed it again in the same run.

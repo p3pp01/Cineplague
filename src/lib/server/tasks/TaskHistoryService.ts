@@ -103,7 +103,9 @@ class TaskHistoryService {
 				results,
 				completedAt: new Date().toISOString()
 			})
-			.where(eq(taskHistory.id, historyId))
+			// A run cancelled by cancelTask() keeps its 'cancelled' status even
+			// when the task code still reaches the end afterwards.
+			.where(and(eq(taskHistory.id, historyId), eq(taskHistory.status, 'running')))
 			.returning({ taskId: taskHistory.taskId });
 
 		if (entry) {
@@ -124,7 +126,7 @@ class TaskHistoryService {
 				errors,
 				completedAt: new Date().toISOString()
 			})
-			.where(eq(taskHistory.id, historyId))
+			.where(and(eq(taskHistory.id, historyId), eq(taskHistory.status, 'running')))
 			.returning({ taskId: taskHistory.taskId });
 
 		if (entry) {

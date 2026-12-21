@@ -5346,6 +5346,7 @@
 	"settings_tasks_dismiss": "Descartar",
 	"settings_tasks_failed": "Fallida",
 	"settings_tasks_failedToCancelTask": "Error al cancelar tarea",
+	"settings_tasks_cancelNoResponse": "El servidor no respondió a la solicitud de cancelación. Comprueba la conexión e inténtalo de nuevo.",
 	"settings_tasks_failedToSaveInterval": "Error al guardar el intervalo",
 	"settings_tasks_failedToStartTask": "Error al iniciar tarea",
 	"settings_tasks_failedToToggleTask": "Error al alternar tarea",

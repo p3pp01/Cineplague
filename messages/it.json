@@ -5520,6 +5520,7 @@
 	"settings_tasks_dismiss": "Ignora",
 	"settings_tasks_failed": "Non riuscito",
 	"settings_tasks_failedToCancelTask": "Impossibile annullare il task",
+	"settings_tasks_cancelNoResponse": "Il server non ha risposto alla richiesta di annullamento. Controlla la connessione e riprova.",
 	"settings_tasks_failedToSaveInterval": "Impossibile salvare l'intervallo",
 	"settings_tasks_failedToStartTask": "Impossibile avviare il task",
 	"settings_tasks_failedToToggleTask": "Impossibile attivare/disattivare il task",

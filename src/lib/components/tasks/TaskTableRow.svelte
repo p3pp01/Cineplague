@@ -84,6 +84,9 @@
 		try {
 			await onCancelTask(task.id);
 		} catch (error) {
+			// Re-enable the button: the task is still running, so the user
+			// must be able to try again instead of facing a frozen spinner.
+			isCancelling = false;
 			toasts.error(error instanceof Error ? error.message : m.settings_tasks_failedToCancelTask());
 		}
 	}
