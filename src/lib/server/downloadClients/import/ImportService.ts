@@ -35,6 +35,12 @@ import { resolveMovieMultiQuality } from '#lib/server/quality/movie-buckets.js';
 import { computeMovieReplacement, computeEpisodeReplacement } from './replacement.js';
 import { normalizeFilename } from '#lib/server/library/duplicates/DuplicateDetectionService.js';
 import { contentAlreadyPresent } from '#lib/server/library/content-identity.js';
+import {
+	evaluateEpisodeImportUpgrade,
+	evaluateMovieImportUpgrade,
+	filesNeedingImportDecision,
+	notAnUpgradeMessage
+} from './import-upgrade-gate.js';
 import { resolveSeasonYear } from '#lib/server/library/naming/season-year.js';
 import { blocklistService } from '#lib/server/blocklist/BlocklistService.js';
 import type { HdrFormat, Resolution } from '#lib/server/indexers/parser/types.js';
@@ -269,6 +275,8 @@ export interface ImportResult {
 	};
 	/** How the file reached its destination (hardlink/copy/move/symlink). */
 	transferMode?: TransferMode;
+	/** Rejected by the import-time upgrade gate (see import-upgrade-gate.ts). */
+	notAnUpgrade?: boolean;
 }
 
 /**
@@ -1575,6 +1583,61 @@ export class ImportService extends EventEmitter {
 			);
 		}
 
+		// Import-time upgrade gate (see importEpisodeFile): judged against the
+		// files this import would replace - the same resolution bucket in
+		// multi-quality mode, every file otherwise.
+		if (!duplicateOf && existingFiles.length > 0) {
+			const candidateMetadata = this.buildImportedMetadata(queueItem, mainFile.path, mediaInfo);
+			const { multiQuality } = await resolveMovieMultiQuality(
+				movie.desiredQualities,
+				movie.scoringProfileId
+			);
+			const replaceable = new Set(
+				computeMovieReplacement({
+					existingFiles,
+					newResolution: candidateMetadata.quality?.resolution as Resolution | undefined,
+					multiQuality,
+					retire: true
+				})
+			);
+			const judgedFiles = filesNeedingImportDecision(
+				queueItem,
+				existingFiles.filter((file) => replaceable.has(file.id))
+			);
+			if (judgedFiles.length > 0) {
+				const verdict = await evaluateMovieImportUpgrade({
+					queueItem,
+					movieRow: movie,
+					candidate: { title: candidateMetadata.sceneName, sizeBytes: mainFile.size },
+					existingFiles: judgedFiles
+				});
+				if (!verdict.accepted) {
+					const message = notAnUpgradeMessage(verdict);
+					logger.info(
+						{
+							movieId: movie.id,
+							queueId: queueItem.id,
+							origin: queueItem.origin,
+							existingFileId: verdict.existingFileId,
+							reason: verdict.reason
+						},
+						'Import rejected: not an upgrade over the existing movie file'
+					);
+					result.failedFiles.push({
+						success: false,
+						sourcePath: mainFile.path,
+						error: message,
+						notAnUpgrade: true
+					});
+					result.error = message;
+					worker.fileProcessed(basename(mainFile.path), false, message);
+					worker.log('warn', message);
+					await downloadMonitor.markFailed(queueItem.id, message, { terminalImport: true });
+					return result;
+				}
+			}
+		}
+
 		let transferResult: TransferResult;
 		if (duplicateOf) {
 			logger.info(
@@ -2250,12 +2313,15 @@ export class ImportService extends EventEmitter {
 		// Consider success if at least one file imported
 		result.success = result.importedFiles.length > 0;
 
-		// Per-acquisition retirement (multi-file imports): retire old files only
-		// after the WHOLE acquisition imported successfully, computed against
-		// the union of episode ids the imported files cover. A pack replaced by
-		// two single-episode files retires here; any failed file retires nothing
-		// (never trade a stale duplicate for missing episodes).
-		if (deferRetirement && result.failedFiles.length === 0 && deferredEpisodeIds.size > 0) {
+		// Per-acquisition retirement (multi-file imports): retire old files after
+		// the whole acquisition ran, computed against the union of episode ids
+		// the imported files cover. A pack replaced by two single-episode files
+		// retires here. A file that failed (or was rejected as no upgrade)
+		// delivered no episodes, so the coverage rule keeps every old file it
+		// would have replaced: a failure costs nothing, and no longer leaves the
+		// files that did import sitting beside the ones they replace (one
+		// unmatched extra in a season pack used to keep the whole old season).
+		if (deferRetirement && deferredEpisodeIds.size > 0) {
 			await this.retireFullyCoveredEpisodeFiles(
 				seriesData,
 				[...deferredEpisodeIds],
@@ -2404,6 +2470,17 @@ export class ImportService extends EventEmitter {
 			const fileErrors = [
 				...new Set(result.failedFiles.map((f) => f.error).filter((e): e is string => !!e))
 			];
+			const notAnUpgrade = result.failedFiles.filter((f) => f.notAnUpgrade);
+			if (notAnUpgrade.length > 0) {
+				// The library already holds better files: retrying would only
+				// reach the same verdict, so this failure is final.
+				result.error =
+					`Not imported: ${notAnUpgrade.length} file(s) not an upgrade over the library` +
+					(notAnUpgrade[0].error ? ` - ${notAnUpgrade[0].error}` : '');
+				worker.log('warn', result.error);
+				await downloadMonitor.markFailed(queueItem.id, result.error, { terminalImport: true });
+				return result;
+			}
 			result.error =
 				'Failed to import any episodes' + (fileErrors.length ? `: ${fileErrors[0]}` : '');
 			await downloadMonitor.markFailed(queueItem.id, result.error);
@@ -2641,6 +2718,50 @@ export class ImportService extends EventEmitter {
 		if (duplicateOf) {
 			relativePath = duplicateOf.relativePath;
 			destPath = join(seriesFolder, relativePath);
+		}
+
+		// Import-time upgrade gate: an enrolled download, or a grab that a file
+		// for these episodes overtook after it was grabbed, never had its upgrade
+		// decision made against the files it meets now. Judge it here, before
+		// anything touches disk: not an upgrade, the file stays out of the
+		// library instead of landing beside (or replacing) a better one.
+		if (!duplicateOf) {
+			const judgedFiles = filesNeedingImportDecision(
+				queueItem,
+				existingFiles.filter((file) => file.episodeIds?.some((id) => episodeIds.includes(id)))
+			);
+			if (judgedFiles.length > 0) {
+				const verdict = await evaluateEpisodeImportUpgrade({
+					queueItem,
+					seriesRow: seriesData,
+					episodeRow: firstEpisode,
+					candidate: {
+						title: this.buildImportedMetadata(queueItem, videoFile.path, mediaInfo).sceneName,
+						sizeBytes: videoFile.size
+					},
+					existingFiles: judgedFiles
+				});
+				if (!verdict.accepted) {
+					const message = notAnUpgradeMessage(verdict);
+					logger.info(
+						{
+							seriesId: seriesData.id,
+							queueId: queueItem.id,
+							origin: queueItem.origin,
+							episodeNumbers: episodeNums,
+							existingFileId: verdict.existingFileId,
+							reason: verdict.reason
+						},
+						'Import rejected: not an upgrade over the existing episode file'
+					);
+					return {
+						success: false,
+						sourcePath: videoFile.path,
+						error: message,
+						notAnUpgrade: true
+					};
+				}
+			}
 		}
 
 		let transferResult: TransferResult;
