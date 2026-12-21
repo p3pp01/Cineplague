@@ -4,7 +4,7 @@ Cineplague is a fork of Cinephage maintained by one person in their spare time. 
 
 ## Supported versions
 
-Cineplague has no releases yet. Only the latest commit on `main` is supported: fixes land there and nowhere else. To get a fix, update with `git pull` and rebuild (`docker compose up -d --build`).
+Only the latest release and the latest commit on `main` are supported. Fixes land on `main` first and reach the image with the next release; there are no backports to older releases. To get a fix, pull the latest image (`docker compose pull && docker compose up -d`), or update a source build with `git pull` and `docker compose up -d --build`.
 
 ## Reporting a vulnerability
 

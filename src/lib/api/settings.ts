@@ -529,8 +529,9 @@ export type GithubReleaseResponse = {
 };
 
 export type UpdateStatusResponse = {
+	channel: 'release' | 'main';
 	installed: string;
-	latest: string;
+	latest: string | null;
 	state: 'current' | 'behind' | 'ahead' | 'unknown';
 	behindBy: number | null;
 };

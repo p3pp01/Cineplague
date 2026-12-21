@@ -63,6 +63,7 @@ describe('BugReportForm', () => {
 		fetchDiagnosticsMock.mockResolvedValue(diagnosticsResponse());
 		updateStatusMock.mockReset();
 		updateStatusMock.mockResolvedValue({
+			channel: 'main',
 			installed: 'abc1234',
 			latest: 'abc1234',
 			state: 'current',
@@ -85,6 +86,7 @@ describe('BugReportForm', () => {
 
 	it('flags a build that main has moved past', async () => {
 		updateStatusMock.mockResolvedValue({
+			channel: 'main',
 			installed: 'abc1234',
 			latest: 'def56789',
 			state: 'behind',
@@ -94,6 +96,20 @@ describe('BugReportForm', () => {
 
 		expect(await screen.findByText('Update available')).toBeTruthy();
 		expect(screen.getByText('Installed: abc1234 | Latest: def56789')).toBeTruthy();
+	});
+
+	it('compares a release image with the latest release', async () => {
+		updateStatusMock.mockResolvedValue({
+			channel: 'release',
+			installed: 'v2026.12.0',
+			latest: 'v2027.01.0',
+			state: 'behind',
+			behindBy: null
+		});
+		render(BugReportForm);
+
+		expect(await screen.findByText('Update available')).toBeTruthy();
+		expect(screen.getByText('Installed: v2026.12.0 | Latest: v2027.01.0')).toBeTruthy();
 	});
 
 	it('shows no badge when the update check fails', async () => {

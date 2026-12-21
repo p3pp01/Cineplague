@@ -85,7 +85,34 @@ Cineplague started from Cinephage's `dev` branch, as of 15 December 2026. Upstre
 
 ## Quick start
 
-Cineplague has no published image: you build it from this repository. The container, database and port (`3000`) are the same as Cinephage's.
+Cineplague publishes a Docker image for `linux/amd64` and `linux/arm64`: `ghcr.io/p3pp01/cineplague`. The container, database and port (`3000`) are the same as Cinephage's.
+
+```bash
+mkdir cineplague && cd cineplague
+curl -fsSLO https://raw.githubusercontent.com/p3pp01/Cineplague/main/docker-compose.yaml
+curl -fsSL -o .env https://raw.githubusercontent.com/p3pp01/Cineplague/main/.env.example
+```
+
+Set `BETTER_AUTH_SECRET` in `.env` (`openssl rand -base64 32`) and point the `/data` volume in `docker-compose.yaml` at the folder that holds your media and downloads, then start:
+
+```bash
+docker compose up -d
+```
+
+Open `http://localhost:3000` and follow the setup wizard.
+
+- **Updating**: `docker compose pull && docker compose up -d`. `latest` follows the newest release; pin a version (`ghcr.io/p3pp01/cineplague:2026.12.0`) to update only when you choose. Read the release notes first: [Releases](https://github.com/p3pp01/Cineplague/releases).
+- **One `/data` folder** for media and downloads lets imports hardlink instead of copying: the file in the library and the one your download client seeds are the same file. Mount the same folder at the same path in the download client.
+- **Data**: `./config` holds the database and generated files; logs go to container stdout. Never mount `/app`.
+- **First start** downloads the Camoufox browser (~1.4 GB) used for Cloudflare-protected indexers, so it takes a few minutes.
+- **Behind a proxy**: set `BETTER_AUTH_URL` and `ORIGIN` to the public URL, or the External URL under **Settings → System**.
+- **Synology**: see [deploy/synology](deploy/synology/README.md).
+- **RAR subtitle archives** (some SubSource subtitles) need the optional `node-unrar-js` package, which embeds UnRAR under its own license. The published image includes it. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md#separately-licensed-optional-component-unrar).
+- **Coming from Cinephage**: Cineplague reads an existing `./config`. Back it up first. Cineplague adds its own tables, so going back to Cinephage afterwards is not guaranteed to be clean.
+
+### Building from source
+
+To run the latest `main`, or a build without UnRAR:
 
 ```bash
 git clone https://github.com/p3pp01/Cineplague.git cineplague
@@ -93,20 +120,7 @@ cd cineplague
 cp .env.example .env
 ```
 
-Set `BETTER_AUTH_SECRET` in `.env` (`openssl rand -base64 32`), point the volume mounts in `docker-compose.yaml` at your media and downloads, then build and start:
-
-```bash
-docker compose up -d --build
-```
-
-Open `http://localhost:3000` and follow the setup wizard.
-
-- **The build** takes several minutes and a few GB of RAM. It produces a local image named `cineplague:local`.
-- **Updating**: `git pull`, then `docker compose up -d --build` again.
-- **Data**: `./config` holds the database and generated files; logs go to container stdout. Never mount `/app`.
-- **Behind a proxy**: set `BETTER_AUTH_URL` and `ORIGIN` to the public URL, or the External URL under **Settings → System**.
-- **RAR subtitle archives** (some SubSource subtitles) need the optional `node-unrar-js` package, which embeds UnRAR under its own license. To build without it, run `docker compose build --build-arg WITH_UNRAR=false`. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md#separately-licensed-optional-component-unrar).
-- **Coming from Cinephage**: Cineplague reads an existing `./config`. Back it up first. Cineplague adds its own tables, so going back to Cinephage afterwards is not guaranteed to be clean.
+In `docker-compose.yaml`, enable `build: .` and set `image: cineplague:local` (the comments there show how), then `docker compose up -d --build`. The build takes several minutes and a few GB of RAM. To leave UnRAR out, build with `--build-arg WITH_UNRAR=false`. Update with `git pull` and the same command.
 
 Cinephage's documentation covers [bare metal](https://docs.cinephage.net/getting-started/installation/bare-metal) installs and the [environment variables](https://docs.cinephage.net/reference/environment-variables/). It applies to Cineplague too, except that its Docker page pulls the upstream image.
 
