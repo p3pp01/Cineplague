@@ -1,4 +1,5 @@
 import { tmdb } from '#lib/server/tmdb.js';
+import { assertViewerTmdbAllowance } from '#lib/server/rate-limit.js';
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { createChildLogger } from '#lib/logging/index.js';
@@ -13,7 +14,8 @@ import { keywordBlocklistService } from '#lib/server/settings/KeywordBlocklistSe
 
 const logger = createChildLogger({ module: 'DiscoverTvPage', logDomain: 'system' });
 
-export const load: PageServerLoad = async ({ params, locals }) => {
+export const load: PageServerLoad = async ({ params, locals, setHeaders }) => {
+	assertViewerTmdbAllowance({ locals, setHeaders });
 	const id = parseInt(params.id);
 	if (isNaN(id)) {
 		throw error(400, 'Invalid TV Show ID');

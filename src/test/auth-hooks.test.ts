@@ -813,12 +813,11 @@ describe('hooks chain - viewer API gate', () => {
 describe('hooks chain - viewer TMDB allowance', () => {
 	it("answers 429 once a viewer's TMDB-backed requests pass the cap", async () => {
 		const { VIEWER_TMDB_LIMIT } = await import('#lib/server/rate-limit.js');
-		const request = (path: string) =>
-			harness.callHandle(
-				harness.makeEvent('GET', path, {
-					headers: { cookie: harness.cookieHeader(viewerCookies) }
-				}).event
-			);
+		const makeEvent = (path: string) =>
+			harness.makeEvent('GET', path, {
+				headers: { cookie: harness.cookieHeader(viewerCookies) }
+			}).event;
+		const request = (path: string) => harness.callHandle(makeEvent(path));
 
 		// Earlier tests may have used part of the allowance already.
 		let firstRefused = -1;
@@ -832,9 +831,10 @@ describe('hooks chain - viewer TMDB allowance', () => {
 		}
 		expect(firstRefused).toBeGreaterThan(VIEWER_TMDB_LIMIT.maxRequests - 10);
 
-		const page = await request('/discover/movie/1');
-		expect(page.status).toBe(429);
-		expect(page.headers.get('retry-after')).toBeTruthy();
+		// A page reaches its load, which refuses it for the app's error page.
+		const pageEvent = makeEvent('/discover/movie/1');
+		expect((await harness.callHandle(pageEvent)).status).toBe(200);
+		expect(pageEvent.locals.tmdbRetryAfter).toBeGreaterThan(0);
 		// Routes that do not call TMDB are untouched.
 		expect((await request('/api/library/movies')).status).toBe(200);
 

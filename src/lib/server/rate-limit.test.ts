@@ -1,7 +1,13 @@
 import type { RequestEvent } from '@sveltejs/kit';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { checkApiRateLimit, checkViewerTmdbLimit, VIEWER_TMDB_LIMIT } from './rate-limit.js';
+import { isHttpError } from '@sveltejs/kit';
+import {
+	assertViewerTmdbAllowance,
+	checkApiRateLimit,
+	checkViewerTmdbLimit,
+	VIEWER_TMDB_LIMIT
+} from './rate-limit.js';
 
 function createEvent(
 	pathname: string,
@@ -167,15 +173,16 @@ describe('checkViewerTmdbLimit', () => {
 		const now = Date.now();
 		exhaust('viewer-a', now);
 
-		for (const path of [
-			'/api/tmdb/search/movie',
-			'/api/discover/search',
-			'/discover',
-			'/discover/movie/1/__data.json'
-		]) {
+		for (const path of ['/api/tmdb/search/movie', '/api/discover/search']) {
 			const response = checkViewerTmdbLimit(signedIn(path, 'viewer-a', 'user'), now);
 			expect(response?.status).toBe(429);
 			expect(Number(response?.headers.get('retry-after'))).toBeGreaterThan(0);
+		}
+		// Pages go on to their load, which shows the app's error page.
+		for (const path of ['/discover', '/discover/movie/1/__data.json']) {
+			const event = signedIn(path, 'viewer-a', 'user');
+			expect(checkViewerTmdbLimit(event, now)).toBeNull();
+			expect(event.locals.tmdbRetryAfter).toBeGreaterThan(0);
 		}
 
 		// Another viewer has their own allowance.
@@ -201,6 +208,37 @@ describe('checkViewerTmdbLimit', () => {
 			checkViewerTmdbLimit(signedIn('/api/library/movies', 'viewer-c', 'user'), now)
 		).toBeNull();
 		expect(checkViewerTmdbLimit(signedIn('/discovery', 'viewer-c', 'user'), now)).toBeNull();
+		// The music pages read MusicBrainz and Deezer, not TMDB.
+		const music = signedIn('/discover/music/artist/abc', 'viewer-c', 'user');
+		expect(checkViewerTmdbLimit(music, now)).toBeNull();
+		expect(music.locals.tmdbRetryAfter).toBeUndefined();
 		expect(checkViewerTmdbLimit(createEvent('/api/tmdb/movie/popular'), now)).toBeNull();
+	});
+});
+
+describe('assertViewerTmdbAllowance', () => {
+	it('lets a page load go on while the viewer is within their allowance', () => {
+		const setHeaders = vi.fn();
+		const event = signedIn('/discover', 'viewer-d', 'user');
+		expect(() => assertViewerTmdbAllowance({ locals: event.locals, setHeaders })).not.toThrow();
+		expect(setHeaders).not.toHaveBeenCalled();
+	});
+
+	it('refuses the load with a 429 for the error page, with the wait', () => {
+		const setHeaders = vi.fn();
+		const event = signedIn('/discover', 'viewer-d', 'user');
+		event.locals.tmdbRetryAfter = 125;
+		let thrown: unknown;
+		try {
+			assertViewerTmdbAllowance({ locals: event.locals, setHeaders });
+		} catch (err) {
+			thrown = err;
+		}
+		expect(isHttpError(thrown, 429)).toBe(true);
+		expect((thrown as { body: App.Error }).body).toMatchObject({
+			code: 'RATE_LIMITED',
+			retryAfter: 125
+		});
+		expect(setHeaders).toHaveBeenCalledWith({ 'retry-after': '125' });
 	});
 });

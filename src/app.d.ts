@@ -7,6 +7,8 @@ declare global {
 			message: string;
 			code?: string;
 			supportId?: string;
+			/** Seconds until a rate-limited request may be tried again */
+			retryAfter?: number;
 		}
 		interface Locals {
 			/** Unique identifier for request tracing */
@@ -29,6 +31,8 @@ declare global {
 			apiKeyId: string | null;
 			/** Owner of the API key used for authentication (null if not using one) */
 			apiKeyOwnerId: string | null;
+			/** Set by the hooks when a viewer is over their TMDB allowance on a discover page: seconds until it resets */
+			tmdbRetryAfter?: number;
 		}
 		// interface PageData {}
 		interface PageState {

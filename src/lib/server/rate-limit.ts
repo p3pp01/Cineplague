@@ -1,4 +1,4 @@
-import type { RequestEvent } from '@sveltejs/kit';
+import { error, type RequestEvent } from '@sveltejs/kit';
 
 import { stripBase } from '#lib/paths.js';
 import { isConfiguredProxy } from '#lib/server/http/trusted-proxies.js';
@@ -331,34 +331,47 @@ export const VIEWER_TMDB_LIMIT: RateLimitConfig = {
 	maxRequests: 600
 };
 
-/** The TMDB proxy, discover search and the discover pages (and their data). */
+/**
+ * The TMDB proxy, discover search and the discover pages (and their data).
+ * The music pages under /discover/music read MusicBrainz and Deezer, not TMDB.
+ */
 function isViewerTmdbRoute(pathname: string): boolean {
 	return (
 		pathname.startsWith('/api/tmdb/') ||
 		pathname.startsWith('/api/discover/') ||
 		pathname === '/discover' ||
-		pathname.startsWith('/discover/')
+		(pathname.startsWith('/discover/') && !pathname.startsWith('/discover/music/'))
 	);
 }
 
+const VIEWER_TMDB_LIMIT_MESSAGE = 'Too many discover requests. Please try again in a few minutes.';
+
 /**
- * Counts a signed-in viewer's request to a TMDB-backed route; returns a 429
- * once they are over VIEWER_TMDB_LIMIT, or null.
+ * Counts a signed-in viewer's request to a TMDB-backed route. Once they are
+ * over VIEWER_TMDB_LIMIT, an API route gets a 429 JSON response here; a page
+ * goes on with locals.tmdbRetryAfter set, and its load refuses it through
+ * assertViewerTmdbAllowance, so the viewer sees the app's error page instead
+ * of a JSON body. Returns null when the request may go on.
  */
 export function checkViewerTmdbLimit(event: RequestEvent, now = Date.now()): Response | null {
 	const viewer = event.locals.user;
 	if (!viewer || viewer.role === 'admin') return null;
-	if (!isViewerTmdbRoute(stripBase(event.url.pathname))) return null;
+	const pathname = stripBase(event.url.pathname);
+	if (!isViewerTmdbRoute(pathname)) return null;
 
 	const key = `tmdb-viewer:${viewer.id}`;
 	if (isWithinLimit(key, VIEWER_TMDB_LIMIT, now)) return null;
 
 	const { resetTime } = getRateLimitInfo(key, VIEWER_TMDB_LIMIT);
 	const retryAfter = Math.max(1, Math.ceil((resetTime - now) / 1000));
+	if (!pathname.startsWith('/api/')) {
+		event.locals.tmdbRetryAfter = retryAfter;
+		return null;
+	}
 	return new Response(
 		JSON.stringify({
 			success: false,
-			error: 'Too many discover requests. Please try again in a few minutes.',
+			error: VIEWER_TMDB_LIMIT_MESSAGE,
 			code: 'RATE_LIMITED'
 		}),
 		{
@@ -369,6 +382,20 @@ export function checkViewerTmdbLimit(event: RequestEvent, now = Date.now()): Res
 			}
 		}
 	);
+}
+
+/**
+ * Called first by the load of each TMDB-backed discover page: throws a 429
+ * for the app's error page when the hooks found the viewer over their
+ * allowance, before the load calls TMDB.
+ */
+export function assertViewerTmdbAllowance(
+	event: Pick<RequestEvent, 'locals' | 'setHeaders'>
+): void {
+	const retryAfter = event.locals.tmdbRetryAfter;
+	if (retryAfter === undefined) return;
+	event.setHeaders({ 'retry-after': String(retryAfter) });
+	error(429, VIEWER_TMDB_LIMIT_MESSAGE, { code: 'RATE_LIMITED', retryAfter });
 }
 
 /**
