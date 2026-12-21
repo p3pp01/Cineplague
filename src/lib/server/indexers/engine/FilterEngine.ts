@@ -19,11 +19,88 @@ export type FilterFunction = (
 ) => string;
 
 /**
+ * Prowlarr definitions write dateparse layouts as .NET custom format strings
+ * ("dd/MM/yyyy HH:mm"), while the bundled definitions use date-format-parse
+ * tokens ("DD/MM/YYYY HH:mm"). The two disagree on "dd" (day of month in .NET,
+ * weekday name in date-format-parse), so a .NET layout never matches as is.
+ * A lowercase year ("yy"/"yyyy") marks a .NET layout: date-format-parse has
+ * no lowercase year token. Layouts without one are left unchanged.
+ */
+function isDotNetDateLayout(layout: string): boolean {
+	return /yy/.test(layout.replace(/'[^']*'|"[^"]*"|\[[^\]]*\]/g, ''));
+}
+
+function dotNetToDateFormatParseLayout(layout: string): string {
+	let result = '';
+	let i = 0;
+	while (i < layout.length) {
+		const char = layout[i];
+
+		// Quoted literal ('at', "T") or escaped character (\T).
+		if (char === "'" || char === '"') {
+			const end = layout.indexOf(char, i + 1);
+			const literal = end === -1 ? layout.slice(i + 1) : layout.slice(i + 1, end);
+			if (literal) result += `[${literal}]`;
+			i = end === -1 ? layout.length : end + 1;
+			continue;
+		}
+		if (char === '\\' && i + 1 < layout.length) {
+			result += `[${layout[i + 1]}]`;
+			i += 2;
+			continue;
+		}
+
+		let run = 1;
+		while (layout[i + run] === char) run++;
+		i += run;
+
+		switch (char) {
+			case 'y':
+				result += run <= 2 ? 'YY' : 'YYYY';
+				break;
+			case 'd':
+				result += run === 1 ? 'D' : run === 2 ? 'DD' : run === 3 ? 'ddd' : 'dddd';
+				break;
+			case 'M':
+				result += 'M'.repeat(Math.min(run, 4));
+				break;
+			case 'H':
+			case 'h':
+			case 'm':
+			case 's':
+				result += char.repeat(Math.min(run, 2));
+				break;
+			case 'f':
+			case 'F':
+				result += 'S'.repeat(Math.min(run, 3));
+				break;
+			case 't':
+				result += 'A';
+				break;
+			case 'z':
+			case 'K':
+				result += 'Z';
+				break;
+			default:
+				// Other letters are tokens in date-format-parse (A, D, S, X, Y, Z, ...)
+				// but literals here: escape them.
+				result += /[a-zA-Z]/.test(char) ? `[${char.repeat(run)}]` : char.repeat(run);
+		}
+	}
+	return result;
+}
+
+/**
  * Parse ISO token-based date layout to JavaScript Date.
  * Available tokens: https://www.npmjs.com/package/date-format-parse#tokens
+ * .NET custom format layouts (Prowlarr definitions) are translated first.
  */
 function parseDateWithLayout(dateStr: string, layout: string): Date | null {
 	if (!dateStr || !layout) return null;
+
+	if (isDotNetDateLayout(layout)) {
+		layout = dotNetToDateFormatParseLayout(layout);
+	}
 
 	// date-format-parse matches literal whitespace in the layout exactly, so
 	// incidental leading/trailing whitespace or doubled spaces (common in
