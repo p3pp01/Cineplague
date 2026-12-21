@@ -66,6 +66,7 @@
 		not_allowed: m.library_subtitleTranslation_skipNotAllowed,
 		forced: m.library_subtitleTranslation_skipForced,
 		no_source: m.library_subtitleTranslation_skipNoSource,
+		image_only: m.library_subtitleTranslation_skipImageOnly,
 		source_unreadable: m.library_subtitleTranslation_skipSourceUnreadable,
 		already_active: m.library_subtitleTranslation_skipAlreadyActive,
 		ai_translated: m.library_subtitleTranslation_skipAiTranslated

@@ -18,6 +18,7 @@ import { normalizeLanguageTag } from '#lib/server/languages/normalize.js';
 import {
 	getSubtitleStreams,
 	runFFprobe,
+	subtitleCodecKind,
 	type FFprobeOutput,
 	type FFprobeStream
 } from '#lib/server/library/ffprobe.js';
@@ -28,9 +29,6 @@ import { inputProtocolArgs } from '#lib/server/library/ffmpeg-input.js';
 
 const logger = createChildLogger({ module: 'SubtitleSyncEngine', logDomain: 'subtitles' });
 const execFileAsync = promisify(execFile);
-
-const TEXT_CODECS = new Set(['subrip', 'srt', 'ass', 'ssa', 'webvtt', 'mov_text', 'text']);
-const IMAGE_CODECS = new Set(['hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle']);
 
 /** Image packets at or under this size only clear the screen (PGS "end of display" sets). */
 const CLEAR_PACKET_MAX_BYTES = 100;
@@ -79,7 +77,7 @@ export function listEmbeddedSubtitleTracks(probe: FFprobeOutput): EmbeddedSubtit
 
 function toTrack(stream: FFprobeStream): EmbeddedSubtitleTrack | null {
 	const codec = stream.codec_name ?? '';
-	const kind = TEXT_CODECS.has(codec) ? 'text' : IMAGE_CODECS.has(codec) ? 'image' : null;
+	const kind = subtitleCodecKind(codec);
 	if (!kind) return null;
 	const title = stream.tags?.title;
 	const titleText = title?.toLowerCase() ?? '';

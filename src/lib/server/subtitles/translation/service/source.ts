@@ -29,6 +29,7 @@ import { stripLeakedAssFields } from '../../subtitle-content.js';
 import type { EmbeddedSubtitleTrack } from '../../sync/embedded-tracks.js';
 import type { TranslatableFormat } from '../types.js';
 import {
+	isPartialTrack,
 	probeSubtitleTracks,
 	readEmbeddedTrack,
 	sourceTracks,
@@ -244,6 +245,41 @@ export async function listSourceCandidates(
 		.map((c) => ({ c, rank: rankSource(c, requirement, order) }))
 		.sort((a, b) => compareRanks(a.rank, b.rank))
 		.map(({ c }) => c);
+}
+
+/**
+ * A full subtitle track in another language made of images (PGS, VobSub): it
+ * would be a source after OCR, which is not done.
+ */
+export function isImageOnlySourceTrack(
+	track: EmbeddedSubtitleTrack,
+	requirement: SubtitleRequirement
+): boolean {
+	const lang = baseLanguage(track.language);
+	return (
+		requirement.variant !== 'forced' &&
+		track.kind === 'image' &&
+		!track.commentary &&
+		!isPartialTrack(track) &&
+		lang !== '' &&
+		lang !== 'und' &&
+		lang !== baseLanguage(requirement.tag) &&
+		accessibilityAllows(requirement, track.hearingImpaired)
+	);
+}
+
+/**
+ * Whether the video has such an image track: tells "only image subtitles"
+ * apart from "no subtitle at all" when a plan finds no source.
+ */
+export async function hasImageOnlySource(
+	owner: { movieId?: string | null; episodeId?: string | null },
+	requirement: SubtitleRequirement
+): Promise<boolean> {
+	if (requirement.variant === 'forced') return false;
+	const video = await videoFileFor(owner);
+	if (!video) return false;
+	return (await probeSubtitleTracks(video)).some((t) => isImageOnlySourceTrack(t, requirement));
 }
 
 export function hashSourceText(text: string): string {

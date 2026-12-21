@@ -48,6 +48,7 @@
 			audioChannels?: number;
 			audioLanguages?: string[];
 			subtitleLanguages?: string[];
+			imageSubtitleLanguages?: string[];
 		} | null;
 		releaseGroup: string | null;
 	}

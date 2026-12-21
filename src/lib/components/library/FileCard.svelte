@@ -1,6 +1,5 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
-	import { SvelteSet } from 'svelte/reactivity';
 	import type { MovieFile } from '#lib/types/library.js';
 	import QualityBadge from './QualityBadge.svelte';
 	import MediaInfoPopover from './MediaInfoPopover.svelte';
@@ -20,7 +19,7 @@
 		Loader2,
 		Languages
 	} from '@lucide/svelte';
-	import { normalizeLanguageCode } from '#lib/shared/languages.js';
+	import { embeddedSubtitleEntries } from '#lib/components/subtitles/embedded-entries.js';
 	import { formatBytes, getFileName, formatDisplayDateShort } from '#lib/utils/format.js';
 
 	interface Subtitle {
@@ -32,6 +31,7 @@
 		wasSynced?: boolean;
 		syncOffset?: number | null;
 		isEmbedded?: boolean;
+		isImage?: boolean;
 		origin?: string | null;
 	}
 
@@ -67,31 +67,13 @@
 	}: Props = $props();
 
 	// Combine external subtitles with embedded subtitles from mediaInfo
-	const allSubtitles = $derived.by(() => {
-		const combined: Subtitle[] = [...subtitles];
-
-		// Add embedded subtitles from mediaInfo (if not already covered by external)
-		const embeddedLangs = file.mediaInfo?.subtitleLanguages ?? [];
-		const externalLangSet = new SvelteSet(subtitles.map((s) => s.language));
-
-		for (const lang of embeddedLangs) {
-			const normalized = normalizeLanguageCode(lang);
-			// Only add if we don't already have an external subtitle for this language
-			if (!externalLangSet.has(normalized)) {
-				combined.push({
-					id: `embedded-${lang}`,
-					language: normalized,
-					isForced: false,
-					isHearingImpaired: false,
-					format: 'embedded',
-					isEmbedded: true
-				});
-				externalLangSet.add(normalized); // Prevent duplicates from same language appearing multiple times
-			}
-		}
-
-		return combined;
-	});
+	const allSubtitles = $derived.by((): Subtitle[] => [
+		...subtitles,
+		...embeddedSubtitleEntries(
+			subtitles.map((s) => s.language),
+			file.mediaInfo
+		)
+	]);
 </script>
 
 <div class="rounded-lg border border-base-300 bg-base-100 p-3 md:p-4">

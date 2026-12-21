@@ -16,6 +16,7 @@ import {
 	getPrimaryAudioStream,
 	getAudioStreams,
 	getSubtitleStreams,
+	subtitleCodecKind,
 	hasDolbyVisionSideData,
 	hasHDR10PlusSideData,
 	hasHDR10MasteringMetadata,
@@ -59,6 +60,23 @@ export function isVideoFile(filePath: string): boolean {
 function getLanguageFromStream(stream: FFprobeStream): string | undefined {
 	const tags = stream.tags || {};
 	return tags.language || tags.LANGUAGE || undefined;
+}
+
+/**
+ * Languages whose subtitle tracks are all images (PGS, VobSub): shown as
+ * such in the library, because they cannot be read or translated as text.
+ */
+export function imageOnlySubtitleLanguages(streams: FFprobeStream[]): string[] {
+	const kinds = new Map<string, Set<string>>();
+	for (const stream of streams) {
+		const language = getLanguageFromStream(stream);
+		if (!language) continue;
+		const kind = subtitleCodecKind(stream.codec_name) ?? 'other';
+		kinds.set(language, (kinds.get(language) ?? new Set()).add(kind));
+	}
+	return [...kinds]
+		.filter(([, set]) => set.size === 1 && set.has('image'))
+		.map(([language]) => language);
 }
 
 function parseStrmUrl(content: string): string | null {
@@ -474,6 +492,7 @@ export class MediaInfoService {
 			mediaInfo.subtitleLanguages = subtitleStreams
 				.map(getLanguageFromStream)
 				.filter((lang): lang is string => lang !== undefined);
+			mediaInfo.imageSubtitleLanguages = imageOnlySubtitleLanguages(subtitleStreams);
 		}
 
 		return mediaInfo;

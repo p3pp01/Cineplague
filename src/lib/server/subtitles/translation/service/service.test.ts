@@ -31,8 +31,13 @@ vi.mock('#lib/server/db/index.js', () => ({
 
 const { SubtitleTranslationJobService, TRANSLATION_RETRY_DELAYS_MS } = await import('./jobs.js');
 const { withCallCache } = await import('./cached-backend.js');
-const { rankSource, sourceLanguageOrder, accessibilityAllows, baseLanguage } =
-	await import('./source.js');
+const {
+	rankSource,
+	sourceLanguageOrder,
+	accessibilityAllows,
+	baseLanguage,
+	isImageOnlySourceTrack
+} = await import('./source.js');
 const { addTranslationMarker, parseRequirementKey, runTranslationJob, TranslationShutdownError } =
 	await import('./run-job.js');
 const { castCharacters } = await import('./title-context.js');
@@ -218,6 +223,32 @@ describe('source choice', () => {
 		isHashMatch: false,
 		movieFileId: null
 	};
+
+	it('tells an image track in another language apart (PGS dialogue, not signs)', () => {
+		const track = {
+			index: 4,
+			codec: 'hdmv_pgs_subtitle',
+			kind: 'image' as const,
+			language: 'en',
+			forced: false,
+			hearingImpaired: false,
+			commentary: false,
+			title: 'Dialogue'
+		};
+		expect(isImageOnlySourceTrack(track, requirement)).toBe(true);
+		expect(isImageOnlySourceTrack({ ...track, title: 'Signs / Songs' }, requirement)).toBe(false);
+		expect(isImageOnlySourceTrack({ ...track, kind: 'text', codec: 'ass' }, requirement)).toBe(
+			false
+		);
+		expect(isImageOnlySourceTrack({ ...track, language: 'it' }, requirement)).toBe(false);
+		expect(isImageOnlySourceTrack({ ...track, language: 'und' }, requirement)).toBe(false);
+		expect(
+			isImageOnlySourceTrack(track, { ...requirement, accessibility: 'require-hi' as const })
+		).toBe(false);
+		expect(isImageOnlySourceTrack(track, { ...requirement, variant: 'forced' as const })).toBe(
+			false
+		);
+	});
 
 	it('resolves the configured language order', () => {
 		expect(sourceLanguageOrder(['en', 'original'], 'ja', 'it')).toEqual(['en', 'ja']);

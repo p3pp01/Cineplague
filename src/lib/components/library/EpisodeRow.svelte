@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { SvelteSet } from 'svelte/reactivity';
 	import { getContext } from 'svelte';
 	import { localAirTimeLabel } from '#lib/utils/airTime.js';
 	import AiTranslationBadge from '#lib/components/subtitleTranslation/AiTranslationBadge.svelte';
@@ -26,7 +25,7 @@
 	import SubtitleRequirementBadge from './SubtitleRequirementBadge.svelte';
 	import { SubtitleDisplay } from '#lib/components/subtitles/index.js';
 	import SubtitlePopover from '#lib/components/subtitles/SubtitlePopover.svelte';
-	import { normalizeLanguageCode } from '#lib/shared/languages.js';
+	import { embeddedSubtitleEntries } from '#lib/components/subtitles/embedded-entries.js';
 	import type { EpisodeSubtitleCounts } from '#lib/shared/language-profile.js';
 	import type { SubtitleRequirementProgress } from '#lib/utils/subtitle-status-display.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -48,6 +47,7 @@
 			audioChannels?: number;
 			audioLanguages?: string[];
 			subtitleLanguages?: string[];
+			imageSubtitleLanguages?: string[];
 		} | null;
 		releaseGroup: string | null;
 	}
@@ -61,6 +61,7 @@
 		wasSynced?: boolean;
 		syncOffset?: number | null;
 		isEmbedded?: boolean;
+		isImage?: boolean;
 		origin?: string | null;
 	}
 
@@ -156,31 +157,15 @@
 	});
 
 	// Combine external subtitles with embedded subtitles from mediaInfo
-	const allSubtitles = $derived.by(() => {
+	const allSubtitles = $derived.by((): Subtitle[] => {
 		const external = episode.subtitles ?? [];
-		const combined: Subtitle[] = [...external];
-
-		// Add embedded subtitles from file mediaInfo (if not already covered by external)
-		const embeddedLangs = episode.file?.mediaInfo?.subtitleLanguages ?? [];
-		const externalLangSet = new SvelteSet(external.map((s) => s.language));
-
-		for (const lang of embeddedLangs) {
-			const normalized = normalizeLanguageCode(lang);
-			// Only add if we don't already have an external subtitle for this language
-			if (!externalLangSet.has(normalized)) {
-				combined.push({
-					id: `embedded-${lang}`,
-					language: normalized,
-					isForced: false,
-					isHearingImpaired: false,
-					format: 'embedded',
-					isEmbedded: true
-				});
-				externalLangSet.add(normalized); // Prevent duplicates
-			}
-		}
-
-		return combined;
+		return [
+			...external,
+			...embeddedSubtitleEntries(
+				external.map((s) => s.language),
+				episode.file?.mediaInfo
+			)
+		];
 	});
 
 	const monitorDisabled = $derived.by(() => !seriesMonitored);

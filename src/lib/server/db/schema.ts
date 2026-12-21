@@ -859,6 +859,8 @@ export const movieFiles = sqliteTable(
 			audioBitrate?: number;
 			audioLanguages?: string[];
 			subtitleLanguages?: string[];
+			/** Languages of `subtitleLanguages` whose tracks are all images (PGS, VobSub). */
+			imageSubtitleLanguages?: string[];
 		}>(),
 		// Edition info (Director's Cut, Extended, etc.)
 		edition: text('edition'),
@@ -1114,6 +1116,8 @@ export const episodeFiles = sqliteTable(
 			audioBitrate?: number;
 			audioLanguages?: string[];
 			subtitleLanguages?: string[];
+			/** Languages of `subtitleLanguages` whose tracks are all images (PGS, VobSub). */
+			imageSubtitleLanguages?: string[];
 		}>(),
 		// Languages detected in file
 		languages: text('languages', { mode: 'json' }).$type<string[]>(),
