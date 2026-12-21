@@ -2138,6 +2138,11 @@ export class MonitoringSearchService {
 			const readOnlySpec = new EpisodeReadOnlyFolderSpecification();
 			const cooldownSpec = new EpisodeSearchCooldownSpecification(cooldownHours);
 			const autoSearchPausedSpec = new EpisodeAutoSearchPausedSpecification();
+			// Releases this run already grabbed, per series. A season pack grabbed
+			// for one episode must not be grabbed again for its siblings in the
+			// same run: if its import left some of them behind, each sibling would
+			// otherwise re-grab and re-import the whole pack.
+			const grabbedThisRun = new Set<string>();
 
 			for (const episode of episodesWithFiles) {
 				// Check for cancellation before each episode
@@ -2214,7 +2219,8 @@ export class MonitoringSearchService {
 					episode.series,
 					episode,
 					existingFile,
-					dryRun
+					dryRun,
+					grabbedThisRun
 				);
 				if (!dryRun) {
 					await this.restoreCooldownAfterOutage(
@@ -2619,6 +2625,7 @@ export class MonitoringSearchService {
 	/**
 	 * Search and grab an upgrade for an episode
 	 * @param dryRun - If true, don't grab - just log and return what would happen
+	 * @param grabbedThisRun - Releases the current run already grabbed (see the caller)
 	 */
 	private async searchAndUpgradeEpisode(
 		seriesData: typeof series.$inferSelect & {
@@ -2626,7 +2633,8 @@ export class MonitoringSearchService {
 		},
 		episode: typeof episodes.$inferSelect,
 		existingFile: typeof episodeFiles.$inferSelect,
-		dryRun: boolean = false
+		dryRun: boolean = false,
+		grabbedThisRun?: Set<string>
 	): Promise<{ result: ItemSearchResult; detail?: UpgradeDecisionDetail }> {
 		const title = `${seriesData.title} S${episode.seasonNumber.toString().padStart(2, '0')}E${episode.episodeNumber.toString().padStart(2, '0')}`;
 
@@ -2757,6 +2765,12 @@ export class MonitoringSearchService {
 
 			for (const release of searchResult.releases) {
 				candidatesChecked++;
+
+				const runKey = `${seriesData.id}|${release.title}`;
+				if (grabbedThisRun?.has(runKey)) {
+					lastRejectionReason = 'Already grabbed in this upgrade run';
+					continue;
+				}
 
 				const releaseCandidate: ReleaseCandidate = {
 					title: release.title,
@@ -2901,6 +2915,7 @@ export class MonitoringSearchService {
 						isAutomatic: true,
 						isUpgrade: true
 					});
+					if (grabResult.success) grabbedThisRun?.add(runKey);
 
 					return {
 						result: {
