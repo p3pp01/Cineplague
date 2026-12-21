@@ -5520,6 +5520,7 @@
 	"settings_tasks_dismiss": "Dismiss",
 	"settings_tasks_failed": "Failed",
 	"settings_tasks_failedToCancelTask": "Failed to cancel task",
+	"settings_tasks_cancelNoResponse": "The server did not answer the cancel request. Check the connection and try again.",
 	"settings_tasks_failedToSaveInterval": "Failed to save interval",
 	"settings_tasks_failedToStartTask": "Failed to start task",
 	"settings_tasks_failedToToggleTask": "Failed to toggle task",

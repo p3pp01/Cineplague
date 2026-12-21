@@ -1,4 +1,5 @@
 import type { TaskHistoryEntry } from '#lib/types/task.js';
+import * as m from '#lib/paraglide/messages.js';
 
 import { apiGet, apiPost, apiPut } from './client.js';
 
@@ -83,6 +84,23 @@ export async function getTaskHistory(taskId: string, limit?: number, offset?: nu
 	return apiGet<TaskHistoryResponse>(`/api/tasks/${taskId}/history`, params);
 }
 
-export async function cancelTask(taskId: string) {
-	return apiPost<TaskCancelResponse>(`/api/tasks/${taskId}/cancel`);
+/**
+ * How long a cancel request may take before the UI gives up on it. The
+ * endpoint answers in milliseconds; a request that is still pending after
+ * this never reached the server (stalled in the browser or a proxy), and the
+ * button would otherwise spin forever with no way to retry.
+ */
+export const CANCEL_TASK_TIMEOUT_MS = 15_000;
+
+export async function cancelTask(taskId: string, timeoutMs: number = CANCEL_TASK_TIMEOUT_MS) {
+	try {
+		return await apiPost<TaskCancelResponse>(`/api/tasks/${taskId}/cancel`, undefined, {
+			signal: AbortSignal.timeout(timeoutMs)
+		});
+	} catch (error) {
+		if (error instanceof DOMException && error.name === 'TimeoutError') {
+			throw new Error(m.settings_tasks_cancelNoResponse(), { cause: error });
+		}
+		throw error;
+	}
 }

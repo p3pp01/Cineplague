@@ -760,6 +760,8 @@ export class MonitoringSearchService {
 				await new Promise((resolve) => setTimeout(resolve, 500));
 			}
 		} catch (error) {
+			// A cancelled task must stop here, not finish as a partial success.
+			if (TaskCancelledException.isTaskCancelled(error)) throw error;
 			logger.error({ err: error }, '[MonitoringSearch] Missing movies search failed');
 		}
 
@@ -771,6 +773,8 @@ export class MonitoringSearchService {
 			});
 			results.push(...bucketResults);
 		} catch (error) {
+			// A cancelled task must stop here, not finish as a partial success.
+			if (TaskCancelledException.isTaskCancelled(error)) throw error;
 			logger.error({ err: error }, '[MonitoringSearch] Multi-quality bucket search failed');
 		}
 
@@ -1265,6 +1269,8 @@ export class MonitoringSearchService {
 				results.push(...seriesResults);
 			}
 		} catch (error) {
+			// A cancelled task must stop here, not finish as a partial success.
+			if (TaskCancelledException.isTaskCancelled(error)) throw error;
 			logger.error({ err: error }, '[MonitoringSearch] Missing episodes search failed');
 		} finally {
 			// Clear the cache after search completes
@@ -2065,6 +2071,8 @@ export class MonitoringSearchService {
 				await new Promise((resolve) => setTimeout(resolve, 1000));
 			}
 		} catch (error) {
+			// A cancelled task must stop here, not finish as a partial success.
+			if (TaskCancelledException.isTaskCancelled(error)) throw error;
 			logger.error({ err: error }, '[MonitoringSearch] Movie upgrade search failed');
 		}
 
@@ -2239,6 +2247,8 @@ export class MonitoringSearchService {
 				await new Promise((resolve) => setTimeout(resolve, 1000));
 			}
 		} catch (error) {
+			// A cancelled task must stop here, not finish as a partial success.
+			if (TaskCancelledException.isTaskCancelled(error)) throw error;
 			logger.error({ err: error }, '[MonitoringSearch] Episode upgrade search failed');
 		} finally {
 			// Clear the cache after search completes
@@ -3161,6 +3171,8 @@ export class MonitoringSearchService {
 				await new Promise((resolve) => setTimeout(resolve, 500));
 			}
 		} catch (error) {
+			// A cancelled task must stop here, not finish as a partial success.
+			if (TaskCancelledException.isTaskCancelled(error)) throw error;
 			logger.error({ err: error }, '[MonitoringSearch] New episodes search failed');
 		} finally {
 			// Clear the cache after search completes
