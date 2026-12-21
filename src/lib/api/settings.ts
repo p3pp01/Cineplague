@@ -528,6 +528,13 @@ export type GithubReleaseResponse = {
 	fetchedAt: number;
 };
 
+export type UpdateStatusResponse = {
+	installed: string;
+	latest: string;
+	state: 'current' | 'behind' | 'ahead' | 'unknown';
+	behindBy: number | null;
+};
+
 export type LibraryClassificationResponse = {
 	enforceAnimeSubtype: boolean;
 };
@@ -1171,8 +1178,14 @@ export async function getSystemStatus() {
 	return apiGet<SystemStatusResponse>('/api/system/status');
 }
 
+/** Upstream Cinephage's latest release: the identity Cinephage Streaming checks. */
 export async function getGithubRelease() {
 	return apiGet<GithubReleaseResponse>('/api/system/github-release');
+}
+
+/** The running commit compared with the head of the fork's main. */
+export async function getUpdateStatus() {
+	return apiGet<UpdateStatusResponse>('/api/system/update-status');
 }
 
 export async function getLibraryClassificationSettings(): Promise<LibraryClassificationResponse> {

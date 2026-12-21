@@ -8,7 +8,9 @@
 
 import type { CapturedLogDomain } from '#lib/logging/log-capture.js';
 
-export const GITHUB_REPO_URL = 'https://github.com/p3pp01/Cineplague';
+/** GitHub owner/name of the fork: issues, sources and the update check. */
+export const GITHUB_REPO = 'p3pp01/Cineplague';
+export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO}`;
 export const GITHUB_NEW_ISSUE_URL = `${GITHUB_REPO_URL}/issues/new?template=bug_report.yml`;
 
 /**

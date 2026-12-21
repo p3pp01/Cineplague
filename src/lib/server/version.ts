@@ -15,10 +15,18 @@ export function resolveAppVersion(): string {
 	);
 }
 
+declare const __CINEPLAGUE_BUILD_COMMIT__: string | undefined;
+
+const BUILD_COMMIT =
+	typeof __CINEPLAGUE_BUILD_COMMIT__ === 'string' ? __CINEPLAGUE_BUILD_COMMIT__ : '';
+
 /**
- * Short git commit the image was built from (VCS_REF build arg -> APP_COMMIT
- * env in the Docker runtime stage). Unknown for non-container dev runs.
+ * Short git commit of the running code. The build's own commit
+ * (APP_BUILD_COMMIT at build time) comes first: a build deployed onto an
+ * older image runs newer code than the image's APP_COMMIT (VCS_REF build
+ * arg in the Docker runtime stage), which is the fallback. Unknown for
+ * non-container dev runs.
  */
-export function resolveAppCommit(): string {
-	return readVersion(process.env.APP_COMMIT) ?? 'unknown';
+export function resolveAppCommit(buildCommit: string = BUILD_COMMIT): string {
+	return readVersion(buildCommit) ?? readVersion(process.env.APP_COMMIT) ?? 'unknown';
 }

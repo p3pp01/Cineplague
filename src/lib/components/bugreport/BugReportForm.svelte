@@ -3,13 +3,12 @@
 	import { ClipboardCopy, Download, ExternalLink } from '@lucide/svelte';
 	import BugReportLogScope from './BugReportLogScope.svelte';
 	import { buildBugReportLogsUrl, fetchBugReportDiagnostics } from '#lib/api/index.js';
-	import { getGithubRelease } from '#lib/api/settings.js';
+	import { getUpdateStatus, type UpdateStatusResponse } from '#lib/api/settings.js';
 	import { FormInput } from '#lib/components/ui/form/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { toasts } from '#lib/stores/toast.svelte.js';
 	import { copyToClipboard } from '#lib/utils/clipboard.js';
 	import { GITHUB_NEW_ISSUE_URL, type BugReportArea } from '#lib/shared/bug-report.js';
-	import { ensureVersionPrefix } from '#lib/version.js';
 	import type {
 		BugReportDiagnosticsResult,
 		FormattedLogEntry
@@ -32,7 +31,7 @@
 	let keyword = $state('');
 
 	let diagnostics = $state<BugReportDiagnosticsResult | null>(null);
-	let latestVersion = $state<string | null>(null);
+	let updateStatus = $state<UpdateStatusResponse | null>(null);
 	let loading = $state(true);
 	let loadFailed = $state(false);
 	let requestId = 0;
@@ -69,32 +68,28 @@
 		return () => clearTimeout(timer);
 	});
 
-	// Up-to-date line for the form's "latest version" checkbox; failures
-	// degrade to "unknown" and never block the kit.
+	// Up-to-date line for the form's "latest version" checkbox: the running
+	// commit against the head of the fork's main. Failures degrade to
+	// "unknown" and never block the kit.
 	$effect(() => {
 		if (!browser) return;
-		getGithubRelease()
-			.then((release) => {
-				latestVersion = release.version ?? null;
+		getUpdateStatus()
+			.then((status) => {
+				updateStatus = status ?? null;
 			})
 			.catch(() => {
-				latestVersion = null;
+				updateStatus = null;
 			});
 	});
 
 	const versionStatus = $derived.by(() => {
-		const installed = diagnostics?.system.version;
+		const installed = diagnostics?.system.commit;
 		if (!installed) return null;
-		if (!latestVersion) {
-			return {
-				text: m.bugreport_versionStatus({ installed, latest: m.bugreport_unknown() }),
-				upToDate: null
-			};
-		}
-		const upToDate = ensureVersionPrefix(installed) === ensureVersionPrefix(latestVersion);
+		const latest = updateStatus?.latest || m.bugreport_unknown();
+		const state = updateStatus?.state;
 		return {
-			text: m.bugreport_versionStatus({ installed, latest: latestVersion }),
-			upToDate
+			text: m.bugreport_versionStatus({ installed, latest }),
+			upToDate: state === 'current' ? true : state === 'behind' ? false : null
 		};
 	});
 
