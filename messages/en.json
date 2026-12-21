@@ -3352,6 +3352,7 @@
 	"profile_deleteAccount": "Delete Account",
 	"profile_deleteAccountConfirmMessage": "This permanently deletes your account and cannot be undone. Enter your password to confirm.",
 	"profile_deleteAccountConfirmTitle": "Delete your account?",
+	"profile_deleteAccountNeedsPassword": "Your account has no password, so it cannot delete itself. Ask an administrator to delete it.",
 	"profile_deleteAccountSuccess": "Account deleted",
 	"profile_editName": "Edit display name",
 	"profile_featureAccountSettings": "Manage your personal account settings",

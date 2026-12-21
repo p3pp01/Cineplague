@@ -573,11 +573,9 @@
 	async function deleteAccount() {
 		deletingAccount = true;
 		try {
-			// Plex-only accounts have no password: better-auth then requires a
-			// fresh session instead (a Plex sign-in within the last day).
-			const result = await authClient.deleteUser(
-				data.hasPassword ? { password: deletePassword } : {}
-			);
+			// The server always requires the password; an account without one
+			// cannot open this dialog (an admin deletes it instead).
+			const result = await authClient.deleteUser({ password: deletePassword });
 			if (result.error) {
 				toasts.error(result.error.message || m.users_actionFailed());
 				return;
@@ -1143,10 +1141,17 @@
 			description={m.profile_dangerZoneDescription()}
 			class="border border-error/20"
 		>
-			<button class="btn gap-1.5 btn-outline btn-error btn-sm" onclick={openDeleteModal}>
+			<button
+				class="btn gap-1.5 btn-outline btn-error btn-sm"
+				onclick={openDeleteModal}
+				disabled={!data.hasPassword}
+			>
 				<Trash2 class="h-4 w-4" />
 				{m.profile_deleteAccount()}
 			</button>
+			{#if !data.hasPassword}
+				<p class="mt-2 text-sm text-base-content/60">{m.profile_deleteAccountNeedsPassword()}</p>
+			{/if}
 		</SettingsSection>
 	{/if}
 </SettingsPage>
@@ -1161,18 +1166,16 @@
 	onConfirm={deleteAccount}
 	onCancel={closeDeleteModal}
 >
-	{#if data.hasPassword}
-		<div class="form-control mt-2">
-			<label class="label" for="delete-account-password">
-				<span class="label-text">{m.profile_currentPassword()}</span>
-			</label>
-			<input
-				id="delete-account-password"
-				type="password"
-				class="input-bordered input w-full"
-				bind:value={deletePassword}
-				autocomplete="current-password"
-			/>
-		</div>
-	{/if}
+	<div class="form-control mt-2">
+		<label class="label" for="delete-account-password">
+			<span class="label-text">{m.profile_currentPassword()}</span>
+		</label>
+		<input
+			id="delete-account-password"
+			type="password"
+			class="input-bordered input w-full"
+			bind:value={deletePassword}
+			autocomplete="current-password"
+		/>
+	</div>
 </ConfirmationModal>
