@@ -969,6 +969,53 @@ describe('real Better Auth instance - adversarial escalation matrix', () => {
 		expect(response.status).toBe(400);
 	});
 
+	it('stores only uploaded avatars through the auth routes', async () => {
+		viewerHeaders = await viewerSignIn();
+		const viewerId = db
+			.select()
+			.from(user)
+			.all()
+			.find((row) => row.username === 'testviewer')!.id;
+		const imageOf = () =>
+			db
+				.select()
+				.from(user)
+				.all()
+				.find((row) => row.id === viewerId)!.image;
+		const selfUpdate = (image: unknown) =>
+			harness.authRequest('/update-user', {
+				method: 'POST',
+				headers: viewerHeaders,
+				body: JSON.stringify({ image })
+			});
+
+		expect((await selfUpdate('https://tracker.example/pixel.png')).status).toBe(400);
+		expect((await selfUpdate('//tracker.example/pixel.png')).status).toBe(400);
+		expect(imageOf()).toBeNull();
+		expect((await selfUpdate(`/api/user/avatar/${viewerId}`)).status).toBe(200);
+		expect(imageOf()).toBe(`/api/user/avatar/${viewerId}`);
+		expect((await selfUpdate(null)).status).toBe(200);
+		expect(imageOf()).toBeNull();
+
+		const adminSignIn = await harness.authRequest('/sign-in/username', {
+			method: 'POST',
+			body: JSON.stringify({ username: 'secondadmin', password: 'second-admin-password' })
+		});
+		expect(adminSignIn.status).toBe(200);
+		const adminUpdate = await harness.authRequest('/admin/update-user', {
+			method: 'POST',
+			headers: new Headers({
+				cookie: harness.cookieHeader(harness.extractCookies(adminSignIn))
+			}),
+			body: JSON.stringify({
+				userId: viewerId,
+				data: { image: 'https://tracker.example/pixel.png' }
+			})
+		});
+		expect(adminUpdate.status).toBe(400);
+		expect(imageOf()).toBeNull();
+	});
+
 	it('keeps self-service email change disabled', async () => {
 		const emailChange = await harness.authRequest('/change-email', {
 			method: 'POST',

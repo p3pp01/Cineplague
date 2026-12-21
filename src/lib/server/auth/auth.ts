@@ -30,6 +30,29 @@ import { configuredProxyCidrs } from '#lib/server/http/trusted-proxies.js';
 import { toOrigin } from '#lib/server/utils/origin.js';
 import { isSetupHostAllowed, SETUP_HOST_REFUSED_MESSAGE } from './setup-host.js';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '#lib/auth/password-policy.js';
+import { isUploadedAvatarPath } from '#lib/shared/avatar.js';
+
+/** Refusal for an auth request that tries to set an external avatar URL. */
+export const AVATAR_URL_REFUSED = 'Avatars must be uploaded from the profile page.';
+
+/**
+ * The `image` an auth request would store, or undefined when it sets none:
+ * `image` in the body of the self-service and sign-up routes, `data.image` in
+ * the admin routes.
+ */
+export function avatarInRequest(path: string, body: unknown): unknown {
+	if (!body || typeof body !== 'object') return undefined;
+	if (path === '/admin/update-user' || path === '/admin/create-user') {
+		const data = (body as { data?: unknown }).data;
+		return data && typeof data === 'object' ? (data as { image?: unknown }).image : undefined;
+	}
+	return (body as { image?: unknown }).image;
+}
+
+/** Clearing the avatar is fine; setting one is only for the upload route. */
+export function isAcceptedAvatarValue(image: unknown): boolean {
+	return image === undefined || image === null || isUploadedAvatarPath(image);
+}
 
 /** Refusal for a self-service account deletion sent without the password. */
 export const DELETE_ACCOUNT_PASSWORD_REQUIRED = 'Enter your password to delete your account.';
@@ -226,11 +249,21 @@ export const auth = betterAuth({
 	},
 
 	hooks: {
+		// Avatars are uploaded files only (see #lib/shared/avatar.ts): no route
+		// may store an external image URL, which the browser of whoever views
+		// the account would fetch.
+		//
 		// better-auth deletes without a password when the session is younger
 		// than freshAge, so a stolen session cookie could delete the account.
 		// Require the password every time; an account without one (media
 		// server sign-in only) is deleted by an admin instead.
 		before: createAuthMiddleware(async (ctx) => {
+			if (!isAcceptedAvatarValue(avatarInRequest(ctx.path, ctx.body))) {
+				throw new APIError('BAD_REQUEST', {
+					code: 'AVATAR_NOT_UPLOADED',
+					message: AVATAR_URL_REFUSED
+				});
+			}
 			if (ctx.path !== '/delete-user') return;
 			const password = (ctx.body as { password?: unknown } | undefined)?.password;
 			if (typeof password !== 'string' || password.length === 0) {
