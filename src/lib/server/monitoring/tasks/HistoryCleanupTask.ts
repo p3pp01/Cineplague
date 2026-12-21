@@ -7,16 +7,20 @@
  * - download_history (download records)
  * - task_history (task execution records)
  * - subtitle_history (subtitle download/upgrade records)
+ * - the recycle bin (`<root>/.trash`) of every root folder, after the
+ *   file-management retention period
  *
  * Runs daily (default: every 24 hours) to keep the database lean.
  */
 
 import { db } from '#lib/server/db/index.js';
-import { subtitleHistory } from '#lib/server/db/schema.js';
+import { rootFolders, subtitleHistory } from '#lib/server/db/schema.js';
 import { lt } from 'drizzle-orm';
 import { ActivityService } from '#lib/server/activity/ActivityService.js';
 import { getTaskHistoryService } from '#lib/server/tasks/TaskHistoryService.js';
 import { createChildLogger } from '#lib/logging/index.js';
+import { getFileManagementSettings } from '#lib/server/settings/file-management.js';
+import { purgeRecycleBin } from '#lib/server/filesystem/recycle-bin.js';
 import type { TaskResult } from '../MonitoringScheduler.js';
 import type { TaskExecutionContext } from '#lib/server/tasks/TaskExecutionContext.js';
 
@@ -105,10 +109,17 @@ export async function executeHistoryCleanupTask(
 			);
 		}
 
+		ctx?.checkCancelled();
+
+		// 4. Empty what has sat in the recycle bins longer than their retention
+		const recycleDeleted = await purgeRecycleBins();
+		totalDeleted += recycleDeleted;
+
 		logger.info(
 			{
 				totalDeleted,
 				retentionDays,
+				recycleBinItemsDeleted: recycleDeleted,
 				activityDeleted: activityResult.totalDeleted,
 				taskHistoryDeleted,
 				subtitleHistoryDeleted: subtitleDeleted
@@ -127,4 +138,38 @@ export async function executeHistoryCleanupTask(
 		logger.error({ err: error }, '[HistoryCleanupTask] History cleanup failed');
 		throw error;
 	}
+}
+
+/**
+ * Purge every root folder's recycle bin. A root that fails (unmounted,
+ * permissions) is logged and skipped; it never fails the history cleanup.
+ */
+async function purgeRecycleBins(): Promise<number> {
+	const { recycleRetentionDays } = await getFileManagementSettings();
+	const roots = await db.select({ path: rootFolders.path }).from(rootFolders);
+	let deleted = 0;
+	for (const { path } of roots) {
+		try {
+			const result = await purgeRecycleBin(path, recycleRetentionDays);
+			deleted += result.deleted;
+			if (result.deleted > 0 || result.adopted > 0) {
+				logger.info(
+					{
+						root: path,
+						retentionDays: recycleRetentionDays,
+						deleted: result.deleted,
+						freedBytes: result.bytes,
+						adopted: result.adopted
+					},
+					'[HistoryCleanupTask] Recycle bin purged'
+				);
+			}
+		} catch (error) {
+			logger.warn(
+				{ root: path, error: error instanceof Error ? error.message : String(error) },
+				'[HistoryCleanupTask] Could not purge a recycle bin'
+			);
+		}
+	}
+	return deleted;
 }

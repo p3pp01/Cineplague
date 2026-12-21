@@ -39,6 +39,7 @@ import {
 	DANGEROUS_EXTENSIONS,
 	EXECUTABLE_EXTENSIONS
 } from '#lib/config/constants.js';
+import { RECYCLE_BIN_FOLDER, recordRecycled } from '#lib/server/filesystem/recycle-bin.js';
 
 const logger = createChildLogger({ logDomain: 'imports' as const });
 
@@ -1164,11 +1165,12 @@ export async function moveToRecycleBin(filePath: string, rootFolderPath: string)
 	const relativePath = filePath.startsWith(normalizedRoot + '/')
 		? filePath.slice(normalizedRoot.length + 1)
 		: filePath.replace(/^\/+/, '');
-	const trashPath = join(normalizedRoot, '.trash', relativePath);
+	const trashPath = join(normalizedRoot, RECYCLE_BIN_FOLDER, relativePath);
 	const result = await moveFile(filePath, trashPath);
 	if (!result.success) {
 		throw new Error(`Failed to move file to recycle bin: ${result.error}`);
 	}
+	await recordRecycled(normalizedRoot, trashPath);
 	logger.info({ from: filePath, to: trashPath }, '[FileTransfer] Moved file to recycle bin');
 }
 

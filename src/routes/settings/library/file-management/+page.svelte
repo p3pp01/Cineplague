@@ -33,6 +33,7 @@
 	let importGraceMinutes = $state<number>(untrack(() => data.settings.importGraceMinutes));
 	let deleteEmptyFolders = $state<boolean>(untrack(() => data.settings.deleteEmptyFolders));
 	let recycleEnabled = $state<boolean>(untrack(() => data.settings.recycleEnabled));
+	let recycleRetentionDays = $state<number>(untrack(() => data.settings.recycleRetentionDays ?? 7));
 	let extraFileExtensions = $state<string[]>(untrack(() => data.settings.extraFileExtensions));
 	let defaultImportFolder = $state<string>(untrack(() => data.settings.defaultImportFolder ?? ''));
 	let showFolderBrowser = $state(false);
@@ -105,6 +106,7 @@
 				importGraceMinutes,
 				deleteEmptyFolders,
 				recycleEnabled,
+				recycleRetentionDays,
 				extraFileExtensions,
 				preservePermissions,
 				chmodFile,
@@ -399,6 +401,30 @@
 				</p>
 			</div>
 		</label>
+		{#if recycleEnabled}
+			<div class="mt-4 flex flex-col gap-1">
+				<label class="label-text text-sm font-medium" for="recycleRetentionDays">
+					{m.settings_fileManagement_recycleRetentionLabel()}
+				</label>
+				<p class="mb-2 text-sm text-base-content/70">
+					{m.settings_fileManagement_recycleRetentionDesc()}
+				</p>
+				<div class="flex items-center gap-2">
+					<input
+						id="recycleRetentionDays"
+						type="number"
+						min="0"
+						max="3650"
+						step="1"
+						class="input-bordered input w-32"
+						bind:value={recycleRetentionDays}
+					/>
+					<span class="text-sm text-base-content/70">
+						{m.settings_fileManagement_recycleRetentionUnit()}
+					</span>
+				</div>
+			</div>
+		{/if}
 	</SettingsSection>
 
 	<SettingsSection
