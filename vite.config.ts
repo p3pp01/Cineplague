@@ -113,7 +113,10 @@ export default defineConfig({
 		eagerInitPlugin()
 	],
 	define: {
-		__CINEPHAGE_BASE_PATH__: JSON.stringify(basePath)
+		__CINEPHAGE_BASE_PATH__: JSON.stringify(basePath),
+		// Commit the build was made from (the deploy script sets it). The image's
+		// APP_COMMIT names the image's commit, which a hot-deployed build outgrows.
+		__CINEPLAGUE_BUILD_COMMIT__: JSON.stringify(process.env.APP_BUILD_COMMIT?.trim() ?? '')
 	},
 	css: {
 		transformer: 'postcss'

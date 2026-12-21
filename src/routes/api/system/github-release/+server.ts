@@ -4,6 +4,10 @@ import { ensureVersionPrefix } from '#lib/version.js';
 
 const logger = createChildLogger({ logDomain: 'system' as const });
 
+// Upstream on purpose: this is the release identity (version + commit) that
+// the Cinephage Streaming gateway validates, used by the identity override in
+// the Cinephage settings. Not an update check: Cineplague's own update status
+// is /api/system/update-status.
 const GITHUB_REPO = 'Cinephage/Cinephage';
 const GITHUB_API_BASE = 'https://api.github.com';
 

@@ -5,7 +5,7 @@ import BugReportForm from './BugReportForm.svelte';
 
 const fetchDiagnosticsMock = vi.hoisted(() => vi.fn());
 const clipboardMock = vi.hoisted(() => vi.fn());
-const releaseMock = vi.hoisted(() => vi.fn());
+const updateStatusMock = vi.hoisted(() => vi.fn());
 
 vi.mock('#lib/api/index.js', () => ({
 	fetchBugReportDiagnostics: fetchDiagnosticsMock,
@@ -14,7 +14,7 @@ vi.mock('#lib/api/index.js', () => ({
 }));
 
 vi.mock('#lib/api/settings.js', () => ({
-	getGithubRelease: releaseMock
+	getUpdateStatus: updateStatusMock
 }));
 
 vi.mock('#lib/utils/clipboard.js', () => ({
@@ -61,14 +61,48 @@ describe('BugReportForm', () => {
 	beforeEach(() => {
 		fetchDiagnosticsMock.mockReset();
 		fetchDiagnosticsMock.mockResolvedValue(diagnosticsResponse());
-		releaseMock.mockReset();
-		releaseMock.mockResolvedValue({ version: '1.2.3' });
+		updateStatusMock.mockReset();
+		updateStatusMock.mockResolvedValue({
+			installed: 'abc1234',
+			latest: 'abc1234',
+			state: 'current',
+			behindBy: null
+		});
 		clipboardMock.mockReset();
 		clipboardMock.mockResolvedValue(true);
 	});
 
 	afterEach(() => {
 		cleanup();
+	});
+
+	it('compares the running commit with the head of main', async () => {
+		render(BugReportForm);
+
+		expect(await screen.findByText('Up to date')).toBeTruthy();
+		expect(screen.getByText('Installed: abc1234 | Latest: abc1234')).toBeTruthy();
+	});
+
+	it('flags a build that main has moved past', async () => {
+		updateStatusMock.mockResolvedValue({
+			installed: 'abc1234',
+			latest: 'def56789',
+			state: 'behind',
+			behindBy: 3
+		});
+		render(BugReportForm);
+
+		expect(await screen.findByText('Update available')).toBeTruthy();
+		expect(screen.getByText('Installed: abc1234 | Latest: def56789')).toBeTruthy();
+	});
+
+	it('shows no badge when the update check fails', async () => {
+		updateStatusMock.mockRejectedValue(new Error('offline'));
+		render(BugReportForm);
+
+		expect(await screen.findByText('Installed: abc1234 | Latest: unknown')).toBeTruthy();
+		expect(screen.queryByText('Up to date')).toBeNull();
+		expect(screen.queryByText('Update available')).toBeNull();
 	});
 
 	it('fetches diagnostics with the default scope on mount and lists the matched entries', async () => {
