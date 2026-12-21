@@ -58,6 +58,25 @@ const DATE_PARSER_TEST_CASES: { date: string; layout: string; expected: Date | n
 		expected: new Date(2026, 3, 24, 4, 12, 0, 0)
 	},
 	{ date: '2/3/2026', layout: 'M/D/YYYY', expected: new Date(2026, 1, 3, 0, 0, 0, 0) },
+	// .NET custom format layouts, as written in Prowlarr definitions (ilCorSaRoBlu)
+	{ date: '18/11/2013', layout: 'dd/MM/yyyy', expected: new Date(2013, 10, 18, 0, 0, 0, 0) },
+	{ date: '02/02/2026', layout: 'dd/MM/yyyy', expected: new Date(2026, 1, 2, 0, 0, 0, 0) },
+	{ date: '3/7/26', layout: 'd/M/yy', expected: new Date(2026, 6, 3, 0, 0, 0, 0) },
+	{
+		date: '2026-11-14 01:31:05 PM',
+		layout: 'yyyy-MM-dd hh:mm:ss tt',
+		expected: new Date(2026, 10, 14, 13, 31, 5, 0)
+	},
+	{
+		date: '14 Nov 2026 at 13:31',
+		layout: "dd MMM yyyy 'at' HH:mm",
+		expected: new Date(2026, 10, 14, 13, 31, 0, 0)
+	},
+	{
+		date: '2026-11-14T13:31:05+02:00',
+		layout: "yyyy-MM-dd'T'HH:mm:sszzz",
+		expected: new Date('2026-11-14T11:31:05.000Z')
+	},
 	{
 		date: '2026-04-24T22:38:22+02:00',
 		layout: 'YYYY-MM-DDTHH:mm:ssZ',
@@ -147,5 +166,14 @@ describe('FilterEngine date layout parser', () => {
 		const output = parseDateWithLayout(date, layout);
 
 		expect(output).toStrictEqual(expected);
+	});
+
+	it('applies a Prowlarr .NET layout through the dateparse filter', () => {
+		const filterEngine = createFilterEngine(createTemplateEngine());
+		const output = filterEngine.applyFilters('18/11/2013', [
+			{ name: 'dateparse', args: 'dd/MM/yyyy' }
+		]);
+
+		expect(new Date(output)).toStrictEqual(new Date(2013, 10, 18, 0, 0, 0, 0));
 	});
 });
