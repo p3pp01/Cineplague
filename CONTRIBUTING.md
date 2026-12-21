@@ -147,6 +147,8 @@ Example: `feat: add subtitle auto-download scheduler`
 
 Cineplague has no releases or published images yet: users build from `main`. A release process of its own will be described here once it exists. Upstream's semantic-release pipeline and its Docker image workflows were removed from the fork.
 
+The fork runs no GitHub Actions for now: upstream's CI, issue auto-labelling and flake.lock update workflows were removed too, so the checks in step 4 of the pull request process are run locally. New workflows will come with the release process.
+
 ## Detailed Documentation
 
 Cinephage's documentation also covers the code Cineplague inherited:
