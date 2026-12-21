@@ -3,7 +3,7 @@ import { username, admin } from 'better-auth/plugins';
 import { apiKey } from '@better-auth/api-key';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
-import { APIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { logger } from '#lib/logging/index.js';
 import { getAuthSecret, getAuthBaseURL } from './secret.js';
 import { AUTH_BASE_PATH } from '#lib/auth/config.js';
@@ -30,6 +30,9 @@ import { configuredProxyCidrs } from '#lib/server/http/trusted-proxies.js';
 import { toOrigin } from '#lib/server/utils/origin.js';
 import { isSetupHostAllowed, SETUP_HOST_REFUSED_MESSAGE } from './setup-host.js';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '#lib/auth/password-policy.js';
+
+/** Refusal for a self-service account deletion sent without the password. */
+export const DELETE_ACCOUNT_PASSWORD_REQUIRED = 'Enter your password to delete your account.';
 
 function getFirstForwardedHeaderValue(value: string | null): string | null {
 	if (!value) {
@@ -214,11 +217,29 @@ export const auth = betterAuth({
 		// Self-service account deletion from the profile page. No
 		// sendDeleteAccountVerification: this is a self-hosted/trusted-admin app
 		// (same trust model changePassword already relies on), so a correct
-		// current password is enough. The existing databaseHooks.user.delete.before
+		// current password is enough, and it is always required (see the
+		// /delete-user hook below). The existing databaseHooks.user.delete.before
 		// guard below (last-admin check) still fires: it runs at internalAdapter.deleteUser, which this endpoint calls.
 		deleteUser: {
 			enabled: true
 		}
+	},
+
+	hooks: {
+		// better-auth deletes without a password when the session is younger
+		// than freshAge, so a stolen session cookie could delete the account.
+		// Require the password every time; an account without one (media
+		// server sign-in only) is deleted by an admin instead.
+		before: createAuthMiddleware(async (ctx) => {
+			if (ctx.path !== '/delete-user') return;
+			const password = (ctx.body as { password?: unknown } | undefined)?.password;
+			if (typeof password !== 'string' || password.length === 0) {
+				throw new APIError('BAD_REQUEST', {
+					code: 'PASSWORD_REQUIRED',
+					message: DELETE_ACCOUNT_PASSWORD_REQUIRED
+				});
+			}
+		})
 	},
 
 	// Enable email/password (required for username plugin)

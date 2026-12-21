@@ -6,15 +6,11 @@ import type {
 } from '#lib/server/jellyfinPlugin/manifest.js';
 
 const readPluginBuildMock = vi.fn<() => Promise<CinephagePluginBuild | null>>();
-const ensureRemotePluginBuildMock = vi.fn<() => Promise<boolean>>();
 
 vi.mock('#lib/server/jellyfinPlugin/manifest.js', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('#lib/server/jellyfinPlugin/manifest.js')>();
 	return { ...actual, readPluginBuild: readPluginBuildMock };
 });
-vi.mock('#lib/server/jellyfinPlugin/remoteBuild.js', () => ({
-	ensureRemotePluginBuild: ensureRemotePluginBuildMock
-}));
 
 const { getCinephagePluginStatus, installCinephagePlugin, selectCurrentPlugin } =
 	await import('./cinephagePlugin.js');
@@ -56,42 +52,34 @@ function fakeClient(serverVersion: string): MediaBrowserClient {
 	} as unknown as MediaBrowserClient;
 }
 
-describe('plugin build resolution (lazy download)', () => {
+describe('plugin build resolution', () => {
 	beforeEach(() => {
 		readPluginBuildMock.mockReset();
-		ensureRemotePluginBuildMock.mockReset();
 	});
 
 	afterEach(() => {
 		vi.clearAllMocks();
 	});
 
-	it('does not attempt a download when a compatible build is already local', async () => {
+	it('reports the bundled build that covers the server version', async () => {
 		readPluginBuildMock.mockResolvedValue(build([version()]));
 
 		const status = await getCinephagePluginStatus(fakeClient('12.4.0'));
 
 		expect(status.bundled).toBe(true);
-		expect(ensureRemotePluginBuildMock).not.toHaveBeenCalled();
+		expect(readPluginBuildMock).toHaveBeenCalledTimes(1);
 	});
 
-	it('downloads once when nothing local covers the server version, then re-reads the build', async () => {
-		readPluginBuildMock.mockResolvedValueOnce(null).mockResolvedValueOnce(build([version()]));
-		ensureRemotePluginBuildMock.mockResolvedValue(true);
-
-		const status = await getCinephagePluginStatus(fakeClient('12.4.0'));
-
-		expect(ensureRemotePluginBuildMock).toHaveBeenCalledTimes(1);
-		expect(status.bundled).toBe(true);
-	});
-
-	it('reports "not bundled" when the download itself fails', async () => {
+	it('reports "not bundled" without fetching anything when no build is present', async () => {
 		readPluginBuildMock.mockResolvedValue(null);
-		ensureRemotePluginBuildMock.mockResolvedValue(false);
+		const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
 		await expect(
 			installCinephagePlugin(fakeClient('12.4.0'), 'http://x/manifest.json')
 		).rejects.toThrow('This Cineplague build does not include the Jellyfin plugin package.');
+		expect(readPluginBuildMock).toHaveBeenCalledTimes(1);
+		expect(fetchSpy).not.toHaveBeenCalled();
+		fetchSpy.mockRestore();
 	});
 });
 

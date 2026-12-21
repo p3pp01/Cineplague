@@ -3,11 +3,15 @@
  * not deliver and queue a translation for them. It only queues; the worker
  * translates, and the spending caps apply there.
  *
- * A requirement is taken when automatic translation is on, a backend is
- * active, the item's language profile allows it, the requirement is not
- * forced, the providers failed at least `autoAfterFailedSearches` times (or no
- * provider is enabled), a source exists, and no job for the same item,
- * requirement and source is active or already settled.
+ * Nothing runs without a monthly budget: automatic jobs spend without anyone
+ * confirming an estimate, so they need a cap the admin chose.
+ *
+ * A requirement is taken when automatic translation is on, a monthly budget
+ * is set, a backend is active, the item's language profile allows it, the
+ * requirement is not forced, the providers failed at least
+ * `autoAfterFailedSearches` times (or no provider is enabled), a source
+ * exists, and no job for the same item, requirement and source is active or
+ * already settled.
  */
 
 import { and, asc, eq, gte, sql } from 'drizzle-orm';
@@ -27,7 +31,7 @@ export interface AutoTranslationCandidate {
 
 export interface AutoTranslationResult {
 	/** Why nothing was looked at, when that is the case. */
-	skipped?: 'disabled' | 'no_backend' | 'budget_reached';
+	skipped?: 'disabled' | 'no_budget' | 'no_backend' | 'budget_reached';
 	candidates: number;
 	queued: number;
 	alreadyQueued: number;
@@ -148,12 +152,10 @@ export async function runAutoTranslation(
 	};
 	const settings = getTranslationSettings();
 	if (!settings.autoEnabled) return { ...result, skipped: 'disabled' };
+	if (settings.monthlyBudgetUsd === null) return { ...result, skipped: 'no_budget' };
 	if (activeBackends().length === 0) return { ...result, skipped: 'no_backend' };
 	// Jobs queued past the budget would only stop at their first call.
-	if (
-		settings.monthlyBudgetUsd !== null &&
-		subtitleTranslationJobService.monthSpendUsd() >= settings.monthlyBudgetUsd
-	) {
+	if (subtitleTranslationJobService.monthSpendUsd() >= settings.monthlyBudgetUsd) {
 		return { ...result, skipped: 'budget_reached' };
 	}
 

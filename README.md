@@ -110,6 +110,8 @@ Open `http://localhost:3000` and follow the setup wizard.
 
 Cinephage's documentation covers [bare metal](https://docs.cinephage.net/getting-started/installation/bare-metal) installs and the [environment variables](https://docs.cinephage.net/reference/environment-variables/). It applies to Cineplague too, except that its Docker page pulls the upstream image.
 
+On bare metal, the Jellyfin plugin is not downloaded. To use **Install Cinephage plugin**, build it first with `jellyfin-plugin/build.sh` (needs Docker).
+
 ## What you need
 
 - **A TMDB API key**: free from [themoviedb.org](https://www.themoviedb.org/settings/api), and required before the setup wizard will finish. Music metadata also uses MusicBrainz.

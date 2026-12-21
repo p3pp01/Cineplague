@@ -978,16 +978,35 @@ describe('real Better Auth instance - adversarial escalation matrix', () => {
 		expect(emailChange.status).toBe(400);
 	});
 
-	it('lets a viewer delete only their own account via self-service deletion', async () => {
+	it('lets a viewer delete only their own account, and only with the password', async () => {
 		// deleteUser is intentionally enabled (profile page danger zone). The
 		// escalation concern here isn't whether it's allowed; it's whether it
 		// stays scoped to the caller's own row: better-auth's /delete-user always
 		// targets ctx.context.session.user.id, never a body-supplied id, so there
 		// is no cross-user path through this endpoint.
+		// The password is required every time, even right after sign-in, when
+		// better-auth alone would accept a fresh session without one.
+		viewerHeaders = await viewerSignIn();
+		for (const body of [{}, { password: '' }]) {
+			const withoutPassword = await harness.authRequest('/delete-user', {
+				method: 'POST',
+				headers: viewerHeaders,
+				body: JSON.stringify(body)
+			});
+			expect(withoutPassword.status).toBe(400);
+		}
+		const wrongPassword = await harness.authRequest('/delete-user', {
+			method: 'POST',
+			headers: viewerHeaders,
+			body: JSON.stringify({ password: 'not-the-password-1' })
+		});
+		expect(wrongPassword.status).toBe(400);
+		expect(roleOf('testviewer')).toBe('user');
+
 		const selfDelete = await harness.authRequest('/delete-user', {
 			method: 'POST',
 			headers: viewerHeaders,
-			body: JSON.stringify({})
+			body: JSON.stringify({ password: 'viewer-password-123' })
 		});
 		expect(selfDelete.status).toBe(200);
 

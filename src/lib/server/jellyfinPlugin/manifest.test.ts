@@ -87,7 +87,7 @@ describe('readPluginBuild', () => {
 		await rm(dataDir, { recursive: true, force: true });
 	});
 
-	it('includes a build found only in the lazily-downloaded directory', async () => {
+	it('ignores a build left in the data directory by the removed download', async () => {
 		const abiDir = join(dataDir, 'jellyfin-plugin', 'dist', '12.4.0.0');
 		await mkdir(abiDir, { recursive: true });
 		const file = 'cinephage-jellyfin-0.2.1.0.zip';
@@ -109,8 +109,8 @@ describe('readPluginBuild', () => {
 
 		const build = await readPluginBuild();
 
-		expect(build?.pkg.versions.some((v) => v.file === file)).toBe(true);
-		expect(build?.files.get(file)).toBe(join(abiDir, file));
+		expect(build?.pkg.versions.some((v) => v.file === file) ?? false).toBe(false);
+		expect(build?.files.has(file) ?? false).toBe(false);
 	});
 });
 

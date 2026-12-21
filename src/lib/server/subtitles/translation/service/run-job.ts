@@ -34,6 +34,7 @@ import {
 import { withCallCache } from './cached-backend.js';
 import {
 	BUDGET_ATTENTION_PREFIX,
+	NO_BUDGET_ATTENTION,
 	subtitleTranslationJobService,
 	type TranslationJob
 } from './jobs.js';
@@ -411,6 +412,11 @@ export async function runTranslationJob(
 					job.id,
 					`Estimated cost ${costPrefix} $${cost.toFixed(2)} is over the per-job cap of $${settings.maxCostPerJobUsd.toFixed(2)}`
 				);
+				return 'needs_attention';
+			}
+			// A scheduled job queued under a budget that was removed later.
+			if (job.trigger !== 'manual' && settings.monthlyBudgetUsd === null) {
+				jobs.markNeedsAttention(job.id, NO_BUDGET_ATTENTION);
 				return 'needs_attention';
 			}
 			if (settings.monthlyBudgetUsd !== null && remaining !== null) {
