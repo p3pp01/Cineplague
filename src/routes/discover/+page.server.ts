@@ -1,4 +1,5 @@
 import { tmdb } from '#lib/server/tmdb.js';
+import { assertViewerTmdbAllowance } from '#lib/server/rate-limit.js';
 import { getDiscoverResults, resolveWithOriginalLanguage } from '#lib/server/discover.js';
 import { catalogSourceForKind } from '#lib/server/catalog/registry.js';
 import { musicLegacyRows } from '#lib/server/catalog/deezer.js';
@@ -37,7 +38,10 @@ const LANGUAGE_SETTINGS_SINGLETON_ID = 'singleton';
  * as long as TMDB takes (a cold cache is several sequential TMDB round trips
  * plus one release-date lookup per movie tile).
  */
-export const load: PageServerLoad = ({ url }) => ({ discover: loadDiscover(url) });
+export const load: PageServerLoad = (event) => {
+	assertViewerTmdbAllowance(event);
+	return { discover: loadDiscover(event.url) };
+};
 
 async function loadDiscover(url: URL) {
 	const params = parseDiscoverParams(url.searchParams);
