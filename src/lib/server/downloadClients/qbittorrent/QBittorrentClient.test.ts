@@ -415,3 +415,100 @@ describe('QBittorrentClient swarm signals', () => {
 		expect(d.connectedSeeds).toBe(3);
 	});
 });
+
+describe('QBittorrentClient hybrid v1/v2 torrents', () => {
+	const v1 = '865b16b114a9a2c4608e36abce5c427d51cb2b3e';
+	const id = 'e1521ff2e951f3e1d1a1ce253d27ec97390fba1e';
+	const hybrid = {
+		hash: id,
+		infohash_v1: v1,
+		infohash_v2: id + 'aabbccddeeff00112233445566778899',
+		name: 'Hybrid.Release',
+		size: 1000,
+		progress: 1,
+		dlspeed: 0,
+		upspeed: 0,
+		priority: 0,
+		ratio: 0,
+		eta: 0,
+		state: 'queuedUP',
+		num_seeds: 0,
+		num_leechs: 0,
+		category: 'tv',
+		save_path: '/downloads',
+		content_path: '/downloads/Hybrid.Release',
+		added_on: 1_700_000_000,
+		completion_on: 1_700_000_100
+	};
+
+	function stub(): string[] {
+		const urls: string[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: string | URL | Request) => {
+				const u = String(url);
+				urls.push(u);
+				if (u.endsWith('/api/v2/auth/login')) {
+					return new Response('Ok.', {
+						status: 200,
+						headers: { 'set-cookie': 'SID=test-session; path=/' }
+					});
+				}
+				if (u.includes('/api/v2/app/preferences')) {
+					return new Response(JSON.stringify({ max_ratio_enabled: false }), { status: 200 });
+				}
+				if (u.includes('/api/v2/torrents/info?hashes=')) {
+					// qBittorrent resolves `hashes=` by torrent id only.
+					const asked = u.split('hashes=')[1];
+					return new Response(JSON.stringify(asked === id ? [hybrid] : []), { status: 200 });
+				}
+				if (u.includes('/api/v2/torrents/info')) {
+					return new Response(JSON.stringify([hybrid]), { status: 200 });
+				}
+				throw new Error(`Unexpected qBittorrent request: ${u}`);
+			})
+		);
+		return urls;
+	}
+
+	const client = () => new QBittorrentClient({ host: 'localhost', port: 8080, useSsl: false });
+
+	it('reports the v1 hash as an alias of the client id', async () => {
+		stub();
+		const [d] = await client().getDownloads();
+		expect(d.hash).toBe(id);
+		expect(d.altHashes).toEqual([v1]);
+	});
+
+	it('finds a hybrid torrent by its v1 hash', async () => {
+		stub();
+		const d = await client().getDownload(v1);
+		expect(d?.hash).toBe(id);
+	});
+
+	it('reports no alias for a plain v1 torrent', async () => {
+		stub();
+		const d = await client().getDownload(id);
+		expect(d?.altHashes).toEqual([v1]);
+		const plain = { ...hybrid, hash: v1, infohash_v1: v1, infohash_v2: '' };
+		vi.unstubAllGlobals();
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: string | URL | Request) => {
+				const u = String(url);
+				if (u.endsWith('/api/v2/auth/login')) {
+					return new Response('Ok.', {
+						status: 200,
+						headers: { 'set-cookie': 'SID=test-session; path=/' }
+					});
+				}
+				if (u.includes('/api/v2/app/preferences')) {
+					return new Response(JSON.stringify({ max_ratio_enabled: false }), { status: 200 });
+				}
+				return new Response(JSON.stringify([plain]), { status: 200 });
+			})
+		);
+		const [p] = await client().getDownloads();
+		expect(p.altHashes).toEqual([]);
+	});
+});
