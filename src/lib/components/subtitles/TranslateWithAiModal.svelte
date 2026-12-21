@@ -56,6 +56,7 @@
 		return (translationUsd ?? 0) + (reviewUsd ?? 0);
 	});
 	const skipCounts = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local tally, only its entries leave the $derived
 		const counts = new Map<TranslationSkipReason, number>();
 		for (const item of skipped) counts.set(item.skip!, (counts.get(item.skip!) ?? 0) + 1);
 		return [...counts.entries()];

@@ -301,6 +301,7 @@ function fakeResult(text: string, label: string): TranslateDocumentResult {
 		characters: [],
 		summaries: [],
 		episodeSummary: null,
+		review: null,
 		usage,
 		costUsd: 0,
 		servedBy: [],

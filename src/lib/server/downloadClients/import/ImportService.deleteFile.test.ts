@@ -272,15 +272,13 @@ describe("upgrade retirement takes the old file's subtitles along", () => {
 				relativePath: `Season 01/${STEM}.mp4`
 			}
 		]);
-		await testDb.db
-			.insert(subtitles)
-			.values({
-				id: 'shared-it',
-				episodeId,
-				relativePath: `${STEM}.it.srt`,
-				language: 'it',
-				format: 'srt'
-			});
+		await testDb.db.insert(subtitles).values({
+			id: 'shared-it',
+			episodeId,
+			relativePath: `${STEM}.it.srt`,
+			language: 'it',
+			format: 'srt'
+		});
 
 		const result = await service.deleteEpisodeFile(oldId, seriesId, false);
 

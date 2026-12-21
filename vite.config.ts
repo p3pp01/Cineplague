@@ -176,7 +176,7 @@ export default defineConfig({
 			'standardwebhooks',
 			'ts-algebra',
 			'web-streams-polyfill',
-			'ws',
+			'ws'
 		]
 	},
 	resolve: {

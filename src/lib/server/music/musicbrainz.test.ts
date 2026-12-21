@@ -432,7 +432,7 @@ describe('MusicBrainzClient.getRelease', () => {
 		}) as typeof fetch);
 
 		await client.getRelease('x');
-		expect(headers['User-Agent']).toContain('Cinephage');
+		expect(headers['User-Agent']).toContain('Cineplague');
 	});
 });
 
