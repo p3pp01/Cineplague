@@ -121,6 +121,13 @@ export interface GrabDecisionOptions {
 	 * entirely and always runs.
 	 */
 	overrideHardStages?: boolean;
+	/**
+	 * Cinephage picked this release itself (a bulk or season search), even
+	 * if a person started the search: the hard stages stay on although
+	 * `isAutomatic` is false. Only a release the user chose by hand may skip
+	 * them, so a blocklisted dead torrent is never re-grabbed by a re-search.
+	 */
+	releaseChosenByApp?: boolean;
 	isUpgrade?: boolean;
 	/** Skip the delay stage - used when processing a release that has already waited its delay period */
 	skipDelay?: boolean;

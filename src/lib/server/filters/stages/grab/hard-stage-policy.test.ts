@@ -17,4 +17,14 @@ describe('skipsHardStages', () => {
 	it('is on for an explicit hard override of an automatic grab', () => {
 		expect(skipsHardStages({ isAutomatic: true, overrideHardStages: true })).toBe(true);
 	});
+
+	it('stays off for a release Cinephage picked during a search a person started', () => {
+		expect(skipsHardStages({ isAutomatic: false, releaseChosenByApp: true })).toBe(false);
+	});
+
+	it('still honours an explicit hard override when Cinephage picked the release', () => {
+		expect(
+			skipsHardStages({ isAutomatic: false, releaseChosenByApp: true, overrideHardStages: true })
+		).toBe(true);
+	});
 });

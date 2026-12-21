@@ -352,6 +352,34 @@ describe('MonitoringSearchService - searchEpisodeUpgrades', () => {
 		}
 	});
 
+	it('grabs a season pack once per run, not again for each sibling episode', async () => {
+		// When a pack's import leaves siblings on their old files, every sibling
+		// found the same pack as its upgrade and grabbed it again in the same run.
+		findManyEpisodesMock.mockResolvedValue([episodeS01E01, episodeS01E02]);
+		findManyEpisodeFilesMock.mockResolvedValue([fileForEp1, fileForEp2]);
+		findManyMoviesMock.mockResolvedValue([]);
+		searchEnhancedMock.mockResolvedValue({
+			releases: [
+				createSearchRelease({
+					title: 'Test Series S01 1080p BluRay-GROUP',
+					guid: 'pack-1',
+					size: 4_000_000_000,
+					infoHash: 'pack-hash'
+				})
+			],
+			rejections: []
+		});
+		const grabReleaseSpy = vi.spyOn(asTestable(service), 'grabRelease').mockResolvedValue({
+			success: true,
+			releaseName: 'Test Series S01 1080p BluRay-GROUP',
+			queueItemId: 'queue-1'
+		});
+
+		await service.searchForUpgrades({ seriesIds: [SERIES_ID], ignoreCooldown: true });
+
+		expect(grabReleaseSpy).toHaveBeenCalledTimes(1);
+	});
+
 	it('should skip episodes that have no matching file in episodeIds', async () => {
 		const episodeWithNoFile = {
 			...createEpisode({ id: 'ep-3', episodeNumber: 3 }),

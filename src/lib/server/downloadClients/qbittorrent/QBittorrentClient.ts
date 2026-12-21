@@ -79,7 +79,12 @@ function parseAddResponse(response: string): QBittorrentAddResponse | null {
  * QBittorrent torrent info from /api/v2/torrents/info
  */
 interface QBittorrentTorrent {
+	/** Torrent id: the v1 hash, or for a v2/hybrid torrent its truncated v2 hash. */
 	hash: string;
+	/** v1 info hash (qBittorrent 4.4+); empty for a pure v2 torrent. */
+	infohash_v1?: string;
+	/** v2 info hash (qBittorrent 4.4+); empty for a pure v1 torrent. */
+	infohash_v2?: string;
 	name: string;
 	size: number;
 	progress: number;
@@ -162,6 +167,16 @@ function mapTorrentStatus(
 			// If unknown, assume downloading
 			return 'downloading';
 	}
+}
+
+/**
+ * The v1 hash of a torrent listed under a different id (hybrid v1/v2): the
+ * magnet and the indexer only know that one, so it has to match too.
+ */
+function torrentAltHashes(t: Pick<QBittorrentTorrent, 'hash' | 'infohash_v1'>): string[] {
+	const own = t.hash.toLowerCase();
+	const v1 = t.infohash_v1?.toLowerCase();
+	return v1 && v1 !== own ? [v1] : [];
 }
 
 export class QBittorrentClient implements IDownloadClient {
@@ -969,6 +984,7 @@ export class QBittorrentClient implements IDownloadClient {
 			id: t.hash,
 			name: t.name,
 			hash: t.hash,
+			altHashes: torrentAltHashes(t),
 			progress: t.progress,
 			status: mapTorrentStatus(t.state),
 			size: t.size,
@@ -1042,11 +1058,17 @@ export class QBittorrentClient implements IDownloadClient {
 			this.getGlobalPreferences()
 		]);
 
-		if (torrents.length === 0) {
-			return null;
+		if (torrents.length > 0) {
+			return this.mapTorrentToDownloadInfo(torrents[0], globalPrefs);
 		}
 
-		return this.mapTorrentToDownloadInfo(torrents[0], globalPrefs);
+		// `hashes=` only knows torrent ids, and a hybrid torrent's id comes from
+		// its v2 hash: look the v1 hash up among the aliases instead.
+		if (!/^[a-f0-9]{40}$/i.test(hash)) return null;
+		const wanted = hash.toLowerCase();
+		const all = await this.request<QBittorrentTorrent[]>('/api/v2/torrents/info');
+		const hybrid = all.find((t) => t.infohash_v1?.toLowerCase() === wanted);
+		return hybrid ? this.mapTorrentToDownloadInfo(hybrid, globalPrefs) : null;
 	}
 
 	/**

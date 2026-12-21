@@ -181,7 +181,8 @@ const SCHEDULED_TASKS: UnifiedTaskDefinition[] = [
 	{
 		id: 'historyCleanup',
 		name: 'History Cleanup',
-		description: 'Automatically purge old history entries based on the retention period setting',
+		description:
+			'Automatically purge old history entries based on the retention period setting, and empty the recycle bin of items older than its retention period',
 		category: 'scheduled',
 		runEndpoint: '/api/monitoring/search/history-cleanup',
 		intervalKey: 'history_cleanup_interval_hours',

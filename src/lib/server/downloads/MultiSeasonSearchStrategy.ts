@@ -696,6 +696,7 @@ export class MultiSeasonSearchStrategy {
 						skipBlocklist: false,
 						allowSidegrade: false,
 						isAutomatic: searchSource === 'automatic',
+						releaseChosenByApp: true,
 						isUpgrade: true
 					}
 				});
@@ -849,6 +850,7 @@ export class MultiSeasonSearchStrategy {
 						skipBlocklist: false,
 						allowSidegrade: false,
 						isAutomatic: searchSource === 'automatic',
+						releaseChosenByApp: true,
 						isUpgrade: true
 					}
 				});
@@ -977,6 +979,7 @@ export class MultiSeasonSearchStrategy {
 						skipBlocklist: false,
 						allowSidegrade: false,
 						isAutomatic: searchSource === 'automatic',
+						releaseChosenByApp: true,
 						isUpgrade: true
 					}
 				});

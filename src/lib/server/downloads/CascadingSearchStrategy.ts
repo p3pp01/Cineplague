@@ -550,7 +550,8 @@ class CascadingSearchStrategy {
 						force: false,
 						skipBlocklist: false,
 						allowSidegrade: false,
-						isAutomatic: searchSource === 'automatic'
+						isAutomatic: searchSource === 'automatic',
+						releaseChosenByApp: true
 					}
 				});
 
@@ -747,7 +748,8 @@ class CascadingSearchStrategy {
 						force: false,
 						skipBlocklist: false,
 						allowSidegrade: false,
-						isAutomatic: searchSource === 'automatic'
+						isAutomatic: searchSource === 'automatic',
+						releaseChosenByApp: true
 					}
 				});
 

@@ -93,6 +93,13 @@ export interface DownloadInfo {
 	id: string;
 	name: string;
 	hash: string;
+	/**
+	 * Other ids the client also knows this download by, lower-case. A hybrid
+	 * (v1 + v2) torrent is listed by qBittorrent under an id derived from its
+	 * v2 hash, while the magnet and the indexer only carry the v1 info hash,
+	 * which is what Cinephage stores when it grabs the release.
+	 */
+	altHashes?: string[];
 	progress: number;
 	status:
 		| 'downloading'

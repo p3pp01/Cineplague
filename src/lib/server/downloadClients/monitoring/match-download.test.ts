@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import type { DownloadInfo } from '../core/interfaces';
 import {
+	hasAnyDownloadHash,
 	identityUpdateFor,
 	indexDownloadsByHash,
 	matchQueueItem,
@@ -155,5 +156,52 @@ describe('identityUpdateFor', () => {
 			downloadId: 'aaaa1111',
 			infoHash: 'aaaa1111'
 		});
+	});
+});
+
+describe('hybrid v1/v2 torrents', () => {
+	// qBittorrent lists a hybrid torrent under an id taken from its v2 hash,
+	// while the magnet Cinephage grabbed (and stored) carries the v1 hash.
+	const v1 = '865b16b114a9a2c4608e36abce5c427d51cb2b3e';
+	const clientId = 'e1521ff2e951f3e1d1a1ce253d27ec97390fba1e';
+
+	it('matches a row by the v1 hash the client reports as an alias', () => {
+		const downloads = [download({ hash: clientId, altHashes: [v1] })];
+		const match = matchQueueItem(
+			row({ downloadId: v1, infoHash: v1 }),
+			indexDownloadsByHash(downloads),
+			downloads,
+			noTitle
+		);
+		expect(match?.matchedBy).toBe('altHash');
+		expect(match?.download.hash).toBe(clientId);
+	});
+
+	it('adopts the client id but keeps the v1 info hash indexers know', () => {
+		const downloads = [download({ hash: clientId, altHashes: [v1] })];
+		const match = matchQueueItem(
+			row({ downloadId: v1, infoHash: v1 }),
+			indexDownloadsByHash(downloads),
+			downloads,
+			noTitle
+		);
+		expect(identityUpdateFor(match!, 'torrent')).toEqual({ downloadId: clientId, infoHash: v1 });
+	});
+
+	it('does not take a hybrid torrent another row holds by its client id', () => {
+		const downloads = [download({ hash: clientId, altHashes: [v1] })];
+		const match = matchQueueItem(
+			row({ downloadId: v1, infoHash: v1 }),
+			indexDownloadsByHash(downloads),
+			downloads,
+			{ allowTitleFallback: false, claimed: new Set([clientId]) }
+		);
+		expect(match).toBeNull();
+	});
+
+	it('counts a tracked v1 hash as tracking the hybrid torrent', () => {
+		const hybrid = download({ hash: clientId, altHashes: [v1.toUpperCase()] });
+		expect(hasAnyDownloadHash(new Set([v1]), hybrid)).toBe(true);
+		expect(hasAnyDownloadHash(new Set(['ffff']), hybrid)).toBe(false);
 	});
 });

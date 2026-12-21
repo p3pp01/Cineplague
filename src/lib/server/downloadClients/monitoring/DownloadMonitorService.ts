@@ -33,7 +33,13 @@ import { maxAttemptsMessage } from './import-attempts.js';
 import { joinCategoryPath, sanitizeCategorySegment } from '../core/client-utils.js';
 import { mapClientPathToLocal, mapClientPathToLocalWithResult } from './PathMapping';
 import { resolveInfoHash } from '../utils/hashUtils';
-import { identityUpdateFor, matchQueueItem, type DownloadMatch } from './match-download';
+import {
+	hasAnyDownloadHash,
+	identityUpdateFor,
+	indexDownloadsByHash,
+	matchQueueItem,
+	type DownloadMatch
+} from './match-download';
 import { ReleaseParser } from '#lib/server/indexers/parser/ReleaseParser.js';
 import {
 	findSuggestedMatches,
@@ -812,10 +818,10 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 						const orphanedDownloads: DownloadInfo[] = [];
 
 						for (const download of downloads) {
-							const hashLower = download.hash.toLowerCase();
-
 							// Check if we're already tracking this download
-							const isTracked = knownDownloadIds.has(hashLower) || knownInfoHashes.has(hashLower);
+							const isTracked =
+								hasAnyDownloadHash(knownDownloadIds, download) ||
+								hasAnyDownloadHash(knownInfoHashes, download);
 
 							if (!isTracked) {
 								// Check if it's in our category (if client supports categories)
@@ -1038,9 +1044,9 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 						// so failed-only torrents (which are in knownHashes but not active) still
 						// get swept.
 						if (stalledHandlingEnabled && download.status === 'stalled') {
-							if (activeHashes.has(hashLower)) {
+							if (hasAnyDownloadHash(activeHashes, download)) {
 								// handleStalledDownloads owns it.
-							} else if (!ownedHashes.has(hashLower)) {
+							} else if (!hasAnyDownloadHash(ownedHashes, download)) {
 								logger.debug(
 									{ name: download.name, hash: download.hash, category: download.category },
 									'Stalled torrent in our category was not added by Cineplague; leaving it alone'
@@ -1071,7 +1077,7 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 						}
 
 						// Completed/seeding orphan path: skip anything tracked by a non-removed row.
-						if (knownHashes.has(hashLower)) {
+						if (hasAnyDownloadHash(knownHashes, download)) {
 							continue;
 						}
 
@@ -1864,10 +1870,7 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 		});
 
 		// Create a map for quick lookup by download ID (hash)
-		const downloadMap = new Map<string, DownloadInfo>();
-		for (const dl of downloads) {
-			downloadMap.set(dl.hash.toLowerCase(), dl);
-		}
+		const downloadMap = indexDownloadsByHash(downloads);
 
 		let activeCount = 0;
 
@@ -1879,7 +1882,12 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 			const exact = matchQueueItem(queueItem, downloadMap, downloads, {
 				allowTitleFallback: false
 			});
-			if (exact) ownerOfHash.set(exact.download.hash.toLowerCase(), queueItem.id);
+			// An alias match is not proof of ownership: a row that holds the
+			// client's own id (an enrolled download) wins over one that only
+			// knows the v1 hash of the same hybrid torrent.
+			if (exact && exact.matchedBy !== 'altHash') {
+				ownerOfHash.set(exact.download.hash.toLowerCase(), queueItem.id);
+			}
 		}
 
 		// Update each queue item
@@ -4519,10 +4527,8 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 			}
 
 			for (const download of downloads) {
-				const hashLower = download.hash.toLowerCase();
-
 				// Already tracked in active queue
-				if (trackedIds.has(hashLower)) {
+				if (hasAnyDownloadHash(trackedIds, download)) {
 					result.skipped.push({
 						title: download.name,
 						hash: download.hash,
@@ -4986,7 +4992,7 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 
 		for (const { client, byHash } of clientDownloads.values()) {
 			for (const download of byHash.values()) {
-				if (trackedIds.has(download.hash.toLowerCase())) {
+				if (hasAnyDownloadHash(trackedIds, download)) {
 					logger.debug(
 						{ clientName: client.name, downloadName: download.name, hash: download.hash },
 						'Excluding from unmatched listing - already tracked by a queue row'
@@ -5489,7 +5495,7 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 			}
 
 			const now = new Date().toISOString();
-			if (trackedIds.has(hashLower)) {
+			if (hasAnyDownloadHash(trackedIds, download)) {
 				result.skipped.push({ hash: pair.hash, reason: 'already_tracked' });
 				continue;
 			}
@@ -5670,7 +5676,7 @@ export class DownloadMonitorService extends EventEmitter implements BackgroundSe
 				continue;
 			}
 
-			if (trackedIds.has(hashLower)) {
+			if (hasAnyDownloadHash(trackedIds, download)) {
 				result.skipped.push({ hash: pair.hash, reason: 'already_tracked' });
 				continue;
 			}

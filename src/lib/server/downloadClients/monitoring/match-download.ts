@@ -11,7 +11,7 @@
 import type { DownloadInfo } from '../core/interfaces';
 import { resolveInfoHash } from '../utils/hashUtils';
 
-export type MatchStrategy = 'downloadId' | 'infoHash' | 'magnetUrl' | 'title';
+export type MatchStrategy = 'downloadId' | 'infoHash' | 'magnetUrl' | 'altHash' | 'title';
 
 /** The identity a queue row carries into a poll. */
 export interface QueueIdentity {
@@ -24,6 +24,8 @@ export interface QueueIdentity {
 export interface DownloadMatch {
 	download: DownloadInfo;
 	matchedBy: MatchStrategy;
+	/** For an `altHash` match: the stored hash the client knows as an alias. */
+	matchedHash?: string;
 }
 
 export interface MatchOptions {
@@ -34,6 +36,20 @@ export interface MatchOptions {
 	allowTitleFallback: boolean;
 	/** Client hashes already held by a different row in this same poll. */
 	claimed?: ReadonlySet<string>;
+}
+
+/** Every id a client download answers to, lower-case: its own hash first. */
+export function downloadHashes(download: DownloadInfo): string[] {
+	const own = download.hash.toLowerCase();
+	const aliases = (download.altHashes ?? [])
+		.map((hash) => hash.toLowerCase())
+		.filter((hash) => hash && hash !== own);
+	return [own, ...aliases];
+}
+
+/** Whether any id of the download is in the set (lower-case values). */
+export function hasAnyDownloadHash(set: ReadonlySet<string>, download: DownloadInfo): boolean {
+	return downloadHashes(download).some((hash) => set.has(hash));
 }
 
 export function indexDownloadsByHash(
@@ -75,6 +91,25 @@ export function matchQueueItem(
 		}
 	}
 
+	// A hybrid torrent's client id is not the v1 hash the row stored at grab
+	// time: match the row's hashes against the aliases the client reports.
+	const stored = [
+		item.downloadId,
+		item.infoHash,
+		item.magnetUrl ? resolveInfoHash(item.magnetUrl) : undefined
+	]
+		.filter((hash): hash is string => Boolean(hash))
+		.map((hash) => hash.toLowerCase());
+	if (stored.length > 0) {
+		for (const download of downloads) {
+			if (options.claimed?.has(download.hash.toLowerCase())) continue;
+			const alias = download.altHashes?.find((hash) => stored.includes(hash.toLowerCase()));
+			if (alias) {
+				return { download, matchedBy: 'altHash', matchedHash: alias.toLowerCase() };
+			}
+		}
+	}
+
 	if (options.allowTitleFallback) {
 		const title = item.title.toLowerCase();
 		const candidates = downloads.filter(
@@ -97,13 +132,18 @@ export function matchQueueItem(
  * with the nzo_id, a value that outlives the job and then disarms the
  * adoption guard for an unrelated download; usenet carries no infoHash at all,
  * so a usenet row is cleared rather than filled. A torrent's hash *is* its
- * infoHash, so that side keeps the value.
+ * infoHash, so that side keeps the value - except for an alias match: the row
+ * keeps the v1 info hash it was grabbed with (blocklist and duplicate checks
+ * compare against what indexers report) and only adopts the client's id.
  */
 export function identityUpdateFor(
 	match: DownloadMatch,
 	protocol: 'usenet' | 'torrent'
 ): { downloadId: string; infoHash: string | null } | null {
 	if (match.matchedBy === 'downloadId') return null;
+	if (match.matchedBy === 'altHash') {
+		return { downloadId: match.download.hash, infoHash: match.matchedHash ?? null };
+	}
 	return {
 		downloadId: match.download.hash,
 		infoHash: protocol === 'torrent' ? match.download.hash : null

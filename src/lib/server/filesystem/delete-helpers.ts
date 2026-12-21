@@ -1,5 +1,6 @@
 import { lstat, mkdir, realpath, rename, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { RECYCLE_BIN_FOLDER, recordRecycled } from './recycle-bin.js';
 
 /**
  * Containment check for a destructive path operation.
@@ -147,8 +148,7 @@ export async function deleteFilesWithinRoot(
 	return deleted;
 }
 
-/** Hidden folder at the top of a root folder that holds recycled items. */
-export const RECYCLE_BIN_FOLDER = '.trash';
+export { RECYCLE_BIN_FOLDER };
 
 /**
  * Where a path under `rootPath` lands in the recycle bin: the same relative
@@ -182,6 +182,7 @@ async function moveIntoRecycleBin(rootPath: string, resolvedPath: string): Promi
 	const destination = await recycleDestination(rootPath, resolvedPath);
 	await mkdir(dirname(destination), { recursive: true });
 	await rename(resolvedPath, destination);
+	await recordRecycled(rootPath, destination);
 	return destination;
 }
 
