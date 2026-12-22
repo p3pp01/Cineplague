@@ -126,6 +126,8 @@ Cinephage's documentation covers [bare metal](https://docs.cinephage.net/getting
 
 On bare metal, the Jellyfin plugin is not downloaded. To use **Install Cinephage plugin**, build it first with `jellyfin-plugin/build.sh` (needs Docker).
 
+Start Cineplague with `node server.js` (`npm start`), not `node build/index.js`: `server.js` loads `.env` and ignores forwarded client addresses unless the proxy is listed in `TRUSTED_PROXY_ADDRESSES`. The systemd unit in [deploy/cinephage.service](deploy/cinephage.service) does this, with `UMask=0077` so the database and logs stay private to the service user. With the NixOS module, pass `BETTER_AUTH_SECRET` through `services.cinephage.environmentFile` and the master key through `encryptionMasterKeyFile`, never through `environment`, which ends up in the world-readable Nix store.
+
 ## What you need
 
 - **A TMDB API key**: free from [themoviedb.org](https://www.themoviedb.org/settings/api), and required before the setup wizard will finish. Music metadata also uses MusicBrainz.
