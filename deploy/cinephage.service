@@ -20,8 +20,12 @@ EnvironmentFile=-/opt/cinephage/.env
 # Always set production mode
 Environment=NODE_ENV=production
 
-# Start the application
-ExecStart=/usr/bin/node build/index.js
+# Start the application through server.js (as `npm start` does), not
+# build/index.js: server.js drops forwarded client headers unless the peer is
+# listed in TRUSTED_PROXY_ADDRESSES, so a direct client cannot pose as another
+# address to dodge the login rate limit. It also loads .env and sets the
+# keep-alive timeout for reverse proxies.
+ExecStart=/usr/bin/node server.js
 
 # Reload configuration (sends HUP signal)
 ExecReload=/bin/kill -HUP $MAINPID
@@ -36,6 +40,10 @@ Restart=always
 RestartSec=5
 
 # Security hardening
+# Files the app creates (database, logs, caches, backups) hold secrets: keep
+# them private to the service user, as the Docker image does. Imported media
+# and .strm folders get their own modes, so media servers can still read them.
+UMask=0077
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
