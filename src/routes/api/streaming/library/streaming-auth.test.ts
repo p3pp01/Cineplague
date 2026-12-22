@@ -90,6 +90,7 @@ vi.mock('#lib/server/rate-limit.js', () => ({
 	// Must return null/undefined to signal "not rate limited"; a truthy value
 	// is treated as a rate-limit Response and returned early.
 	checkApiRateLimit: vi.fn().mockReturnValue(null),
+	checkViewerTmdbLimit: vi.fn().mockReturnValue(null),
 	applyRateLimitHeaders: vi.fn((_, response) => response)
 }));
 
