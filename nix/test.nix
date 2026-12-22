@@ -19,7 +19,13 @@
             services.cinephage = {
               enable = true;
               ffmpeg.enable = true;
+              # Secrets come from a file outside the Nix store.
+              environmentFile = "/run/cinephage-test.env";
             };
+
+            systemd.tmpfiles.rules = [
+              "f /run/cinephage-test.env 0600 root root - BETTER_AUTH_SECRET=nixos-vm-test-secret-not-for-real-use-0123456789"
+            ];
 
             # Add sqlite3 for testing database
             environment.systemPackages = [pkgs.sqlite];

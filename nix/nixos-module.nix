@@ -58,11 +58,40 @@
         environment = mkOption {
           type = types.attrsOf types.str;
           default = { };
-          description = "Additional environment variables for the Cinephage service.";
+          description = ''
+            Additional environment variables for the Cinephage service. They are
+            written to the world-readable Nix store: never put secrets here, use
+            `environmentFile` or `encryptionMasterKeyFile` instead.
+          '';
           example = {
             NODE_ENV = "production";
             PORT = "3000";
           };
+        };
+
+        environmentFile = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          example = "/run/secrets/cinephage.env";
+          description = ''
+            Path to a file of environment variables, read by systemd when the
+            service starts and kept out of the Nix store (for example a file from
+            agenix or sops-nix). Put `BETTER_AUTH_SECRET` here, and
+            `ENCRYPTION_MASTER_KEY` unless `encryptionMasterKeyFile` is set.
+            Give it as a string: a path literal would be copied into the store.
+          '';
+        };
+
+        encryptionMasterKeyFile = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          example = "/run/secrets/cinephage-master-key";
+          description = ''
+            Path to a file holding `ENCRYPTION_MASTER_KEY`, outside the Nix
+            store. systemd hands it to the service as a credential, readable only
+            by the service, and the app reads it through
+            `ENCRYPTION_MASTER_KEY_FILE`.
+          '';
         };
 
         media = mkOption {
@@ -78,6 +107,28 @@
       };
 
       config = mkIf cfg.enable {
+        assertions = [
+          {
+            assertion =
+              !(cfg.environment ? BETTER_AUTH_SECRET) && !(cfg.environment ? ENCRYPTION_MASTER_KEY);
+            message = ''
+              services.cinephage.environment is written to the world-readable Nix store.
+              Set BETTER_AUTH_SECRET and ENCRYPTION_MASTER_KEY through
+              services.cinephage.environmentFile (or encryptionMasterKeyFile) instead.
+            '';
+          }
+          {
+            assertion = all (file: file == null || !(hasPrefix "${builtins.storeDir}/" file)) [
+              cfg.environmentFile
+              cfg.encryptionMasterKeyFile
+            ];
+            message = ''
+              services.cinephage.environmentFile and encryptionMasterKeyFile must point
+              outside the Nix store, which every local user can read.
+            '';
+          }
+        ];
+
         # Create user and group
         users.users."${cfg.user}" = {
           group = cfg.group;
@@ -136,12 +187,24 @@
             ++ optionals cfg.ffmpeg.enable [
               "FFPROBE_PATH=${cfg.ffmpeg.package}/bin/ffprobe"
             ]
+            ++ optionals (cfg.encryptionMasterKeyFile != null) [
+              "ENCRYPTION_MASTER_KEY_FILE=%d/encryption-master-key"
+            ]
             ++ mapAttrsToList (name: value: "${name}=${value}") cfg.environment;
+
+            EnvironmentFile = mkIf (cfg.environmentFile != null) cfg.environmentFile;
+            LoadCredential = mkIf (
+              cfg.encryptionMasterKeyFile != null
+            ) "encryption-master-key:${cfg.encryptionMasterKeyFile}";
 
             # Run the cinephage command
             ExecStart = "${cfg.package}/bin/cinephage";
 
             # Security settings
+            # Files the app creates (database, logs, caches, backups) hold
+            # secrets: keep them private to the service user, as the Docker
+            # image does. Imported media and .strm folders get their own modes.
+            UMask = "0077";
             PrivateTmp = true;
             ProtectSystem = "strict";
             ReadWritePaths = [ "/var/lib/cinephage" ] ++ cfg.media;
